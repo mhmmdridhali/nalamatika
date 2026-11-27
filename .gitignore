@@ -1,0 +1,51 @@
+# K-14 Opsi B: arsip konten & bank soal asli guru dilarang masuk Git publik
+/legacy
+legacy/
+
+# Konfigurasi & aturan AI Agent lokal (tidak di-push ke repositori publik)
+.agents/
+AGENTS.md
+CLAUDE.md
+.claude/
+.cursor/
+.gemini/
+.windsurf/
+.codex/
+.mcp.json
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Database dumps & backups
+*.dump
+*.sql.gz
+*.bak
+*.enc
+backups/
+
+# Dependencies & build artifacts
+node_modules/
+.next/
+out/
+build/
+.turbo/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Testing
+playwright-report/
+test-results/
+blob-report/
+
+# Platform local state
+.vercel/
+supabase/.temp/
+supabase/.branches/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+*.log

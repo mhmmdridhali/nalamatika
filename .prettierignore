@@ -1,0 +1,14 @@
+legacy/
+.agents/
+AGENTS.md
+CLAUDE.md
+.next/
+out/
+build/
+pnpm-lock.yaml
+playwright-report/
+test-results/
+coverage/
+next-env.d.ts
+supabase/.temp/
+supabase/.branches/

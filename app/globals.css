@@ -1,0 +1,103 @@
+@import 'tailwindcss';
+
+/* Token Desain Nalamatika — sumber kebenaran Design.md bagian 2.1 */
+:root {
+  color-scheme: light dark;
+  --paper: #f4f6f1;
+  --surface: #ffffff;
+  --ink: #1b2620;
+  --ink-muted: #55635a;
+  --line: #dce3dc;
+  --line-strong: #76847b;
+  --forest: #2f6f57;
+  --forest-press: #235542;
+  --on-forest: #ffffff;
+  --forest-soft: #e3eee7;
+  --berry: #b23f6c;
+  --on-berry: #ffffff;
+  --berry-soft: #f8e3ec;
+  --mustard: #e8b83a;
+  --mustard-soft: #f7edcf;
+  --ok: #1f6b43;
+  --ok-soft: #e3f3ea;
+  --bad: #a8231b;
+  --bad-soft: #fbe5e3;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #121c17;
+    --surface: #1b2a22;
+    --ink: #eaf3ee;
+    --ink-muted: #a9b9af;
+    --line: #2c4337;
+    --line-strong: #7c9788;
+    --forest: #4fb98a;
+    --forest-press: #3c9b71;
+    --on-forest: #121c17;
+    --forest-soft: #1f3a2d;
+    --berry: #ff8ab8;
+    --on-berry: #121c17;
+    --berry-soft: #3a2230;
+    --mustard: #e8b83a;
+    --mustard-soft: #3a3512;
+    --ok: #6fd6a0;
+    --ok-soft: #1e3a2c;
+    --bad: #ff9a92;
+    --bad-soft: #3a2020;
+  }
+}
+
+html,
+body {
+  background-color: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body), system-ui, sans-serif;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+.font-display {
+  font-family: var(--font-heading), system-ui, sans-serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Kisi kertas berpetak 24px (Design.md bagian 1 & 2.1): opasitas 6-8% */
+.bg-graph-paper {
+  background-color: var(--paper);
+  background-image:
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--forest) 7%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--forest) 7%, transparent) 1px,
+      transparent 1px
+    );
+  background-size: 24px 24px;
+}
+
+/* Fokus terlihat WCAG 2.2 AA (cincin 3px --forest dengan jarak 2px) */
+:focus-visible {
+  outline: 3px solid var(--forest);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

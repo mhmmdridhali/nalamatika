@@ -1,0 +1,19 @@
+# Jangan unggah arsip konten lama, dokumen agen lokal, atau berkas tes ke build Vercel
+legacy/
+.agents/
+AGENTS.md
+CLAUDE.md
+.claude/
+.cursor/
+.gemini/
+.windsurf/
+.codex/
+.mcp.json
+e2e/
+playwright-report/
+test-results/
+coverage/
+.env.local
+.env.*.local
+supabase/.temp/
+supabase/.branches/

@@ -217,7 +217,7 @@ importers:
         specifier: ^1.65.1
         version: 1.65.1
       '@react-pdf/renderer':
-        specifier: ^4.9.2
+        specifier: 4.9.2
         version: 4.9.2(react@19.3.1)
       '@tailwindcss/postcss':
         specifier: ^4.3.5

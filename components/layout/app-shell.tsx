@@ -68,9 +68,8 @@ function getNavItems(role: UserRole, surfaceMode?: 'student' | 'teacher' | 'admi
       {
         key: 'students',
         label: APP_COPY.nav.teacher.students,
-        href: null,
+        href: '/guru/siswa',
         icon: 'users',
-        soonTag: 'M6',
       },
       {
         key: 'content',

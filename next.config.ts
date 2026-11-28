@@ -21,6 +21,9 @@ const cspDirectives = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  outputFileTracingIncludes: {
+    '/api/laporan/*': ['./lib/report/fonts/**'],
+  },
   async headers() {
     return [
       {

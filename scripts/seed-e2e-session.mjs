@@ -37,6 +37,8 @@ assertLocalSupabaseUrl(supabaseUrl);
 
 const teacherEmail = process.env.E2E_TEACHER_EMAIL || 'e2e-teacher@nalamatika.local';
 const teacherPassword = process.env.E2E_TEACHER_PASSWORD || 'NalaGuruE2E!2026';
+const teacher2Email = process.env.E2E_TEACHER2_EMAIL || 'e2e-teacher2@nalamatika.local';
+const teacher2Password = process.env.E2E_TEACHER2_PASSWORD || 'NalaGuru2E2E!2026';
 const studentEmail = process.env.E2E_STUDENT_EMAIL || 'e2e-student@nalamatika.local';
 const studentPassword = process.env.E2E_STUDENT_PASSWORD || 'NalaSiswaE2E!2026';
 
@@ -71,6 +73,7 @@ async function ensureUser(email, password, fullName) {
 
 async function main() {
   const teacherId = await ensureUser(teacherEmail, teacherPassword, 'Guru Uji E2E');
+  const teacher2Id = await ensureUser(teacher2Email, teacher2Password, 'Guru Lain E2E');
   const studentId = await ensureUser(studentEmail, studentPassword, 'Rina Siswa E2E');
 
   await supabase
@@ -78,12 +81,27 @@ async function main() {
     .update({ role: 'teacher', is_active: true, full_name: 'Guru Uji E2E' })
     .eq('id', teacherId);
 
+  await supabase
+    .from('profiles')
+    .update({ role: 'teacher', is_active: true, full_name: 'Guru Lain E2E' })
+    .eq('id', teacher2Id);
+
   await supabase.from('teacher_settings').upsert(
     {
       teacher_id: teacherId,
       invite_code: 'E2EGURU2',
       invite_enabled: true,
       can_edit_content: true,
+    },
+    { onConflict: 'teacher_id' },
+  );
+
+  await supabase.from('teacher_settings').upsert(
+    {
+      teacher_id: teacher2Id,
+      invite_code: 'E2EGURU9',
+      invite_enabled: true,
+      can_edit_content: false,
     },
     { onConflict: 'teacher_id' },
   );
@@ -603,6 +621,9 @@ async function main() {
   console.log(
     JSON.stringify({
       ok: true,
+      teacherId,
+      teacher2Id,
+      studentId,
       studentEmail,
       unitCode: unit.code,
       quizActivityId: quizFnd.id,

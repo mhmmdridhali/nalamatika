@@ -37,7 +37,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",
-    "@react-pdf/renderer": "^4.9.2",
+    "@react-pdf/renderer": "4.9.2",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/katex": "^0.16.8",
     "@types/node": "^26.6.11",

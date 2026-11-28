@@ -10,14 +10,28 @@ function isProtectedPath(pathname: string): boolean {
   );
 }
 
+function buildLoginRedirect(request: NextRequest): NextResponse {
+  const loginUrl = new URL('/masuk', request.url);
+  const nextPath = `${request.nextUrl.pathname}${request.nextUrl.search}`;
+  loginUrl.searchParams.set('next', nextPath);
+  return NextResponse.redirect(loginUrl);
+}
+
 /**
  * Next.js 16 Proxy (berjalan pada runtime Node.js default, tanpa Edge runtime).
- * Menyegarkan sesi cookie Supabase SSR dan mengarahkan tamu dari rute terproteksi ke /masuk.
+ * Memverifikasi klaim JWT secara lokal (getClaims) tanpa round-trip jaringan tambahan
+ * ketika token masih berlaku, dan mengarahkan tamu dari rute terproteksi ke /masuk.
  */
 export async function proxy(request: NextRequest) {
+  const isProtected = isProtectedPath(request.nextUrl.pathname);
   const supabaseConfig = getSupabasePublicConfig();
   if (!supabaseConfig) {
     return NextResponse.next({ request });
+  }
+
+  const hasAuthCookie = request.cookies.getAll().some((cookie) => cookie.name.startsWith('sb-'));
+  if (!hasAuthCookie) {
+    return isProtected ? buildLoginRedirect(request) : NextResponse.next({ request });
   }
 
   let response = NextResponse.next({ request });
@@ -41,20 +55,16 @@ export async function proxy(request: NextRequest) {
 
   let userId: string | null = null;
   try {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    userId = user?.id ?? null;
+    const { data, error } = await supabase.auth.getClaims();
+    if (!error && typeof data?.claims?.sub === 'string') {
+      userId = data.claims.sub;
+    }
   } catch {
     userId = null;
   }
 
-  if (!userId && isProtectedPath(request.nextUrl.pathname)) {
-    const loginUrl = new URL('/masuk', request.url);
-    const nextPath = `${request.nextUrl.pathname}${request.nextUrl.search}`;
-    loginUrl.searchParams.set('next', nextPath);
-
-    const redirectResponse = NextResponse.redirect(loginUrl);
+  if (!userId && isProtected) {
+    const redirectResponse = buildLoginRedirect(request);
     response.cookies.getAll().forEach((cookie) => {
       redirectResponse.cookies.set(cookie);
     });

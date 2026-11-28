@@ -30,25 +30,17 @@ export async function GET(request: NextRequest) {
   }
 
   const supabase = await createSupabaseServerClient();
-  const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
+  const { data: exchangeData, error: exchangeError } =
+    await supabase.auth.exchangeCodeForSession(code);
 
-  if (exchangeError) {
-    return NextResponse.redirect(`${origin}/masuk?error=oauth_failed`);
-  }
-
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError || !user) {
+  if (exchangeError || !exchangeData.user) {
     return NextResponse.redirect(`${origin}/masuk?error=oauth_failed`);
   }
 
   const { data: profile, error: profileError } = await supabase
     .from('profiles')
     .select('role, is_active')
-    .eq('id', user.id)
+    .eq('id', exchangeData.user.id)
     .maybeSingle();
 
   if (profileError || !profile) {

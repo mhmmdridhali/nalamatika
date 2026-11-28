@@ -14,24 +14,23 @@ export interface AuthenticatedProfile {
 }
 
 /**
- * Mengambil profil terautentikasi dari sesi SSR + tabel `public.profiles` (bukan `user_metadata`).
- * Di-memo per-request via `React.cache()`.
+ * Mengambil profil terautentikasi dari klaim JWT terverifikasi (`getClaims`) + tabel `public.profiles`
+ * (tidak pernah memakai `user_metadata`). Di-memo per-request via `React.cache()`.
  */
 export const getCurrentUserContext = cache(async (): Promise<AuthenticatedProfile | null> => {
   const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
+  const { data: authData, error: authError } = await supabase.auth.getClaims();
+  const userId =
+    !authError && typeof authData?.claims?.sub === 'string' ? authData.claims.sub : null;
 
-  if (authError || !user) {
+  if (!userId) {
     return null;
   }
 
   const { data: profile, error: profileError } = await supabase
     .from('profiles')
     .select('id, email, full_name, role, is_active')
-    .eq('id', user.id)
+    .eq('id', userId)
     .maybeSingle();
 
   if (profileError || !profile) {

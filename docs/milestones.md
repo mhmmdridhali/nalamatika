@@ -63,8 +63,14 @@ Selesaikan dan centang butir berikut di `nalamatika-prod` sebelum memulai **M2**
 
 Selesaikan dan centang butir uji nyata berikut pada `https://nalamatika.vercel.app` (`nalamatika-prod`) sebelum memulai **M3**:
 
-- [ ] **Autentikasi Email & Google OAuth (`FR-AUTH-1..4`):** uji daftar/masuk memakai email+kata sandi dan Google OAuth di `/masuk`, pastikan akun baru otomatis berstatus `pending` dan diarahkan ke `/gabung` (serta tidak dapat membuka `/belajar`, `/guru`, atau `/admin/guru`).
-- [ ] **Panel Superadmin & Aturan `D-06` (`/admin/guru`):** masuk sebagai superadmin, promosikan atau buat akun guru pertama (verifikasi `can_edit_content = true` otomatis) dan akun guru kedua (verifikasi default `can_edit_content = false`).
-- [ ] **Redeem Kode Guru & Rate-Limit (`FR-INV-1..3`):** pada akun `pending` di `/gabung`, uji masukkan kode dengan huruf kecil dan tanda hubung (mis. `abcd-2345`) hingga berhasil terhubung ke guru; pada akun uji lain, masukkan kode salah 6 kali berturut-turut untuk memverifikasi pesan galat seragam dan blokir sementara (`code_attempts`).
-- [ ] **Pengaturan Guru (`/guru/pengaturan`, `FR-INV-4`):** uji tutup/buka kode, ganti kode guru (pastikan kode lama tertolak sementara siswa aktif tidak terpengaruh), dan keluarkan satu siswa (pastikan pindah ke daftar _Siswa dikeluarkan_, akun kembali `pending`, dan dapat bergabung ulang ke guru kedua).
-- [ ] **Pindah Guru & Hapus/Anonimisasi Siswa (`FR-INV-5`, `FR-SADM-5`, `D-11`):** di `/admin/guru`, uji pindahkan siswa aktif ke guru lain, lalu uji anonimisasi/hapus akun siswa uji melalui dialog konfirmasi merusak dan pastikan entri tercatat di _Aktivitas audit terbaru_ (`audit_log`) tanpa PII.
+- [x] **Autentikasi Email & Google OAuth (`FR-AUTH-1..4`):** uji daftar/masuk memakai email+kata sandi dan Google OAuth di `/masuk`, pastikan akun baru otomatis berstatus `pending` dan diarahkan ke `/gabung` (serta tidak dapat membuka `/belajar`, `/guru`, atau `/admin/guru`).
+- [x] **Panel Superadmin & Aturan `D-06` (`/admin/guru`):** masuk sebagai superadmin, promosikan atau buat akun guru pertama (verifikasi `can_edit_content = true` otomatis) dan akun guru kedua (verifikasi default `can_edit_content = false`).
+- [x] **Redeem Kode Guru & Rate-Limit (`FR-INV-1..3`):** pada akun `pending` di `/gabung`, uji masukkan kode dengan huruf kecil dan tanda hubung (mis. `abcd-2345`) hingga berhasil terhubung ke guru; pada akun uji lain, masukkan kode salah 6 kali berturut-turut untuk memverifikasi pesan galat seragam dan blokir sementara (`code_attempts`).
+- [x] **Pengaturan Guru (`/guru/pengaturan`, `FR-INV-4`):** uji tutup/buka kode, ganti kode guru (pastikan kode lama tertolak sementara siswa aktif tidak terpengaruh), dan keluarkan satu siswa (pastikan pindah ke daftar _Siswa dikeluarkan_, akun kembali `pending`, dan dapat bergabung ulang ke guru kedua).
+- [x] **Pindah Guru & Hapus/Anonimisasi Siswa (`FR-INV-5`, `FR-SADM-5`, `D-11`):** di `/admin/guru`, uji pindahkan siswa aktif ke guru lain, lalu uji anonimisasi/hapus akun siswa uji melalui dialog konfirmasi merusak dan pastikan entri tercatat di _Aktivitas audit terbaru_ (`audit_log`) tanpa PII.
+
+---
+
+## Catatan Backlog UI/UX (Untuk Iterasi Lanjutan / M9)
+
+- **Keterangan pendaftaran guru di halaman autentikasi (`/masuk` & `/daftar`):** tambahkan informasi ringkas dan jelas pada antarmuka masuk/daftar bahwa pendaftaran akun guru tidak dilakukan secara mandiri melalui formulir publik, melainkan harus melalui **Helpdesk Resmi Nalamatika**.

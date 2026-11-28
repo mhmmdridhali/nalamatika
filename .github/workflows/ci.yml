@@ -42,6 +42,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Check migration sync (db/migrations == supabase/migrations)
+        run: pnpm db:check-sync
+
       - name: Lint
         run: pnpm lint
 
@@ -60,12 +63,43 @@ jobs:
       - name: Scan client bundle & repo for secrets
         run: pnpm scan:secrets
 
-      - name: Run RLS checks
+  rls:
+    name: Isolated Postgres RLS Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24 LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check migration sync (db/migrations == supabase/migrations)
+        run: pnpm db:check-sync
+
+      - name: Start isolated local Supabase (Postgres + Auth)
+        run: pnpm exec supabase start -x studio,mailpit,imgproxy,edge-runtime,logflare,vector,supavisor
+
+      - name: Run isolated RLS test suite
+        env:
+          RLS_TEST_DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: pnpm test:rls
+
+      - name: Stop local Supabase
+        if: always()
+        run: pnpm exec supabase stop --no-backup
 
   e2e:
     name: E2E Smoke (Playwright)
-    needs: verify
+    needs: [verify, rls]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     env:

@@ -21,7 +21,8 @@
     "scan:secrets": "node scripts/scan-secrets.mjs",
     "db:status": "supabase status",
     "db:reset": "supabase db reset",
-    "db:migrate:dev": "supabase migration up"
+    "db:migrate:dev": "supabase migration up",
+    "db:check-sync": "node scripts/check-migrations-sync.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

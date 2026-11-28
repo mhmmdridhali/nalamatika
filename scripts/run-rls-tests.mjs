@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -46,27 +47,24 @@ for (const envName of ['RLS_TEST_DB_URL', 'DATABASE_URL']) {
 const testsDir = path.resolve(process.cwd(), 'db', 'tests');
 
 if (!fs.existsSync(testsDir)) {
-  console.log(
-    '[OK] Milestone M0: pengaman anti-cloud aktif; direktori db/tests belum ada (skema dan tes RLS dimulai pada M1 di Postgres lokal/CI).',
-  );
-  process.exit(0);
+  console.error('[FAIL] Direktori db/tests/ tidak ditemukan.');
+  process.exit(1);
 }
 
-const testFiles = fs
+const sqlFiles = fs
   .readdirSync(testsDir)
-  .filter((name) => name.endsWith('.sql') || name.endsWith('.test.ts') || name.endsWith('.mjs'));
+  .filter((name) => name.endsWith('.sql'))
+  .sort();
 
-if (testFiles.length === 0) {
-  console.log(
-    '[OK] Milestone M0: pengaman anti-cloud aktif; belum ada berkas tes RLS di db/tests/ (skema dan tes RLS dimulai pada M1 di Postgres lokal/CI).',
-  );
-  process.exit(0);
+if (sqlFiles.length === 0) {
+  console.error('[FAIL] Tidak ditemukan berkas uji RLS (.sql) di db/tests/.');
+  process.exit(1);
 }
 
 const dbUrl = (process.env.RLS_TEST_DB_URL ?? process.env.DATABASE_URL ?? '').trim();
 if (!dbUrl) {
   console.error(
-    '[FAIL] Ditemukan berkas uji RLS di db/tests/, tetapi RLS_TEST_DB_URL / DATABASE_URL lokal belum disetel.',
+    '[FAIL] RLS_TEST_DB_URL / DATABASE_URL lokal belum disetel. Jalankan pada Postgres lokal atau CI (ubuntu-latest).',
   );
   process.exit(1);
 }
@@ -79,5 +77,25 @@ for (const apiEnv of ['NEXT_PUBLIC_SUPABASE_URL', 'SUPABASE_URL']) {
   }
 }
 
-console.log(`[INFO] Ditemukan ${testFiles.length} berkas uji RLS terisolasi di db/tests/.`);
-process.exit(0);
+console.log(`[INFO] Menjalankan ${sqlFiles.length} berkas uji RLS terisolasi di db/tests/...`);
+
+for (const fileName of sqlFiles) {
+  const filePath = path.join(testsDir, fileName);
+  console.log(`[RUN] psql -v ON_ERROR_STOP=1 -f db/tests/${fileName}`);
+
+  const result = spawnSync('psql', [dbUrl, '-v', 'ON_ERROR_STOP=1', '-f', filePath], {
+    stdio: 'inherit',
+  });
+
+  if (result.error) {
+    console.error(`[FAIL] Gagal menjalankan psql: ${result.error.message}`);
+    process.exit(1);
+  }
+
+  if (result.status !== 0) {
+    console.error(`[FAIL] Tes RLS gagal pada db/tests/${fileName} (exit ${result.status}).`);
+    process.exit(result.status ?? 1);
+  }
+}
+
+console.log(`[OK] Seluruh ${sqlFiles.length} berkas uji RLS lolos tanpa temuan.`);

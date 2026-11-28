@@ -80,7 +80,14 @@ test.describe('full student quiz session E2E (M4)', () => {
     ).toBeVisible();
     await page.getByRole('button', { name: 'Lanjut', exact: true }).click();
 
-    // Now on S3 QUIZ session
+    // Now on S3 QUIZ session (if Playwright retries an interrupted attempt, start fresh)
+    await expect(page.getByRole('progressbar', { name: 'Kemajuan sesi soal' })).toBeVisible();
+    if (await page.getByText('Melanjutkan sesi sebelumnya.', { exact: true }).isVisible()) {
+      await page.getByRole('button', { name: 'Mulai sesi baru', exact: true }).click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog).toBeVisible();
+      await dialog.getByRole('button', { name: 'Mulai sesi baru', exact: true }).click();
+    }
     await expect(page.getByText('1 dari 4', { exact: true })).toBeVisible();
 
     // Verify ZERO key leakage before answering any question

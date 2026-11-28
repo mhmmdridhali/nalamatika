@@ -274,6 +274,15 @@ export function QuizSessionRunner({ initialSession }: { initialSession: SafeSess
     handleCheck,
   ]);
 
+  function updateShortValueAt(index: number, nextValue: string) {
+    setShortValues((prev) => {
+      const nextArr = [...prev];
+      while (nextArr.length <= index) nextArr.push('');
+      nextArr[index] = nextValue;
+      return nextArr;
+    });
+  }
+
   function handleKeypadAction(action: KeypadAction) {
     if (activeFieldIdx === null) return;
     const inputEl = shortInputRefs.current[activeFieldIdx];
@@ -281,7 +290,7 @@ export function QuizSessionRunner({ initialSession }: { initialSession: SafeSess
     const cursor = inputEl?.selectionStart ?? cursorPosRef.current ?? currentVal.length;
     const next = applyKeypadAction(currentVal, cursor, action);
 
-    setShortValues((prev) => prev.map((v, i) => (i === activeFieldIdx ? next.value : v)));
+    updateShortValueAt(activeFieldIdx, next.value);
     cursorPosRef.current = next.cursor;
 
     requestAnimationFrame(() => {
@@ -658,9 +667,7 @@ export function QuizSessionRunner({ initialSession }: { initialSession: SafeSess
                           onChange={(e) => {
                             const nextVal = e.target.value;
                             cursorPosRef.current = e.target.selectionStart ?? nextVal.length;
-                            setShortValues((prev) =>
-                              prev.map((item, i) => (i === idx ? nextVal : item)),
-                            );
+                            updateShortValueAt(idx, nextVal);
                           }}
                           onKeyDown={(e) => {
                             if (e.key === 'Enter') {

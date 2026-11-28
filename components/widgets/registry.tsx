@@ -1,4 +1,4 @@
-import { SlidersHorizontal } from 'lucide-react';
+import dynamic from 'next/dynamic';
 
 export interface RegisteredWidgetMeta {
   key: string;
@@ -16,12 +16,56 @@ export const REGISTERED_WIDGETS: Record<string, RegisteredWidgetMeta> = {
     title: 'Eksplorasi Pertumbuhan Eksponen',
     description: 'Visualisasi grafik f(x) = a · b^x untuk memahami perubahan basis dan faktor.',
   },
+  'exponent-log-bridge': {
+    key: 'exponent-log-bridge',
+    title: 'Jembatan Eksponen dan Logaritma',
+    description: 'Menghubungkan bentuk perpangkatan a^c = b dengan logaritma {}^{a}log(b) = c.',
+  },
   'logarithm-inverse-explorer': {
     key: 'logarithm-inverse-explorer',
     title: 'Hubungan Eksponen dan Logaritma',
     description: 'Membandingkan kurva eksponen dan logaritma sebagai pencerminan terhadap y = x.',
   },
+  'exponent-division-tree': {
+    key: 'exponent-division-tree',
+    title: 'Pohon Pembelahan Eksponen',
+    description: 'Menunjukkan pertumbuhan jumlah cabang pada setiap tahap perkalian berulang.',
+  },
 };
+
+function WidgetSkeleton({ label }: { label: string }) {
+  return (
+    <div
+      role="status"
+      aria-label={`Memuat ${label}`}
+      className="h-64 animate-pulse rounded-[16px] border border-[var(--line)] bg-[var(--forest-soft)] p-5"
+    >
+      <div className="h-5 w-48 rounded bg-[var(--line)]" />
+      <div className="mt-2 h-4 w-72 max-w-full rounded bg-[var(--line)]" />
+      <div className="mt-4 h-36 w-full rounded-[12px] bg-[var(--surface)]" />
+    </div>
+  );
+}
+
+const DynamicExponentGrowthExplorer = dynamic(
+  () => import('./exponent-growth-explorer').then((mod) => mod.ExponentGrowthExplorer),
+  { loading: () => <WidgetSkeleton label="Eksplorasi Pertumbuhan Eksponen" /> },
+);
+
+const DynamicExponentLogBridge = dynamic(
+  () => import('./exponent-log-bridge').then((mod) => mod.ExponentLogBridge),
+  { loading: () => <WidgetSkeleton label="Jembatan Eksponen dan Logaritma" /> },
+);
+
+const DynamicLogarithmInverseExplorer = dynamic(
+  () => import('./logarithm-inverse-explorer').then((mod) => mod.LogarithmInverseExplorer),
+  { loading: () => <WidgetSkeleton label="Hubungan Eksponen dan Logaritma" /> },
+);
+
+const DynamicExponentDivisionTree = dynamic(
+  () => import('./exponent-division-tree').then((mod) => mod.ExponentDivisionTree),
+  { loading: () => <WidgetSkeleton label="Pohon Pembelahan Eksponen" /> },
+);
 
 export function isRegisteredWidgetKey(key: string): boolean {
   return Object.prototype.hasOwnProperty.call(REGISTERED_WIDGETS, key);
@@ -34,9 +78,7 @@ export function WidgetBlockView({
   widgetKey: string;
   params?: Record<string, string | number | boolean>;
 }) {
-  const meta = isRegisteredWidgetKey(widgetKey) ? REGISTERED_WIDGETS[widgetKey] : null;
-
-  if (!meta) {
+  if (!isRegisteredWidgetKey(widgetKey)) {
     return (
       <div
         role="note"
@@ -48,27 +90,16 @@ export function WidgetBlockView({
     );
   }
 
-  const paramEntries = params ? Object.entries(params) : [];
-
-  return (
-    <div className="rounded-[16px] border border-[var(--line)] bg-[var(--forest-soft)] p-4 sm:p-5">
-      <div className="flex items-start gap-3">
-        <SlidersHorizontal
-          size={20}
-          strokeWidth={1.75}
-          aria-hidden="true"
-          className="mt-0.5 shrink-0 text-[var(--forest)]"
-        />
-        <div className="min-w-0 flex-1 space-y-1">
-          <p className="font-display text-base font-bold text-[var(--ink)]">{meta.title}</p>
-          <p className="text-sm leading-[1.45] text-[var(--ink-muted)]">{meta.description}</p>
-          {paramEntries.length > 0 && (
-            <p className="pt-1 text-xs text-[var(--ink-muted)]">
-              Parameter: {paramEntries.map(([k, v]) => `${k}=${String(v)}`).join(', ')}
-            </p>
-          )}
-        </div>
-      </div>
-    </div>
-  );
+  switch (widgetKey) {
+    case 'exponent-growth-explorer':
+      return <DynamicExponentGrowthExplorer params={params} />;
+    case 'exponent-log-bridge':
+      return <DynamicExponentLogBridge params={params} />;
+    case 'logarithm-inverse-explorer':
+      return <DynamicLogarithmInverseExplorer params={params} />;
+    case 'exponent-division-tree':
+      return <DynamicExponentDivisionTree params={params} />;
+    default:
+      return null;
+  }
 }

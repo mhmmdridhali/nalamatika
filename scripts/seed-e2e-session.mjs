@@ -177,6 +177,30 @@ async function main() {
     .single();
 
   if (unitX02) {
+    const x02ContentJson = {
+      version: 1,
+      blocks: [
+        {
+          type: 'paragraph',
+          children: [
+            { type: 'text', text: 'Logaritma adalah kebalikan eksponen, contoh ' },
+            { type: 'math', latex: '{}^{2}\\log(8) = 3' },
+            { type: 'text', text: '.' },
+          ],
+        },
+        {
+          type: 'widget',
+          widget_key: 'exponent-log-bridge',
+          params: { initialBase: 2, initialExponent: 3 },
+        },
+        {
+          type: 'widget',
+          widget_key: 'logarithm-inverse-explorer',
+          params: { initialBase: 2, initialT: 1 },
+        },
+      ],
+    };
+
     const { data: existingX02Mat } = await supabase
       .from('activities')
       .select('id')
@@ -194,20 +218,13 @@ async function main() {
         est_minutes: 5,
         status: 'published',
         legacy_ref: 'e2e-x02-mat-1',
-        content_json: {
-          version: 1,
-          blocks: [
-            {
-              type: 'paragraph',
-              children: [
-                { type: 'text', text: 'Logaritma adalah kebalikan eksponen, contoh ' },
-                { type: 'math', latex: '{}^{2}\\log(8) = 3' },
-                { type: 'text', text: '.' },
-              ],
-            },
-          ],
-        },
+        content_json: x02ContentJson,
       });
+    } else {
+      await supabase
+        .from('activities')
+        .update({ content_json: x02ContentJson, status: 'published' })
+        .eq('id', existingX02Mat.id);
     }
   }
 
@@ -220,7 +237,31 @@ async function main() {
     note: 'Mulai dari latihan dasar eksponen.',
   });
 
-  // Pastikan ada 1 aktivitas MAT dummy terbit sebelum QUIZ FND
+  // Pastikan unit X-01 & X-02 memiliki aktivitas MAT dummy terbit sebelum QUIZ FND
+  const x01ContentJson = {
+    version: 1,
+    blocks: [
+      {
+        type: 'paragraph',
+        children: [
+          { type: 'text', text: 'Perpangkatan adalah perkalian berulang, misalnya ' },
+          { type: 'math', latex: '2^3 = 2 \\times 2 \\times 2 = 8' },
+          { type: 'text', text: '.' },
+        ],
+      },
+      {
+        type: 'widget',
+        widget_key: 'exponent-division-tree',
+        params: { initialBase: 2, initialStage: 2 },
+      },
+      {
+        type: 'widget',
+        widget_key: 'exponent-growth-explorer',
+        params: { initialBase: 2, initialX: 1, initialScale: 1 },
+      },
+    ],
+  };
+
   const { data: existingMat } = await supabase
     .from('activities')
     .select('id')
@@ -238,20 +279,13 @@ async function main() {
       est_minutes: 5,
       status: 'published',
       legacy_ref: 'e2e-mat-1',
-      content_json: {
-        version: 1,
-        blocks: [
-          {
-            type: 'paragraph',
-            children: [
-              { type: 'text', text: 'Perpangkatan adalah perkalian berulang, misalnya ' },
-              { type: 'math', latex: '2^3 = 2 \\times 2 \\times 2 = 8' },
-              { type: 'text', text: '.' },
-            ],
-          },
-        ],
-      },
+      content_json: x01ContentJson,
     });
+  } else {
+    await supabase
+      .from('activities')
+      .update({ content_json: x01ContentJson, status: 'published' })
+      .eq('id', existingMat.id);
   }
 
   const { data: quizFnd } = await supabase

@@ -2,20 +2,22 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
   CheckCircle2,
   Copy,
+  Download,
   Eye,
   Globe,
   Plus,
   RotateCcw,
   Trash2,
 } from 'lucide-react';
-import { ActivityBlockEditor } from '@/components/teacher/activity-block-editor';
+import { LazyContentEditor } from '@/components/editor/lazy-content-editor';
+import { QuizQuestionsManager } from '@/components/teacher/quiz-questions-manager';
 import { StudentPreviewModal } from '@/components/teacher/student-preview-modal';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -36,10 +38,12 @@ import { APP_COPY } from '@/lib/config/copy';
 import { createEmptyContentDocument, type ContentDocument } from '@/lib/content/schema';
 import type { ContentStatus } from '@/lib/content/status';
 import type { TeacherActivityItem, TeacherUnitDetail } from '@/lib/server/content-service';
+import type { TeacherQuestionItem } from '@/lib/server/question-service';
 
 export interface UnitEditorViewProps {
   unit: TeacherUnitDetail;
   canEdit: boolean;
+  questionsByActivity?: Record<string, TeacherQuestionItem[]>;
 }
 
 const KIND_BADGES: Record<TeacherActivityItem['kind'], string> = {
@@ -50,7 +54,7 @@ const KIND_BADGES: Record<TeacherActivityItem['kind'], string> = {
   REF: 'Refleksi',
 };
 
-export function UnitEditorView({ unit, canEdit }: UnitEditorViewProps) {
+export function UnitEditorView({ unit, canEdit, questionsByActivity = {} }: UnitEditorViewProps) {
   const router = useRouter();
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -88,19 +92,91 @@ export function UnitEditorView({ unit, canEdit }: UnitEditorViewProps) {
   const [newActMinutes, setNewActMinutes] = useState('10');
   const [newActVideoUrl, setNewActVideoUrl] = useState('');
 
-  // Dialogs
+  // Dialogs & autosave
   const [confirmPublishUnit, setConfirmPublishUnit] = useState(false);
   const [activityToDelete, setActivityToDelete] = useState<TeacherActivityItem | null>(null);
   const [previewActivity, setPreviewActivity] = useState<TeacherActivityItem | null>(null);
+  const [autosaveState, setAutosaveState] = useState<'idle' | 'dirty' | 'saving' | 'saved'>('idle');
+  const lastSavedSnapshotRef = useRef<string>(
+    JSON.stringify({
+      id: selectedActivity?.id ?? '',
+      title: selectedActivity?.title ?? '',
+      subunit: selectedActivity?.subunitCode ?? '',
+      minutes: String(selectedActivity?.estMinutes ?? 10),
+      videoUrl: selectedActivity?.videoUrl ?? '',
+      content: selectedActivity?.contentJson ?? createEmptyContentDocument(),
+    }),
+  );
 
   function selectActivityForEditing(act: TeacherActivityItem) {
+    const nextContent = act.contentJson ?? createEmptyContentDocument();
+    const nextSub = act.subunitCode ?? '';
+    const nextMin = String(act.estMinutes);
+    const nextVid = act.videoUrl ?? '';
     setSelectedActivityId(act.id);
     setActTitle(act.title);
-    setActSubunit(act.subunitCode ?? '');
-    setActMinutes(String(act.estMinutes));
-    setActVideoUrl(act.videoUrl ?? '');
-    setActContent(act.contentJson ?? createEmptyContentDocument());
+    setActSubunit(nextSub);
+    setActMinutes(nextMin);
+    setActVideoUrl(nextVid);
+    setActContent(nextContent);
+    setAutosaveState('idle');
+    lastSavedSnapshotRef.current = JSON.stringify({
+      id: act.id,
+      title: act.title,
+      subunit: nextSub,
+      minutes: nextMin,
+      videoUrl: nextVid,
+      content: nextContent,
+    });
   }
+
+  useEffect(() => {
+    if (!canEdit || !selectedActivity || selectedActivity.kind === 'QUIZ') return;
+    if (actTitle.trim().length < 2) return;
+
+    const snapshot = JSON.stringify({
+      id: selectedActivity.id,
+      title: actTitle,
+      subunit: actSubunit,
+      minutes: actMinutes,
+      videoUrl: actVideoUrl,
+      content: actContent,
+    });
+
+    if (snapshot === lastSavedSnapshotRef.current) return;
+
+    setAutosaveState('dirty');
+    const targetId = selectedActivity.id;
+    const isVideo = selectedActivity.kind === 'VID';
+    const timer = window.setTimeout(async () => {
+      setAutosaveState('saving');
+      const res = await updateActivityAction(unit.id, {
+        activityId: targetId,
+        title: actTitle.trim(),
+        subunitCode: actSubunit.trim() || null,
+        estMinutes: Math.max(1, Number(actMinutes) || 10),
+        contentJson: isVideo ? null : actContent,
+        videoUrl: isVideo ? actVideoUrl : null,
+      });
+      if (res.ok) {
+        lastSavedSnapshotRef.current = snapshot;
+        setAutosaveState('saved');
+      } else {
+        setAutosaveState('dirty');
+      }
+    }, 1800);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    canEdit,
+    selectedActivity,
+    unit.id,
+    actTitle,
+    actSubunit,
+    actMinutes,
+    actVideoUrl,
+    actContent,
+  ]);
 
   function togglePrerequisite(reqId: string) {
     setPrerequisiteIds((prev) =>
@@ -298,15 +374,36 @@ export function UnitEditorView({ unit, canEdit }: UnitEditorViewProps) {
           <span>Kembali ke daftar unit</span>
         </Link>
 
-        {unit.status === 'published' && unit.isPublic && (
-          <Link
-            href={`/unit/${unit.code}`}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-[var(--forest)] bg-[var(--forest-soft)] px-3.5 text-sm font-semibold text-[var(--forest)]"
-          >
-            <Globe size={16} strokeWidth={1.75} aria-hidden="true" />
-            <span>Buka halaman publik</span>
-          </Link>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {canEdit && (
+            <>
+              <a
+                href={`/api/ekspor/konten?format=xlsx&unitId=${unit.id}`}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--paper)]"
+              >
+                <Download size={16} strokeWidth={1.75} aria-hidden="true" />
+                <span>Ekspor XLSX</span>
+              </a>
+              <a
+                href={`/api/ekspor/konten?format=csv&unitId=${unit.id}`}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--paper)]"
+              >
+                <Download size={16} strokeWidth={1.75} aria-hidden="true" />
+                <span>Ekspor CSV</span>
+              </a>
+            </>
+          )}
+
+          {unit.status === 'published' && unit.isPublic && (
+            <Link
+              href={`/unit/${unit.code}`}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-[var(--forest)] bg-[var(--forest-soft)] px-3.5 text-sm font-semibold text-[var(--forest)]"
+            >
+              <Globe size={16} strokeWidth={1.75} aria-hidden="true" />
+              <span>Buka halaman publik</span>
+            </Link>
+          )}
+        </div>
       </div>
 
       {!canEdit && (
@@ -777,22 +874,33 @@ export function UnitEditorView({ unit, canEdit }: UnitEditorViewProps) {
                 Susun blok materi dan rumus visual tanpa menulis kode LaTeX.
               </p>
             </div>
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() =>
-                setPreviewActivity({
-                  ...selectedActivity,
-                  title: actTitle,
-                  estMinutes: Math.max(1, Number(actMinutes) || 10),
-                  contentJson: actContent,
-                  videoUrl: actVideoUrl || null,
-                })
-              }
-            >
-              <Eye size={16} strokeWidth={1.75} aria-hidden="true" />
-              <span>{APP_COPY.contentCms.actions.preview}</span>
-            </Button>
+            <div className="flex flex-wrap items-center gap-2.5">
+              {canEdit && autosaveState !== 'idle' && (
+                <span className="rounded-full border border-[var(--line)] bg-[var(--paper)] px-3 py-1 text-xs font-semibold text-[var(--ink-muted)]">
+                  {autosaveState === 'saving'
+                    ? 'Menyimpan otomatis...'
+                    : autosaveState === 'saved'
+                      ? 'Tersimpan otomatis'
+                      : 'Perubahan belum disimpan'}
+                </span>
+              )}
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() =>
+                  setPreviewActivity({
+                    ...selectedActivity,
+                    title: actTitle,
+                    estMinutes: Math.max(1, Number(actMinutes) || 10),
+                    contentJson: actContent,
+                    videoUrl: actVideoUrl || null,
+                  })
+                }
+              >
+                <Eye size={16} strokeWidth={1.75} aria-hidden="true" />
+                <span>{APP_COPY.contentCms.actions.preview}</span>
+              </Button>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -835,7 +943,14 @@ export function UnitEditorView({ unit, canEdit }: UnitEditorViewProps) {
               placeholder="https://..."
             />
           ) : (
-            <ActivityBlockEditor value={actContent} onChange={setActContent} disabled={!canEdit} />
+            <LazyContentEditor
+              key={`activity-editor-${selectedActivity.id}`}
+              value={actContent}
+              onChange={setActContent}
+              disabled={!canEdit}
+              mode="activity"
+              ariaLabel={`Penyunting isi ${selectedActivity.title}`}
+            />
           )}
 
           {canEdit && (
@@ -848,11 +963,27 @@ export function UnitEditorView({ unit, canEdit }: UnitEditorViewProps) {
         </form>
       )}
 
+      {/* Bank Soal & Editor Soal (G7) untuk Aktivitas QUIZ */}
+      {selectedActivity && selectedActivity.kind === 'QUIZ' && (
+        <QuizQuestionsManager
+          unitId={unit.id}
+          activity={selectedActivity}
+          questions={questionsByActivity[selectedActivity.id] ?? []}
+          canEdit={canEdit}
+          onPreviewQuiz={() => setPreviewActivity(selectedActivity)}
+        />
+      )}
+
       <StudentPreviewModal
         open={Boolean(previewActivity)}
         unitCode={unit.code}
         unitTitle={unit.title}
         activity={previewActivity}
+        questions={
+          previewActivity && previewActivity.kind === 'QUIZ'
+            ? (questionsByActivity[previewActivity.id] ?? [])
+            : []
+        }
         onClose={() => setPreviewActivity(null)}
       />
 

@@ -570,11 +570,44 @@ function parseGrade(raw?: string): 10 | 11 | 12 | undefined {
   return undefined;
 }
 
+export function parseTextToContentDocument(
+  rawBody: string,
+  startLine = 1,
+  blockIndex = 1,
+): { document: ContentDocument; issues: NalaMdIssue[] } {
+  const issues: NalaMdIssue[] = [];
+  const ctx: ParseCtx = { blockIndex, issues };
+  const lines = rawBody
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .map((text, idx) => ({ text, lineNo: startLine + idx }));
+  const document = parseBodyToContentDocument(lines, ctx);
+  return { document, issues };
+}
+
 /**
  * Mengurai teks format baku Nala-MD menjadi daftar unit, aktivitas (MAT/EX/REF), dan soal
  * beserta daftar kesalahan bernomor blok dan nomor baris dalam Bahasa Indonesia awam.
  */
 export function parseNalaMd(source: string): NalaMdParseResult {
+  if (source.length > 200_000) {
+    return {
+      ok: false,
+      units: [],
+      activities: [],
+      questions: [],
+      issues: [
+        {
+          blockIndex: 0,
+          line: 1,
+          severity: 'error',
+          message: 'Teks Nala-MD melebihi batas panjang wajar (maksimal 200.000 karakter).',
+          hint: 'Bagi konten menjadi beberapa unit atau beberapa kali impor.',
+        },
+      ],
+    };
+  }
+
   const rawLines = source.replace(/\r\n/g, '\n').split('\n');
   const issues: NalaMdIssue[] = [];
   const units: NalaMdUnitMeta[] = [];
@@ -619,6 +652,17 @@ export function parseNalaMd(source: string): NalaMdParseResult {
           severity: 'error',
           message: 'Kode unit setelah "# unit:" belum diisi.',
           hint: 'Contoh: # unit: X-02',
+        });
+        continue;
+      }
+
+      if (!/^[A-Z0-9-]{2,24}$/.test(code)) {
+        issues.push({
+          blockIndex: 0,
+          line: lineNo,
+          severity: 'error',
+          message: `Kode unit "${code}" tidak valid (gunakan 2–24 huruf, angka, atau tanda hubung).`,
+          hint: 'Contoh kode unit yang benar: X-02 atau UTBK-PK-01.',
         });
         continue;
       }

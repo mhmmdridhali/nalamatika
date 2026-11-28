@@ -4,6 +4,7 @@ import { UnitEditorView } from '@/components/teacher/unit-editor-view';
 import { createSupabaseAdminClient } from '@/lib/server/admin-client';
 import { requireRole } from '@/lib/server/auth';
 import { canActorEditContent, getUnitDetailForTeacher } from '@/lib/server/content-service';
+import { listQuestionsForUnit } from '@/lib/server/question-service';
 
 export default async function GuruKontenUnitDetailPage({
   params,
@@ -14,9 +15,10 @@ export default async function GuruKontenUnitDetailPage({
   const profile = await requireRole(['teacher', 'superadmin'], `/guru/konten/unit/${id}`);
   const adminClient = createSupabaseAdminClient();
 
-  const [unit, canEdit] = await Promise.all([
+  const [unit, canEdit, questionsByActivity] = await Promise.all([
     getUnitDetailForTeacher(adminClient, id),
     canActorEditContent(adminClient, profile),
+    listQuestionsForUnit(adminClient, id),
   ]);
 
   if (!unit) {
@@ -36,11 +38,11 @@ export default async function GuruKontenUnitDetailPage({
             {unit.code} · {unit.title}
           </h1>
           <p className="text-base text-[var(--ink-muted)]">
-            Kelola detail unit, prasyarat lunak, aktivitas materi, dan status penerbitan.
+            Kelola detail unit, prasyarat lunak, aktivitas materi, bank soal, dan status penerbitan.
           </p>
         </header>
 
-        <UnitEditorView unit={unit} canEdit={canEdit} />
+        <UnitEditorView unit={unit} canEdit={canEdit} questionsByActivity={questionsByActivity} />
       </div>
     </AppShell>
   );

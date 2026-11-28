@@ -3,7 +3,18 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState, useTransition } from 'react';
-import { ArrowDown, ArrowUp, Copy, FileUp, Globe, Lock, Plus, Search, Trash2 } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Copy,
+  Download,
+  FileUp,
+  Globe,
+  Lock,
+  Plus,
+  Search,
+  Trash2,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { ContentStatusChip } from '@/components/ui/content-status-chip';
@@ -193,15 +204,41 @@ export function ContentUnitsView({ units, canEdit }: ContentUnitsViewProps) {
               </Button>
             )}
 
-            <Button
-              type="button"
-              variant="secondary"
-              disabled
-              disabledReason={APP_COPY.contentCms.importDisabledReason}
-            >
-              <FileUp size={18} strokeWidth={1.75} aria-hidden="true" />
-              <span>{APP_COPY.contentCms.importButton}</span>
-            </Button>
+            {canEdit ? (
+              <>
+                <Link
+                  href="/guru/impor"
+                  className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-4 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--paper)]"
+                >
+                  <FileUp size={18} strokeWidth={1.75} aria-hidden="true" />
+                  <span>{APP_COPY.contentCms.importButton}</span>
+                </Link>
+                <a
+                  href="/api/ekspor/konten?format=xlsx"
+                  className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--paper)]"
+                >
+                  <Download size={18} strokeWidth={1.75} aria-hidden="true" />
+                  <span>Ekspor XLSX</span>
+                </a>
+                <a
+                  href="/api/ekspor/konten?format=csv"
+                  className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--paper)]"
+                >
+                  <Download size={18} strokeWidth={1.75} aria-hidden="true" />
+                  <span>Ekspor CSV</span>
+                </a>
+              </>
+            ) : (
+              <Button
+                type="button"
+                variant="secondary"
+                disabled
+                disabledReason="Izin penyuntingan konten belum aktif."
+              >
+                <FileUp size={18} strokeWidth={1.75} aria-hidden="true" />
+                <span>{APP_COPY.contentCms.importButton}</span>
+              </Button>
+            )}
           </div>
         </div>
 

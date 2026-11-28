@@ -100,7 +100,7 @@ export const APP_COPY = {
       'Akun Anda berada dalam mode baca saja. Pengelola utama dapat mengaktifkan izin penyuntingan konten bila diperlukan.',
     addUnit: 'Tambah unit',
     importButton: 'Impor',
-    importDisabledReason: 'Tersedia pada Milestone M7. Panduan Nala-MD sudah siap di docs/ai-kit/.',
+    importDisabledReason: 'Izin penyuntingan konten belum aktif.',
     emptyUnits: 'Belum ada unit pada filter ini.',
     statusLabels: {
       draft: 'Konsep',
@@ -358,9 +358,9 @@ export const APP_COPY = {
     removeDialogConfirm: 'Keluarkan siswa',
     exportTitle: 'Unduh data siswa',
     exportDescription:
-      'Ekspor data siswa ke XLSX atau CSV akan tersedia setelah modul pelaporan dan impor aktif pada Milestone M7.',
+      'Unduh salinan rekap nilai, indikator penguasaan, dan uraian siswa aktif Anda dalam format XLSX atau CSV. Catatan pribadi guru dan kunci soal tidak pernah ikut diekspor.',
     exportButton: 'Unduh data siswa',
-    exportDisabledReason: 'Tersedia pada Milestone M7.',
+    exportDisabledReason: '',
     dashboard: {
       title: 'Beranda guru',
       subtitle: 'Pantau keaktifan siswa, nilai jawaban uraian, dan kelola kode kelas Anda.',

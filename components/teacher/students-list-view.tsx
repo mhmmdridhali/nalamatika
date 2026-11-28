@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
-import { ArrowRight, Flame, Search, Settings, X } from 'lucide-react';
+import { ArrowRight, Download, Flame, Search, Settings, X } from 'lucide-react';
 import { XpBadge } from '@/components/student/study-badges';
 import { MasteryIndicatorsRow } from '@/components/ui/mastery-indicators';
 import { StatusBanner } from '@/components/ui/status-banner';
@@ -88,6 +88,13 @@ export function StudentsListView({ initialData, initialQuery = '' }: StudentsLis
             dari <strong className="text-[var(--ink)]">{initialData.totalActiveCount}</strong> siswa
             aktif
           </span>
+          <a
+            href="/api/ekspor/siswa?format=xlsx"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 py-2 text-sm font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--paper)]"
+          >
+            <Download size={16} strokeWidth={1.75} aria-hidden="true" />
+            <span>Unduh rekap XLSX</span>
+          </a>
           <Link
             href="/guru/pengaturan"
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 py-2 text-sm font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--paper)]"

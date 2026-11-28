@@ -609,8 +609,121 @@ BEGIN
     RAISE EXCEPTION 'superadmin read teacher_notes via RLS!';
   END IF;
 
+  -- =========================================================================
+  -- 11. M7 Atomic Import RPC Isolation & Rollback Verification
+  -- =========================================================================
+  v_blocked := false;
+  BEGIN
+    PERFORM public.commit_content_import(
+      v_superadmin_id,
+      'text'::public.import_source,
+      '{}'::jsonb
+    );
+  EXCEPTION WHEN insufficient_privilege THEN
+    v_blocked := true;
+  END;
+  IF NOT v_blocked THEN
+    RAISE EXCEPTION 'authenticated role executed commit_content_import directly!';
+  END IF;
+
+  SET LOCAL ROLE anon;
+  v_blocked := false;
+  BEGIN
+    PERFORM public.commit_content_import(
+      v_superadmin_id,
+      'text'::public.import_source,
+      '{}'::jsonb
+    );
+  EXCEPTION WHEN insufficient_privilege THEN
+    v_blocked := true;
+  END;
+  IF NOT v_blocked THEN
+    RAISE EXCEPTION 'anon role executed commit_content_import directly!';
+  END IF;
+
   RESET ROLE;
-  RAISE NOTICE '[OK] All M1 schema, trigger, constraint, and RLS isolation assertions passed!';
+  DECLARE
+    v_import_res jsonb;
+    v_before_units integer;
+  BEGIN
+    SELECT count(*) INTO v_before_units FROM public.units;
+
+    -- Invalid payload in middle of transaction must roll back completely (no partial unit)
+    v_blocked := false;
+    BEGIN
+      PERFORM public.commit_content_import(
+        v_teacher1_id,
+        'text'::public.import_source,
+        jsonb_build_object(
+          'units', jsonb_build_array(
+            jsonb_build_object('code', 'IMP-FAIL-1', 'grade', 10, 'title', 'Gagal Parsial')
+          ),
+          'questions', jsonb_build_array(
+            jsonb_build_object('unit_code', 'UNIT-TIDAK-ADA', 'level', 'FND', 'type', 'mcq', 'stem_json', '{}'::jsonb)
+          )
+        )
+      );
+    EXCEPTION WHEN OTHERS THEN
+      v_blocked := true;
+    END;
+    IF NOT v_blocked THEN
+      RAISE EXCEPTION 'commit_content_import accepted invalid missing unit question!';
+    END IF;
+
+    SELECT count(*) INTO v_count FROM public.units WHERE code = 'IMP-FAIL-1';
+    IF v_count <> 0 THEN
+      RAISE EXCEPTION 'commit_content_import left partial unit IMP-FAIL-1 after error!';
+    END IF;
+
+    -- Valid payload commits unit + activity + question + key + import_job + audit_log as draft
+    v_import_res := public.commit_content_import(
+      v_teacher1_id,
+      'text'::public.import_source,
+      jsonb_build_object(
+        'units', jsonb_build_array(
+          jsonb_build_object('code', 'IMP-OK-1', 'grade', 10, 'title', 'Unit Impor Uji')
+        ),
+        'activities', jsonb_build_array(
+          jsonb_build_object(
+            'unit_code', 'IMP-OK-1',
+            'kind', 'MAT',
+            'title', 'Materi Impor Uji',
+            'content_json', jsonb_build_object('version', 1, 'blocks', '[]'::jsonb)
+          )
+        ),
+        'questions', jsonb_build_array(
+          jsonb_build_object(
+            'unit_code', 'IMP-OK-1',
+            'level', 'FND',
+            'type', 'mcq',
+            'stem_json', jsonb_build_object('version', 1, 'blocks', '[]'::jsonb),
+            'tags', jsonb_build_array('uji-impor'),
+            'options', jsonb_build_array(
+              jsonb_build_object('content_json', jsonb_build_object('children', '[]'::jsonb), 'is_correct', true),
+              jsonb_build_object('content_json', jsonb_build_object('children', '[]'::jsonb), 'is_correct', false)
+            ),
+            'explanation_json', jsonb_build_object('version', 1, 'blocks', '[]'::jsonb)
+          )
+        )
+      )
+    );
+
+    IF (v_import_res ->> 'unitsCreated')::integer <> 1
+      OR (v_import_res ->> 'activitiesCreated')::integer <> 1
+      OR (v_import_res ->> 'questionsCreated')::integer <> 1 THEN
+      RAISE EXCEPTION 'commit_content_import returned unexpected counts: %', v_import_res;
+    END IF;
+
+    SELECT count(*) INTO v_count
+    FROM public.units
+    WHERE code = 'IMP-OK-1' AND status = 'draft';
+    IF v_count <> 1 THEN
+      RAISE EXCEPTION 'Imported unit IMP-OK-1 missing or not draft';
+    END IF;
+  END;
+
+  RESET ROLE;
+  RAISE NOTICE '[OK] All M1-M7 schema, trigger, constraint, and RLS isolation assertions passed!';
 END $$;
 
 ROLLBACK;

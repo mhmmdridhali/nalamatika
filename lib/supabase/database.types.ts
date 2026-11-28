@@ -1263,7 +1263,14 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
-      [_ in never]: never;
+      commit_content_import: {
+        Args: {
+          p_actor_id: string;
+          p_payload: Json;
+          p_source: Database['public']['Enums']['import_source'];
+        };
+        Returns: Json;
+      };
     };
     Enums: {
       activity_kind: 'MAT' | 'EX' | 'VID' | 'QUIZ' | 'REF';

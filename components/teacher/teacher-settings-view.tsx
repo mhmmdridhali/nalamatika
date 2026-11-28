@@ -258,9 +258,10 @@ export function TeacherSettingsView({ teacherName, overview }: TeacherSettingsVi
         )}
       </section>
 
-      {/* Unduh data siswa (nonaktif sampai M7 dengan alasan jelas) */}
+      {/* Unduh data siswa (FR-IMP-4) */}
       <section
         aria-labelledby="export-students-heading"
+        id="export-students-section"
         className="rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-5 sm:p-6"
       >
         <h2
@@ -270,16 +271,21 @@ export function TeacherSettingsView({ teacherName, overview }: TeacherSettingsVi
           {APP_COPY.teacher.exportTitle}
         </h2>
         <p className="mt-1 text-sm text-[var(--ink-muted)]">{APP_COPY.teacher.exportDescription}</p>
-        <div className="mt-4">
-          <Button
-            type="button"
-            variant="secondary"
-            disabled
-            disabledReason={APP_COPY.teacher.exportDisabledReason}
+        <div className="mt-4 flex flex-wrap gap-2.5">
+          <a
+            href="/api/ekspor/siswa?format=xlsx"
+            className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[12px] border border-[var(--forest)] bg-[var(--forest)] px-4 text-sm font-semibold text-[var(--on-forest)] hover:opacity-95"
           >
             <Download size={18} strokeWidth={1.75} aria-hidden="true" />
-            <span>{APP_COPY.teacher.exportButton}</span>
-          </Button>
+            <span>Unduh XLSX</span>
+          </a>
+          <a
+            href="/api/ekspor/siswa?format=csv"
+            className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-4 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--paper)]"
+          >
+            <Download size={18} strokeWidth={1.75} aria-hidden="true" />
+            <span>Unduh CSV</span>
+          </a>
         </div>
       </section>
 

@@ -15,7 +15,7 @@ export function isAutomaticQuestionType(type: QuestionType | string): boolean {
 }
 
 export interface ValidateStatusTransitionInput {
-  entity: 'unit' | 'activity';
+  entity: 'unit' | 'activity' | 'question';
   currentStatus: ContentStatus;
   nextStatus: ContentStatus;
   activityKind?: ActivityKind;
@@ -172,6 +172,61 @@ export function shouldResetActivityStatus(
   if (
     patch.contentJson !== undefined &&
     JSON.stringify(patch.contentJson) !== JSON.stringify(current.contentJson)
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+export interface QuestionSubstantiveSnapshot {
+  status: ContentStatus;
+  type: QuestionType;
+  stemJson: unknown;
+  maxPoints: number;
+  partialCredit: boolean;
+  shuffleOptions: boolean;
+  tags: string[];
+  answerPayloadSignature: string;
+}
+
+export interface QuestionPatchCandidate {
+  type?: QuestionType;
+  stemJson?: unknown;
+  maxPoints?: number;
+  partialCredit?: boolean;
+  shuffleOptions?: boolean;
+  tags?: string[];
+  answerPayloadSignature?: string;
+}
+
+/**
+ * FR-CMS-2: Perubahan isi soal (batang soal, opsi, kunci, pembahasan, rubrik, atau tag)
+ * pada soal berstatus `verified`/`published` mengembalikannya ke `draft`.
+ */
+export function shouldResetQuestionStatus(
+  current: QuestionSubstantiveSnapshot,
+  patch: QuestionPatchCandidate,
+): boolean {
+  if (current.status === 'draft') return false;
+
+  if (patch.type !== undefined && patch.type !== current.type) return true;
+  if (patch.maxPoints !== undefined && patch.maxPoints !== current.maxPoints) return true;
+  if (patch.partialCredit !== undefined && patch.partialCredit !== current.partialCredit)
+    return true;
+  if (patch.shuffleOptions !== undefined && patch.shuffleOptions !== current.shuffleOptions) {
+    return true;
+  }
+  if (patch.tags !== undefined && !sameStringArray(patch.tags, current.tags)) return true;
+  if (
+    patch.stemJson !== undefined &&
+    JSON.stringify(patch.stemJson) !== JSON.stringify(current.stemJson)
+  ) {
+    return true;
+  }
+  if (
+    patch.answerPayloadSignature !== undefined &&
+    patch.answerPayloadSignature !== current.answerPayloadSignature
   ) {
     return true;
   }

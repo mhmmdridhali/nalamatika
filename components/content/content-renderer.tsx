@@ -135,16 +135,34 @@ function renderBlock(block: ContentBlock, index: number) {
         </figure>
       );
 
-    case 'image':
+    case 'image': {
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        block.asset_id,
+      );
       return (
         <figure
           key={key}
-          className="rounded-[12px] border border-[var(--line)] bg-[var(--surface)] p-4 text-sm text-[var(--ink-muted)]"
+          className="space-y-2 rounded-[12px] border border-[var(--line)] bg-[var(--surface)] p-3 sm:p-4"
         >
-          <p className="font-medium text-[var(--ink)]">{block.alt}</p>
-          {block.caption && <figcaption className="mt-1">{block.caption}</figcaption>}
+          {isUuid ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={`/api/media/${block.asset_id}`}
+              alt={block.alt}
+              loading="lazy"
+              className="mx-auto max-h-[420px] w-auto max-w-full rounded-[10px] object-contain"
+            />
+          ) : (
+            <p className="text-sm font-medium text-[var(--ink)]">{block.alt}</p>
+          )}
+          {block.caption && (
+            <figcaption className="text-center text-sm text-[var(--ink-muted)]">
+              {block.caption}
+            </figcaption>
+          )}
         </figure>
       );
+    }
 
     case 'callout': {
       const cfg = CALLOUT_CONFIG[block.variant];

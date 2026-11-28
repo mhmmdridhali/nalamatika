@@ -17,6 +17,7 @@ export interface StoragePutResult {
 
 export interface StorageProvider {
   put(input: StoragePutInput): Promise<StoragePutResult>;
+  download(bucket: string, path: string): Promise<Uint8Array>;
   getPublicUrl(bucket: string, path: string): string;
   getSignedUrl(bucket: string, path: string, expiresInSeconds: number): Promise<string>;
   remove(bucket: string, paths: string[]): Promise<void>;
@@ -29,10 +30,23 @@ export interface StorageProvider {
 export class SupabaseStorageProvider implements StorageProvider {
   async put(input: StoragePutInput): Promise<StoragePutResult> {
     const supabase = createSupabaseAdminClient();
-    const { error } = await supabase.storage.from(input.bucket).upload(input.path, input.data, {
+    let { error } = await supabase.storage.from(input.bucket).upload(input.path, input.data, {
       contentType: input.contentType,
       upsert: input.upsert ?? false,
     });
+
+    if (error && /bucket.*not.*found/i.test(error.message)) {
+      await supabase.storage.createBucket(input.bucket, {
+        public: false,
+        fileSizeLimit: 2_097_152,
+        allowedMimeTypes: ['image/png', 'image/jpeg', 'image/webp'],
+      });
+      const retry = await supabase.storage.from(input.bucket).upload(input.path, input.data, {
+        contentType: input.contentType,
+        upsert: input.upsert ?? false,
+      });
+      error = retry.error;
+    }
 
     if (error) {
       throw new Error(`Storage upload failed: ${error.message}`);
@@ -43,6 +57,16 @@ export class SupabaseStorageProvider implements StorageProvider {
       bucket: input.bucket,
       path: input.path,
     };
+  }
+
+  async download(bucket: string, path: string): Promise<Uint8Array> {
+    const supabase = createSupabaseAdminClient();
+    const { data, error } = await supabase.storage.from(bucket).download(path);
+    if (error || !data) {
+      throw new Error(`Storage download failed: ${error?.message ?? 'empty response'}`);
+    }
+    const arrayBuf = await data.arrayBuffer();
+    return new Uint8Array(arrayBuf);
   }
 
   getPublicUrl(bucket: string, path: string): string {

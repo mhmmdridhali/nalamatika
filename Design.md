@@ -14,7 +14,7 @@ Spesifikasi UI/UX untuk dibangun di Google Antigravity. Perilaku dan data ada di
 **Konsep visual: kertas berpetak dan kurva belajar.** Matematika punya bahasa visualnya sendiri: kertas milimeter, sumbu, titik, dan kurva. Nalamatika memakainya sebagai satu gagasan yang konsisten:
 
 - Latar halaman beranda dan peta memakai **kisi sangat samar** seperti kertas berpetak. Halaman baca materi dan sesi soal memakai latar polos agar teks dan rumus jelas.
-- **Satu elemen yang diingat: peta belajar digambar sebagai kurva fungsi** yang melewati titik-titik langkah. Empat indikator penguasaan sebuah unit adalah empat titik pada kurva itu.
+- **Satu elemen yang diingat: peta belajar digambar sebagai kurva fungsi interaktif** yang melewati titik-titik langkah. Empat indikator penguasaan sebuah unit adalah empat titik pada kurva itu.
 - Selain itu semua tenang dan disiplin: sedikit dekorasi, tipografi yang terbaca, ruang yang lega.
 
 **Referensi interaksi: Duolingo.** Yang diadopsi adalah _pola_: jalur langkah, sesi pendek, tombol Cek lalu Lanjut, umpan balik langsung, poin dan hari belajar. Yang **tidak** ditiru: karakter/maskot, palet hijau neon, bentuk tombol khasnya, ikon, suara, sistem nyawa (hearts), dan papan peringkat. Nalamatika harus tidak tertukar dengan aplikasi lain.
@@ -27,6 +27,7 @@ Spesifikasi UI/UX untuk dibangun di Google Antigravity. Perilaku dan data ada di
 4. **Rumus selalu terbaca.** Notasi baku, ukuran cukup, tidak terpotong.
 5. **Guru bekerja cepat.** Aksi utama terlihat tanpa menu bersarang; simpan otomatis.
 6. **Warna bukan satu-satunya penanda.** Setiap status punya bentuk/ikon dan teks.
+7. **Design System sederhana, UI/UX kaya & interaktif.** Fondasi token dan komponen dasar dijaga ramping, konsisten, dan mudah diakses (tanpa overengineering lapisan desain), sementara antarmuka tetap kaya, responsif, dan hidup lewat _micro-interactions_ yang terukur (`prefers-reduced-motion` tetap dihormati).
 
 ---
 
@@ -87,7 +88,7 @@ Panjang baris materi maksimum ±64 karakter. Input minimal 16px (mencegah zoom o
 - **Spasi:** basis 4px; skala 4, 8, 12, 16, 20, 24, 32, 40, 56, 72. Margin halaman 16 (HP), 24 (tablet). Lebar konten baca maks 720; dasbor maks 1080.
 - **Radius (bervariasi menurut hierarki):** kontrol 12, kartu 16, sheet atas 24, chip penuh (pill), simpul peta bulat.
 - **Elevasi:** datar secara default dengan batas `--line`. Satu bayangan khusus untuk elemen melayang (sheet, dialog, keypad): `0 8px 24px rgba(0,0,0,.12)`. Tombol utama punya **tepi bawah 2px lebih gelap** untuk kesan dapat ditekan; saat ditekan bergeser 1px.
-- **Gerak:** durasi 120 / 200 / 320 ms, easing standar. Gerak hanya sebagai respons terhadap aksi pengguna, ditambah **satu momen terorkestrasi** (bagian 9). `prefers-reduced-motion`: ganti dengan fade singkat atau tanpa gerak. Tidak ada animasi masuk di setiap bagian dan tidak ada hover berlebihan.
+- **Gerak & _micro-interactions_:** durasi 120 / 200 / 320 ms, easing standar. Fokus pada _micro-interactions_ yang responsif terhadap aksi pengguna (tekanan tombol 1px, seleksi opsi, transisi progres, sheet umpan balik, keypad, dan perubahan status indikator), ditambah **satu momen terorkestrasi** (bagian 9). `prefers-reduced-motion`: ganti dengan fade singkat atau tanpa gerak. Tidak ada animasi masuk berulang yang mengganggu atau hover berlebihan.
 - **Ikon:** set garis konsisten (mis. Lucide), tebal 1,75, ukuran 20/24. Ikon selalu disertai label teks, kecuali ikon yang universal (tutup, kembali). Empat ikon level dibuat khusus (bagian 3).
 - **Breakpoint:** 360 (minimum yang didukung), 768 (tablet potret), 1024 (tablet lanskap/laptop), 1280.
 - **Target sentuh:** minimal 44×44; tombol utama 48 tinggi; jarak antar target ≥ 8.
@@ -124,11 +125,11 @@ Varian: **mini** (kartu unit, daftar siswa guru, PDF), **penuh** (detail unit, K
 - Hindari pemotongan baris di dalam rumus. Di jawaban siswa, ukuran minimum 16px.
 - Aksesibilitas: keluaran MathML KaTeX tersedia untuk pembaca layar; blok rumus penting boleh memiliki teks alternatif dari konten.
 
-### 4.1 Keypad rumus (input jawaban siswa `S3`)
+### 4.1 Keypad rumus visual (input jawaban siswa `S3`)
 
-- Diimplementasikan sebagai **komponen keypad kanonik ringan kustom** khusus halaman sesi siswa, terpisah dari pustaka editor blok/rumus visual guru di `G6`/`G7`.
-- Muncul sebagai **sheet bawah** (±40% tinggi layar di HP) saat kotak jawaban numerik/ekspresi difokuskan; keyboard bawaan ditekan dengan `inputmode="none"`, dengan tombol "Papan ketik" untuk beralih ke keyboard sistem.
-- Kisi 5 kolom, tombol 48px: angka 0–9, `,` (desimal), `−`, `+`, `×`, `÷`, `( )`, **pecahan** (menyisipkan templat pecahan bertumpuk), **akar**, **pangkat**, `π`, `log`, panah kiri/kanan, hapus, dan **Cek**.
+- Diimplementasikan sebagai **komponen keypad kanonik ringan kustom (`< 5 KB`)** khusus halaman sesi siswa, terpisah dari pustaka editor blok/rumus visual guru di `G6`/`G7`.
+- Muncul sebagai **sheet bawah** interaktif (±40% tinggi layar di HP) saat kotak jawaban numerik/ekspresi difokuskan; keyboard bawaan ditekan dengan `inputmode="none"`, dengan tombol **"Papan ketik"** untuk beralih bebas ke keyboard sistem.
+- Kisi 5 kolom, tombol sentuh 48px dengan umpan balik tekan halus: angka 0–9, `,` (desimal), `−`, `+`, `×`, `÷`, `( )`, **pecahan** (menyisipkan templat pecahan bertumpuk), **akar**, **pangkat**, `π`, `log`, panah kiri/kanan antar-slot, hapus, dan **Cek**.
 - Hanya tombol yang relevan dengan tipe kotak yang tampil (kotak `number`: angka, minus, koma, pecahan; kotak `expression`: semua).
 - Keluaran tersimpan dalam **bentuk kanonik** (`a/b`, `sqrt(x)`, `x^n`, `pi`, `log_b(x)`) yang sama dengan yang dibaca penilai (`PRD.md` FR-GRD-6); tampilan di kotak adalah rumus terformat KaTeX (termasuk `log_b(x)` → `{}^{b}\log(x)`).
 
@@ -146,7 +147,7 @@ Setiap komponen memiliki status: normal, fokus, ditekan, nonaktif (dengan alasan
 
 **Kartu unit.** Kode (X-01), judul, ringkasan dua baris, estimasi menit, indikator mini, penanda "Terbuka" untuk publik, dan penanda "Disarankan guru" (`--berry-soft`) bila ada rekomendasi.
 
-**Simpul peta.** Titik besar pada kurva dengan ikon jenis aktivitas (materi, contoh, video, soal, refleksi). Status: terkunci, tersedia, selesai, direkomendasikan.
+**Simpul peta.** Titik besar pada kurva interaktif dengan ikon jenis aktivitas (materi, contoh, video, soal, refleksi). Status: terkunci, tersedia, selesai, direkomendasikan.
 
 **Opsi jawaban (pilihan ganda).** Baris selebar penuh, tinggi ≥ 56, huruf pilihan di kiri. Terpilih: batas `--forest` 2px + latar `--forest-soft`. Setelah dicek: benar (`--ok`) dan salah (`--bad`) ditandai dengan **ikon dan teks** ("Jawabanmu", "Jawaban benar"), tidak hanya warna.
 
@@ -242,13 +243,13 @@ Huruf otomatis kapital, dikelompokkan 4-4, tempel didukung. Sukses: "Kamu sekara
 │ [Lanjutkan: X-01 Sesi 2]  │
 │ Kelas [Semua][X][XI][XII] │
 │    ◉ X-01 ╮               │
-│          ╰──◉ X-02 ╮      │  ← kurva menghubungkan unit
+│          ╰──◉ X-02 ╮      │  ← kurva interaktif menghubungkan unit
 │                   ╰─ ◉    │
 │ [Belajar][Kemajuan][Profil]
 └───────────────────────────┘
 ```
 
-Latar berkisi. Unit tampil sebagai simpul pada kurva; sentuh membuka S2. Prasyarat belum terpenuhi ditandai "Sebaiknya pelajari X-01 dulu" (tidak mengunci). Keadaan kosong: "Belum ada unit terbit. Guru sedang menyiapkan materi."
+Latar berkisi. Unit tampil sebagai simpul pada kurva interaktif dengan _micro-interactions_ halus saat dipilih; sentuh membuka S2. Prasyarat belum terpenuhi ditandai "Sebaiknya pelajari X-01 dulu" (tidak mengunci). Keadaan kosong: "Belum ada unit terbit. Guru sedang menyiapkan materi."
 
 ### S2 Detail unit `/belajar/[code]`
 
@@ -306,7 +307,7 @@ Daftar unit per kelas dengan chip status, tombol **Tambah unit** dan **Impor**. 
 
 ### G6 Editor aktivitas
 
-Bilah alat melekat di bawah (Tebal, Miring, Daftar, **Rumus**, Gambar, Contoh, Tip, Tabel), indikator "Tersimpan otomatis", tombol **Pratinjau**. Aksi status di menu: **Tandai sudah diperiksa**, **Terbitkan** (dengan konfirmasi). Rumus dibuat lewat editor visual: sentuh **Rumus**, gunakan keypad, selesai tanpa melihat LaTeX.
+Bilah alat visual melekat di bawah (Tebal, Miring, Daftar, **Rumus**, Gambar, Contoh, Tip, Tabel), indikator "Tersimpan otomatis", tombol **Pratinjau**. Aksi status di menu: **Tandai sudah diperiksa**, **Terbitkan** (dengan konfirmasi). Rumus dibuat lewat editor visual (MathLive): sentuh **Rumus**, gunakan keypad visual, selesai tanpa melihat LaTeX.
 
 ### G7 Editor soal
 

@@ -1,34 +1,33 @@
-# ADR-S3: Supabase Paket Gratis, `pg_cron`, dan Alur Tes RLS
+# ADR-S3: Konsolidasi 1 Proyek Supabase Cloud dan Alur Tes RLS
 
-- **Status:** Diputuskan (M0 Spike S3)
+- **Status:** Diputuskan & Disederhanakan (M0 Spike S3 — Opsi 1)
 - **Rujukan:** `PRD.md` bagian 8, 12, 14, 16 (`S3`).
 
 ## Konteks
 
-Organisasi Supabase `Dem Minerva` menggunakan paket gratis dengan kuota maksimal 2 proyek aktif (proyek paused tidak dihitung kuota), database 500 MB per proyek, dan _auto-pause_ setelah 7 hari inaktivitas. Di sisi lain, perubahan skema dan kebijakan RLS harus diuji otomatis secara lokal dan di CI tanpa merusak proyek produksi.
+Organisasi Supabase `Dem Minerva` menggunakan paket gratis dengan kuota maksimal 2 proyek aktif dan _auto-pause_ setelah 7 hari tanpa aktivitas. Memelihara dua proyek cloud aktif (`dev` dan `prod`) menghabiskan seluruh kuota slot aktif organisasi sekaligus menggandakan pekerjaan konfigurasi Auth, secret, dan migrasi sejak awal.
 
 ## Keputusan
 
-1. **Alokasi proyek cloud `Dem Minerva` (dibuat di M0):**
-   - `nalamatika-dev` (`uuvhppodbsdwdqgcdqew`, region `ap-southeast-1`): lingkungan `dev/staging` dan preview Vercel.
-   - `nalamatika-prod` (`kjdzpyntiwvuslwtfwyp`, region `ap-southeast-1`): lingkungan produksi dari branch `main`.
-   - Kedua proyek menggunakan API key model baru Supabase: `sb_publishable_...` (pengganti `anon` untuk klien/SSR) dan `sb_secret_...` (pengganti `service_role`, hanya server).
+1. **Konsolidasi ke 1 Proyek Supabase Cloud Aktif (Opsi 1):**
+   - **Proyek aktif tunggal:** `nalamatika-prod` (`kjdzpyntiwvuslwtfwyp`, region `ap-southeast-1`) dipakai bersama oleh pengembangan lokal (`.env.local`), Vercel Preview, dan Vercel Production.
+   - **Proyek sementara `nalamatika-dev` (`uuvhppodbsdwdqgcdqew`):** di-_pause_ atau dihapus oleh developer agar hanya **1 dari 2 slot aktif** `Dem Minerva` yang terpakai dan seluruh konfigurasi cukup dilakukan 1×.
+   - Menggunakan API key model baru Supabase: `sb_publishable_...` (klien/SSR) dan `sb_secret_...` (`SUPABASE_SERVICE_ROLE_KEY`, hanya server).
 
-2. **Sumber kebenaran migrasi & sinkronisasi CLI:**
-   - Berkas migrasi SQL berada di `db/migrations/` sesuai `PRD.md` bagian 12.
-   - Karena Supabase CLI membaca `supabase/migrations/`, pada M1 skrip pembantu atau tautan sinkronisasi memastikan seluruh berkas dari `db/migrations/` dijalankan secara deterministik oleh `supabase db reset` / `supabase migration up`. Tidak ada perubahan skema manual di Dashboard produksi.
+2. **Sumber kebenaran migrasi:**
+   - Seluruh berkas migrasi SQL berada di `db/migrations/` sesuai `PRD.md` bagian 12. Tidak ada perubahan skema manual di Dashboard produksi.
 
-3. **Alur pengembangan dan tes RLS lokal / CI:**
-   - **CI (`ubuntu-latest`) & mesin dengan Docker:** menjalankan `supabase start` (Postgres + Auth + Storage lokal), menerapkan seluruh migrasi di `db/migrations`, lalu menjalankan skrip uji RLS (`pnpm test:rls`) menggunakan minimal dua akun siswa, dua akun guru, dan klien anonim.
-   - **Catatan lingkungan Windows M0:** Docker Desktop belum terpasang pada mesin pengembangan saat M0. Karena itu, `pnpm test:rls` dan CI GitHub Actions tetap menjadi gerbang otomatis penuh pada `ubuntu-latest` (yang memiliki Docker), sementara pengembang disarankan memasang Docker Desktop pada Checklist Verifikasi Manual sebelum masuk M1.
+3. **Alur tes RLS terisolasi (tanpa merusak DB produksi & tanpa Docker wajib di Windows):**
+   - **CI GitHub Actions (`ubuntu-latest`):** menjalankan `supabase start` (Postgres + Auth + Storage lokal terisolasi), menerapkan seluruh migrasi di `db/migrations/`, lalu menjalankan `pnpm test:rls` dengan minimal dua akun siswa, dua akun guru, dan klien anonim.
+   - **Lokal Windows tanpa Docker Desktop:** pengembang **tidak wajib** memasang Docker Desktop. Skrip `pnpm test:rls` dilengkapi guard agar **tidak pernah** menjalankan tes destruktif terhadap database cloud `nalamatika-prod` (hanya berjalan bila menargetkan Postgres lokal `127.0.0.1` / CI).
 
-4. **Mitigasi _auto-pause_ 7 hari & `pg_cron`:**
-   - **Keep-alive eksternal:** pemantau ketersediaan gratis (mis. UptimeRobot / Better Stack / Cloudflare Worker cron) memanggil `GET /api/health` setiap 2–3 hari; mulai M1 endpoint ini melakukan `SELECT` ringan ke `public.heartbeat`.
-   - **`pg_cron` (paket gratis):** modul `pg_cron` tersedia di ekstensi Postgres Supabase dan dipakai untuk memperbarui baris `public.heartbeat (id = 1)` harian serta memangkas `cron.job_run_details` secara berkala agar tabel log cron tidak membengkak (sesuai rekomendasi dokumen resmi Supabase tentang `pg_cron`). Catatan: `pg_cron` di dalam database saja tidak selalu dihitung sebagai aktivitas API eksternal oleh sistem auto-pause Supabase, sehingga **pemantau HTTP eksternal ke `/api/health` tetap wajib**.
+4. **Mitigasi _auto-pause_ 7 hari (tanpa `pg_cron`):**
+   - Cukup memakai **satu pemantau HTTP eksternal gratis** (mis. UptimeRobot / Better Stack) yang memanggil `GET /api/health` setiap 2–3 hari sekali (diaktifkan di `M9` setelah endpoint melakukan `SELECT` ringan ke tabel `heartbeat`).
+   - `pg_cron` tidak wajib diaktifkan agar database tetap sederhana dan bebas pemeliharaan log cron.
 
 5. **Cadangan mingguan (paket gratis):**
-   - Paket gratis Supabase tidak menyediakan backup harian terjadwal otomatis. GitHub Actions mingguan (`PRD.md` bagian 14) akan menjalankan `pg_dump` terenkripsi dan mengunggahnya ke penyimpanan privat dengan retensi 8 minggu, disertai latihan pemulihan sebelum peluncuran (M9).
+   - Paket gratis Supabase tidak menyediakan backup harian terjadwal otomatis. Workflow GitHub Actions mingguan menjalankan `pg_dump` terenkripsi ke penyimpanan privat dengan retensi 8 minggu, disertai latihan pemulihan di `M9`.
 
-6. **Runtime Node.js 24 LTS & Pengelolaan Env Vars Vercel:**
-   - Proyek baru Vercel memakai Node.js 26 LTS secara default menurut dokumentasi resmi Vercel; Nalamatika mem-pin **Node.js 24 LTS** (`>=24.0.0 <25.0.0` di `package.json` `engines` dan Project Settings Vercel) agar seragam dengan CI dan `PRD.md`.
-   - Variabel `NEXT_PUBLIC_*` disimpan di Vercel sebagai tipe `Config`, sedangkan `SUPABASE_SERVICE_ROLE_KEY` (`sb_secret_...`) dan `IP_HASH_SECRET` wajib disimpan sebagai tipe `Secret` (`vercel env add <KEY> <env> --type secret < file`) dengan nilai terpisah antara Preview (`nalamatika-dev`) dan Production (`nalamatika-prod`).
+6. **Runtime Node.js 24 LTS & Env Vars Vercel:**
+   - Nalamatika mem-pin **Node.js 24 LTS** (`>=24.0.0 <25.0.0` di `package.json` `engines` dan Project Settings Vercel).
+   - `NEXT_PUBLIC_*` (`Config`) serta `SUPABASE_SERVICE_ROLE_KEY` dan `IP_HASH_SECRET` (`Secret`) cukup diisi **1 set untuk `nalamatika-prod`** pada lingkungan Preview dan Production di Vercel.

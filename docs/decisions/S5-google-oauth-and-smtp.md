@@ -1,26 +1,23 @@
-# ADR-S5: Google OAuth Consent Screen dan Konfigurasi Custom SMTP
+# ADR-S5: Google OAuth Aktif (1 Proyek) dan Bebas Setup SMTP di Pengembangan
 
 - **Status:** Diputuskan (M0 Spike S5)
 - **Rujukan:** `PRD.md` bagian 2 (`K-04`), bagian 5.1 (`FR-AUTH-1`), bagian 16 (`S5`).
 
 ## Konteks
 
-- `FR-AUTH-1` mewajibkan login email+kata sandi (dengan verifikasi email aktif) dan opsi Google OAuth melalui Supabase Auth.
-- SMTP bawaan Supabase hanya mengirim ke anggota organisasi `Dem Minerva` dengan batas sangat rendah, sehingga gagal saat diuji atau dipakai siswa/guru nyata.
-- Google OAuth dalam status _Testing_ hanya mengizinkan maksimal 100 email uji yang didaftarkan manual dan memunculkan layar peringatan "Google hasn't verified this app".
+- `FR-AUTH-1` mendukung login **Google OAuth** (kemudahan akses 1-ketukan siswa & guru) dan login email+kata sandi melalui Supabase Auth.
+- Setup Custom SMTP (Resend/Brevo + verifikasi DNS/domain) sering menjadi hambatan tidak perlu di fase awal pengembangan (`M0`–`M8`), sedangkan dengan konsolidasi ke **1 proyek Supabase (`nalamatika-prod`)**, Google OAuth cukup dikonfigurasi **1 kali** saja dengan 1 callback URI.
 
 ## Keputusan
 
-1. **Google OAuth (Google Auth Platform + Supabase Auth PKCE):**
-   - **Tipe audiens:** _External_ dengan status publikasi **Production** (bukan _Testing_) agar siswa di luar organisasi dapat masuk tanpa daftar putih manual.
-   - **Cakupan (Scopes) minimal:** hanya non-sensitif `openid`, `.../auth/userinfo.email`, dan `.../auth/userinfo.profile`. Karena hanya meminta scope dasar (tanpa Drive/Classroom/Gmail), aplikasi **tidak memerlukan verifikasi keamanan berbayar Google** dan terhindar dari peringatan akses sensitif.
-   - **Branding:** isi nama aplikasi ("Nalamatika"), logo resmi, tautan beranda, dan tautan `/kebijakan-privasi` (disiapkan sebelum peluncuran M9) agar verifikasi merek Google berjalan cepat dan layar persetujuan dipercaya siswa/orang tua.
-   - **Authorized Redirect URIs:**
-     - Dev lokal: `http://127.0.0.1:54321/auth/v1/callback`
-     - Dev cloud (`nalamatika-dev`): `https://uuvhppodbsdwdqgcdqew.supabase.co/auth/v1/callback`
-     - Prod cloud (`nalamatika-prod`): `https://kjdzpyntiwvuslwtfwyp.supabase.co/auth/v1/callback`
-   - **Alur SSR Next.js:** memakai `@supabase/ssr` PKCE (`app/auth/callback/route.ts` di M2) yang memvalidasi parameter `next` hanya untuk path internal (mencegah open redirect).
+1. **Google OAuth aktif sejak awal (1 Proyek `nalamatika-prod`):**
+   - Di Google Auth Platform, cukup daftarkan **1 callback URI cloud**:
+     `https://kjdzpyntiwvuslwtfwyp.supabase.co/auth/v1/callback`
+     _(plus `http://127.0.0.1:54321/auth/v1/callback` bila sewaktu-waktu menguji lokal dengan CLI)_.
+   - **Cakupan (Scopes) minimal:** hanya non-sensitif `openid`, `.../auth/userinfo.email`, dan `.../auth/userinfo.profile` (tanpa verifikasi keamanan berbayar Google).
+   - Pada `M0`/`M2`, status audiens boleh _Testing_ (email developer & guru) atau langsung _External / Production_ setelah `/kebijakan-privasi` siap di `M9`.
+   - Alur SSR Next.js memakai `@supabase/ssr` PKCE (`app/auth/callback/route.ts` di `M2`) dengan validasi parameter `next` hanya path internal.
 
-2. **Email Verifikasi & Custom SMTP:**
-   - **Pengembangan lokal (`supabase start`):** memakai **Mailpit** bawaan Supabase CLI (`http://127.0.0.1:54324`) tanpa batas pengiriman per jam dan tanpa keluar jaringan.
-   - **Cloud (`nalamatika-dev` & `nalamatika-prod`):** mengaktifkan **Custom SMTP** menggunakan layanan tingkat gratis **Resend** (`smtp.resend.com`, port `465` atau `587`, username `resend`, password API key Resend) pada domain pengirim terverifikasi (DKIM/SPF) dengan tingkat batas aman (`rate_limits`). Konfigurasi kredensial SMTP dilakukan developer melalui Dashboard Supabase → Authentication → SMTP Settings (tidak disimpan di Git).
+2. **Email+kata sandi tanpa blocker Custom SMTP (`M0`–`M8`):**
+   - Pada Dashboard Supabase `nalamatika-prod` (_Authentication → Providers → Email_), matikan sementara opsi **Confirm email** selama fase pembangunan `M0`–`M8` agar pengujian akun email+password di `M2`–`M8` berjalan instan tanpa setup SMTP/domain.
+   - Evaluasi **Custom SMTP** baru dilakukan di **`M9`** sebelum peluncuran ke siswa nyata (hanya jika pendaftaran email+kata sandi publik dibuka dengan verifikasi email).

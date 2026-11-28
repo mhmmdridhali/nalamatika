@@ -37,7 +37,7 @@ Prinsip arsitektur utama:
 
 - **Node.js `24 LTS`** (`engines.node: >=24.0.0 <25.0.0`)
 - **`pnpm` `12.x`** via Corepack (`corepack enable pnpm`)
-- **Docker Desktop** (dibutuhkan untuk `supabase start` dan tes RLS lokal sejak Milestone M1)
+- **Docker Desktop** _(opsional; tes RLS terisolasi berjalan otomatis di CI GitHub Actions)_
 
 ### Langkah Setup
 
@@ -47,7 +47,7 @@ Prinsip arsitektur utama:
    pnpm install
    ```
 
-2. Siapkan variabel lingkungan lokal. Anda dapat menyalin template dari [`.env.example`](.env.example), atau menarik konfigurasi proyek dari Vercel bila sudah terhubung:
+2. Siapkan variabel lingkungan lokal untuk proyek Supabase tunggal (`nalamatika-prod`). Anda dapat menyalin template dari [`.env.example`](.env.example), atau menarik konfigurasi proyek dari Vercel bila sudah terhubung:
 
    ```bash
    cp .env.example .env.local
@@ -56,7 +56,7 @@ Prinsip arsitektur utama:
    ```
 
    > [!NOTE]
-   > Variabel berawalan `NEXT_PUBLIC_` bersifat publik di bundle klien (`Config` di Vercel). Rahasia seperti `SUPABASE_SERVICE_ROLE_KEY` (`sb_secret_...`) dan `IP_HASH_SECRET` tidak boleh memakai awalan `NEXT_PUBLIC_` dan wajib bertipe `Secret` di Vercel dengan nilai terpisah antara Preview dan Production.
+   > Variabel berawalan `NEXT_PUBLIC_` bersifat publik di bundle klien (`Config` di Vercel). Rahasia seperti `SUPABASE_SERVICE_ROLE_KEY` (`sb_secret_...` dari `nalamatika-prod`) dan `IP_HASH_SECRET` tidak boleh memakai awalan `NEXT_PUBLIC_` dan wajib bertipe `Secret` di Vercel.
 
 3. Jalankan server pengembangan:
 
@@ -100,9 +100,9 @@ e2e/                 Pengujian end-to-end Playwright
 
 - Spesifikasi proyek: [`Spec.md`](Spec.md) · [`PRD.md`](PRD.md) · [`Design.md`](Design.md)
 - Keputusan arsitektur Spike M0:
-  - [`S1` — Keypad Rumus Siswa & Editor Guru](docs/decisions/S1-math-keypad-and-editor.md)
+  - [`S1` — Keypad Rumus Visual Siswa `< 5 KB` & Editor TipTap + MathLive Guru](docs/decisions/S1-math-keypad-and-editor.md)
   - [`S2` — Pustaka Laporan PDF](docs/decisions/S2-pdf-library.md)
-  - [`S3` — Supabase Paket Gratis, `pg_cron`, & Tes RLS](docs/decisions/S3-supabase-free-tier-and-rls.md)
+  - [`S3` — Konsolidasi 1 Proyek Supabase & Alur Tes RLS](docs/decisions/S3-supabase-free-tier-and-rls.md)
   - [`S4` — Penyimpanan Aset (`StorageProvider`)](docs/decisions/S4-storage-provider.md)
-  - [`S5` — Google OAuth & Custom SMTP](docs/decisions/S5-google-oauth-and-smtp.md)
+  - [`S5` — Google OAuth (1 Proyek) & Bebas Setup SMTP di Dev](docs/decisions/S5-google-oauth-and-smtp.md)
 - Status milestone & gerbang verifikasi manual: [`docs/milestones.md`](docs/milestones.md)

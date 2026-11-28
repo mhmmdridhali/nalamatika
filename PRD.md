@@ -84,7 +84,7 @@ Setiap persyaratan punya ID dan kriteria penerimaan (AC). Agen pengembang wajib 
 
 ### 5.1 Autentikasi dan onboarding (FR-AUTH)
 
-- **FR-AUTH-1** Masuk/daftar dengan email+kata sandi dan Google lewat Supabase Auth. Verifikasi email diaktifkan **[VERIFIKASI]** (SMTP bawaan Supabase terbatas, sehingga di `M0` dikonfigurasi SMTP kustom tingkat gratis mis. Resend untuk produksi/uji nyata, sedangkan dev lokal memakai Inbucket/Mailpit bawaan Supabase CLI).
+- **FR-AUTH-1** Masuk/daftar dengan email+kata sandi dan Google lewat Supabase Auth. Google OAuth dikonfigurasi pada 1 proyek aktif (`nalamatika-prod`) sejak awal demi kemudahan login; selama pengembangan `M0`–`M8`, `nalamatika-prod` menonaktifkan _Confirm email_ (tanpa setup Custom SMTP/DNS), dan kebutuhan Custom SMTP (mis. Resend/Brevo) baru dievaluasi menjelang peluncuran di `M9` **[VERIFIKASI]**.
 - **FR-AUTH-2** Saat akun dibuat, profil dibuat otomatis (trigger database) dengan `role = 'pending'`.
 - **FR-AUTH-3** Tamu yang menekan tombol soal/nilai dialihkan ke Masuk/Daftar, lalu setelah berhasil **dikembalikan ke halaman asal** (parameter `next` divalidasi: hanya path internal).
 - **FR-AUTH-4** Pengguna `pending` diarahkan ke layar "Masukkan kode guru". Kata sandi tidak pernah disimpan atau dicatat aplikasi.
@@ -172,7 +172,7 @@ Aturan umum:
 - **FR-CMS-1** CRUD, urutkan ulang, dan duplikasi untuk unit, aktivitas, dan soal, dari layar HP/tablet.
 - **FR-CMS-2** Status konten `draft` → `verified` → `published`. Perubahan pada isi konten `verified`/`published` mengembalikannya ke `draft` kecuali perubahan hanya urutan atau judul. Menandai `verified` mencatat `verified_by` dan `verified_at`. Setiap aktivitas `QUIZ` (termasuk `MST`) wajib memiliki minimal 1 soal otomatis agar boleh berstatus `verified`/`published`. Hanya guru (`can_edit_content` untuk tulis) dan superadmin yang boleh.
 - **FR-CMS-3** Pratinjau "tampilan siswa" sebelum terbit, memakai komponen yang sama dengan halaman siswa.
-- **FR-CMS-4** Editor memakai blok terstruktur (bagian 9.1) dan papan ketik rumus visual; guru tidak melihat LaTeX. Editor blok dan rumus visual penuh guru (mis. TipTap + MathLive) di-_lazy-load_ khusus di rute `/guru/konten/*`, terpisah dari komponen keypad kanonik ringan kustom (< 5 KB) di halaman sesi siswa (keputusan akhir di spike S1).
+- **FR-CMS-4** Editor memakai blok terstruktur (bagian 9.1) dan papan ketik rumus visual; guru tidak melihat LaTeX. Editor blok dan rumus visual penuh guru (TipTap + MathLive) di-_lazy-load_ khusus di rute `/guru/konten/*`, terpisah dari komponen keypad rumus visual ringan kustom (`< 5 KB`) di halaman sesi siswa (spike S1).
 - **FR-CMS-5** Unit memiliki: kode, kelas, jalur, judul, ringkasan, tujuan pembelajaran (daftar), estimasi menit, prasyarat (relasi), urutan, `is_public`, label tahun (untuk TKA/UTBK).
 - **FR-CMS-6** Soal memiliki tag topik (`tags`) yang dipakai untuk "perlu diperkuat" di laporan.
 - **FR-CMS-7** Seluruh perubahan konten dicatat di `audit_log`.
@@ -417,7 +417,7 @@ Rute (bahasa Indonesia untuk jalur yang tampak oleh pengguna):
 - Superadmin: `/admin/guru`, `/admin/sistem`
 - Teknis: `/api/health` (baca ringan dari database), `/api/laporan/[studentId]` (PDF), `/api/ekspor/*`, `/api/impor`
 
-Variabel lingkungan: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` (atau kunci publishable pada dashboard **[VERIFIKASI]**), `SUPABASE_SERVICE_ROLE_KEY` (hanya server), `NEXT_PUBLIC_SITE_URL`, `IP_HASH_SECRET` (hanya server untuk `code_attempts`), `BACKUP_*` (hanya CI). Sediakan `.env.example` tanpa nilai rahasia. Paket gratis Supabase (`Dem Minerva`) membatasi maksimal 2 proyek cloud aktif; gunakan **Supabase CLI lokal** (pengembangan + tes RLS di CI) serta proyek cloud `dev/staging` dan `prod` (pratinjau Vercel Hobby `mhmmdridhali` memakai `dev`).
+Variabel lingkungan: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` (atau kunci publishable pada dashboard **[VERIFIKASI]**), `SUPABASE_SERVICE_ROLE_KEY` (hanya server), `NEXT_PUBLIC_SITE_URL`, `IP_HASH_SECRET` (hanya server untuk `code_attempts`), `BACKUP_*` (hanya CI). Sediakan `.env.example` tanpa nilai rahasia. Untuk menghemat kuota paket gratis (`Dem Minerva`) dan menghindari kerja ganda, Nalamatika memakai **1 proyek Supabase Cloud aktif (`nalamatika-prod`)** untuk `.env.local`, Vercel Preview, dan Vercel Production, sedangkan pengujian migrasi & RLS terisolasi berjalan otomatis di **GitHub Actions CI (`ubuntu-latest`)**.
 
 ---
 
@@ -434,9 +434,9 @@ Variabel lingkungan: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 
 ## 14. Operasional
 
-- **CI (GitHub Actions):** lint, typecheck, tes unit (Vitest), tes RLS (Supabase CLI lokal), pemindaian rahasia di bundle, build. Tes e2e (Playwright) untuk alur kritis pada cabang utama.
+- **CI (GitHub Actions):** lint, typecheck, tes unit (Vitest), tes RLS (otomatis di Postgres lokal terisolasi pada `ubuntu-latest`, serta dijaga agar tidak menjalankan operasi destruktif ke DB produksi; Docker Desktop lokal tidak wajib), pemindaian rahasia di bundle, build. Tes e2e (Playwright) untuk alur kritis pada cabang utama.
 - **Migrasi:** hanya lewat berkas di `db/migrations`; jangan mengubah skema manual di dashboard produksi.
-- **Keep-alive:** pemantau ketersediaan eksternal gratis (mis. UptimeRobot / Better Stack / Cloudflare Worker cron) memanggil `/api/health` (yang melakukan `SELECT` ringan ke tabel `heartbeat`) setiap beberapa hari agar Supabase paket gratis tidak terkena _auto-pause_ 7 hari, dilengkapi `pg_cron` harian bila tersedia di paket gratis **[VERIFIKASI]**. Ini mitigasi, bukan jaminan, dan aturan layanan bisa berubah.
+- **Keep-alive:** cukup satu pemantau HTTP eksternal gratis (mis. UptimeRobot / Better Stack) yang memanggil `/api/health` (melakukan `SELECT` ringan ke tabel `heartbeat`) setiap beberapa hari agar Supabase paket gratis tidak terkena _auto-pause_ 7 hari (dipasang di M9); `pg_cron` tidak wajib diaktifkan agar operasional tetap sederhana.
 - **Cadangan:** paket gratis Supabase tidak memiliki cadangan otomatis. Workflow terjadwal mingguan membuat dump database, mengenkripsinya, dan menyimpannya di tempat privat (mis. bucket privat) dengan retensi 8 minggu. **Latihan pemulihan** wajib dilakukan sebelum rilis dan setelah perubahan besar. Perhatikan bahwa workflow terjadwal GitHub Actions dinonaktifkan otomatis jika repo tidak memiliki commit selama 60 hari (tambahkan pengingat atau pemicu manual berkala).
 - **Rilis:** `main` → produksi lewat Vercel; migrasi produksi dijalankan terpisah dan dicatat.
 - **Ekspor data guru:** guru dapat meminta/mengunduh salinan data siswanya (XLSX/CSV) kapan saja (bagian dari FR-IMP-4).
@@ -452,7 +452,7 @@ Kerjakan berurutan; satu milestone = satu atau beberapa PR kecil. **Jangan melom
 **M0 — Fondasi dan spike**
 
 - Setup otomatis CLI lokal (`pnpm` via `corepack`, `gh` via `winget`, serta `supabase` dan `vercel` CLI di proyek), inisialisasi repo GitHub **public** (`K-14` Opsi B; pastikan `legacy/`, `.env*`, dan dump masuk `.gitignore` sebelum commit pertama), lalu hubungkan ke Vercel (`Git-push deploy` otomatis). Siapkan Next.js (Node.js 24 LTS, TypeScript strict), Tailwind, lint/format, Vitest, Playwright, CI, `.env.example`, dan pengisian perintah nyata di `.agents/rules/nalamatika.md` / `AGENTS.md`.
-- Siapkan proyek Supabase (`Dem Minerva`) + Supabase CLI lokal, konfigurasi Auth (email + SMTP kustom uji/produksi, Google OAuth).
+- Konsolidasi ke **1 proyek Supabase Cloud aktif (`nalamatika-prod` di `Dem Minerva`)**, matikan sementara _Confirm email_ selama pengembangan (tanpa setup Custom SMTP dan tanpa Docker Desktop lokal wajib), serta siapkan Google OAuth (1 callback URL) untuk kemudahan login.
 - Pastikan folder `/legacy` (sudah lengkap terverifikasi: `ImportX.js` 221 soal & 27 materi, `EkspoLog.html`, `Kode.js`, `Index.html`) masuk `.gitignore` dan dikecualikan dari kompilasi/lint Next.js.
 - Spike S1–S5 (bagian 16) dengan catatan keputusan di `docs/decisions/`.
 - DoD: CI hijau; keputusan spike tertulis; aplikasi kosong terdeploy di Vercel dari GitHub; `docs/milestones.md` dibuat & Checklist Verifikasi Manual diselesaikan.
@@ -460,12 +460,12 @@ Kerjakan berurutan; satu milestone = satu atau beberapa PR kecil. **Jangan melom
 **M1 — Database dan autentikasi**
 
 - Migrasi seluruh tabel (termasuk `teacher_students` dengan `uq_teacher_students_active` dan `xp_events` unik idempoten), enum, trigger profil, RLS (`TO authenticated` + `(select auth.uid())`), seed pengaturan (`app_settings`), seed awal 28 unit Reguler (`X-01` s.d. `XII-10`) berstatus `draft` beserta `unit_prerequisites` lunak sesuai `Spec.md` 5.3, dan dokumentasi bootstrap superadmin.
-- Tes RLS otomatis untuk tabel sensitif.
+- Tes RLS otomatis terisolasi untuk tabel sensitif di CI GitHub Actions (tanpa merusak database produksi).
 - DoD: dua akun siswa tidak dapat membaca data satu sama lain; anon tidak dapat membaca soal/kunci; kolom `role` tidak dapat diubah klien.
 
 **M2 — Kode guru dan hubungan guru–siswa**
 
-- FR-AUTH, FR-INV, layar `/gabung`, `/guru/pengaturan`, `/admin/guru` (termasuk `FR-SADM-5` hapus/anonimisasi akun siswa).
+- FR-AUTH (integrasi penuh login email+sandi & Google OAuth yang telah siap sejak M0), FR-INV, layar `/gabung`, `/guru/pengaturan`, `/admin/guru` (termasuk `FR-SADM-5` hapus/anonimisasi akun siswa).
 - DoD: seluruh AC FR-INV lolos; batas percobaan gagal per akun dan per IP teruji; siswa yang dikeluarkan tetap tercatat pada riwayat guru namun bisa bergabung ke guru lain.
 
 **M3 — Inti konten, format Nala-MD, dan halaman publik**
@@ -476,12 +476,12 @@ Kerjakan berurutan; satu milestone = satu atau beberapa PR kecil. **Jangan melom
 
 **M4 — Mesin soal dan penilaian**
 
-- `lib/grading` + tes (≥ 40 kasus), alur sesi (mulai, lanjutkan sesi `in_progress`, jawab satu per satu, selesai), UI sesi dengan input kotak terpisah dan komponen keypad rumus kanonik ringan kustom (< 5 KB).
+- `lib/grading` + tes (≥ 40 kasus), alur sesi (mulai, lanjutkan sesi `in_progress`, jawab satu per satu, selesai), UI sesi interaktif dengan input kotak terpisah, **keypad rumus visual kanonik ringan kustom (`< 5 KB`)**, dan _micro-interactions_ umpan balik.
 - DoD: semua AC FR-GRD; kunci tidak ada di payload sebelum jawaban; tes e2e satu sesi penuh.
 
 **M5 — Indikator, progres, poin**
 
-- Empat indikator (`Foundation · Dasar` s.d. `Mastery · Penguasaan`), aturan buka level, XP idempoten, hari belajar (`Asia/Makassar`), peta belajar, halaman kemajuan.
+- Empat indikator (`Foundation · Dasar` s.d. `Mastery · Penguasaan`), aturan buka level, XP idempoten, hari belajar (`Asia/Makassar`), **peta belajar kurva interaktif** + animasi perayaan indikator Tercapai, halaman kemajuan.
 - DoD: AC FR-MST; peta menampilkan tanda prasyarat dan rekomendasi.
 
 **M6 — Area guru**
@@ -491,7 +491,7 @@ Kerjakan berurutan; satu milestone = satu atau beberapa PR kecil. **Jangan melom
 
 **M7 — Penyusunan dan impor konten**
 
-- Editor blok dengan papan ketik rumus visual guru (lazy-loaded di `/guru/konten/*`), impor teks _Nala-MD_/CSV/XLSX dengan validasi dua langkah, ekspor.
+- Editor blok visual (**TipTap**) dengan papan ketik rumus visual guru (**MathLive**, lazy-loaded khusus di `/guru/konten/*`), impor teks _Nala-MD_/CSV/XLSX dengan validasi dua langkah, ekspor.
 - DoD: guru dapat membuat, memeriksa, dan menerbitkan satu unit lengkap hanya dari HP.
 
 **M8 — Migrasi konten lama**
@@ -502,7 +502,7 @@ Kerjakan berurutan; satu milestone = satu atau beberapa PR kecil. **Jangan melom
 
 **M9 — Pengerasan dan peluncuran**
 
-- Audit aksesibilitas, performa, checklist keamanan (bagian 8), halaman `/kebijakan-privasi` (ditinjau guru), latihan pemulihan cadangan, pemantauan ketersediaan eksternal `/api/health`, uji coba dengan guru dan beberapa siswa.
+- Audit aksesibilitas, performa, checklist keamanan (bagian 8), halaman `/kebijakan-privasi` (ditinjau guru), verifikasi final/publikasi Google OAuth Production (bila masih Testing), evaluasi Custom SMTP (bila diperlukan untuk pendaftaran email+password publik), pasang pemantau eksternal `/api/health`, latihan pemulihan cadangan, uji coba dengan guru dan beberapa siswa.
 - DoD: semua gerbang di bagian 15.1 lolos.
 
 ### 15.1 Gerbang rilis (harus lolos sebelum siswa nyata memakai)
@@ -523,11 +523,11 @@ Kerjakan berurutan; satu milestone = satu atau beberapa PR kecil. **Jangan melom
 
 **Spike (selesaikan di M0, tulis keputusan):**
 
-- **S1 Keypad rumus siswa vs editor rumus & blok guru:** pisahkan evaluasi antara (a) komponen keypad kanonik ringan kustom (< 5 KB) untuk siswa (`S3`) beserta konversi kanonik `log_b(x)` → `{}^{b}\log(x)` di KaTeX, dan (b) pustaka editor blok (mis. TipTap/ProseMirror) + editor rumus visual (mis. MathLive) khusus guru di `/guru/konten/*` (lazy-loaded) pada HP/tablet iOS/Android. Output: pilihan + adaptor ke skema 9.1.
+- **S1 Keypad rumus visual siswa vs editor rumus & blok guru:** pisahkan evaluasi antara (a) komponen keypad kanonik visual ringan kustom (`< 5 KB`) untuk siswa (`S3`) beserta konversi `log_b(x)` → `{}^{b}\log(x)` di KaTeX, dan (b) editor blok (TipTap) + editor rumus visual (MathLive) khusus guru di `/guru/konten/*` (lazy-loaded) pada HP/tablet iOS/Android. Output: pilihan + adaptor ke skema 9.1.
 - **S2 Pustaka PDF:** bandingkan opsi murni JS/Node pada runtime Node.js 24 LTS (mis. `@react-pdf/renderer`, `pdf-lib`); uji font Latin Indonesia tersemat, jeda baris, ukuran (< 500 KB), dan waktu generasi.
-- **S3 pg_cron, Supabase CLI lokal, dan batas paket gratis:** pastikan batas 2 proyek cloud `Dem Minerva`, ketersediaan `pg_cron` di paket gratis, alur tes RLS lokal/CI, serta keep-alive eksternal `/api/health`.
+- **S3 Konsolidasi 1 proyek Supabase & alur tes RLS:** gunakan 1 proyek cloud `nalamatika-prod` di `Dem Minerva` agar hemat kuota & setup 1×, jalankan tes RLS terisolasi di CI GitHub Actions (tanpa Docker Desktop wajib di Windows), serta pakai keep-alive HTTP eksternal `/api/health` di M9 (tanpa wajib `pg_cron`).
 - **S4 Storage vs R2:** konfirmasi bahwa Supabase Storage cukup untuk rilis 1; rancang `StorageProvider`.
-- **S5 Google OAuth:** konfigurasi layar persetujuan agar siswa dari luar organisasi dapat masuk tanpa peringatan atau batas pengguna uji; pastikan hanya cakupan dasar (email, profil) yang diminta **[VERIFIKASI]**.
+- **S5 Google OAuth (1 proyek) & bebas SMTP di dev:** konfigurasi 1 callback URI Google OAuth pada `nalamatika-prod` (cakupan dasar email/profil), matikan _Confirm email_ di `nalamatika-prod` selama `M0`–`M8`, dan evaluasi Custom SMTP baru di `M9` **[VERIFIKASI]**.
 
 **Risiko:**
 

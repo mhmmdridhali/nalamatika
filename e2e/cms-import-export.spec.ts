@@ -89,8 +89,9 @@ test.describe
     // Cek pratinjau tampilan siswa
     await page.getByRole('button', { name: 'Pratinjau tampilan siswa' }).click();
     await expect(
-      page.getByRole('dialog').getByRole('heading', { name: 'Pratinjau tampilan siswa' }),
+      page.getByRole('dialog').getByRole('heading', { name: 'Unit Uji M7 Visual' }),
     ).toBeVisible();
+    await expect(page.getByRole('dialog').getByText(/Pratinjau tampilan siswa/)).toBeVisible();
     await page.getByRole('button', { name: 'Tutup pratinjau' }).first().click();
 
     // Buka detail QUIZ FND -> tambah soal MCQ

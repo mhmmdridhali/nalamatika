@@ -233,3 +233,25 @@ export function inlineNodesToPlainText(nodes: InlineNode[]): string {
     .join('')
     .trim();
 }
+
+/**
+ * Mengurai `question_options.content_json` menjadi daftar InlineNode v1.
+ * Menoleransi format fixture `{ text: "..." }` dari seed/tes M1.
+ */
+export function parseQuestionOptionContent(input: unknown): InlineNode[] {
+  if (!input || typeof input !== 'object') {
+    return [{ type: 'text', text: '' }];
+  }
+
+  const parsed = questionOptionContentSchema.safeParse(input);
+  if (parsed.success) {
+    return parsed.data.children;
+  }
+
+  const record = input as Record<string, unknown>;
+  if (typeof record.text === 'string') {
+    return [{ type: 'text', text: record.text }];
+  }
+
+  return [{ type: 'text', text: '' }];
+}

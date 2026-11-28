@@ -8,6 +8,16 @@ import type {
   InlineNode,
 } from '@/lib/content/schema';
 
+export function InlineNodesRenderer({
+  nodes,
+  keyPrefix,
+}: {
+  nodes: InlineNode[];
+  keyPrefix: string;
+}) {
+  return <>{renderInlineNodes(nodes, keyPrefix)}</>;
+}
+
 function renderInlineNodes(nodes: InlineNode[], keyPrefix: string) {
   return nodes.map((node, index) => {
     const key = `${keyPrefix}-${index}`;

@@ -1,0 +1,465 @@
+import { createClient } from '@supabase/supabase-js';
+
+const ALLOWED_LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+
+function assertLocalSupabaseUrl(rawUrl) {
+  let parsed;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    console.error('[FAIL] NEXT_PUBLIC_SUPABASE_URL tidak valid.');
+    process.exit(1);
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  if (
+    host.endsWith('.supabase.co') ||
+    host.endsWith('.supabase.com') ||
+    host.includes('kjdzpyntiwvuslwtfwyp') ||
+    !ALLOWED_LOCAL_HOSTS.has(host)
+  ) {
+    console.error(
+      `[FAIL] Pengaman K-14: seed E2E dilarang berjalan terhadap host non-lokal ("${host}").`,
+    );
+    process.exit(1);
+  }
+}
+
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
+const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY ?? '';
+
+if (!supabaseUrl || !serviceRoleKey) {
+  console.error('[FAIL] NEXT_PUBLIC_SUPABASE_URL dan SUPABASE_SERVICE_ROLE_KEY wajib tersedia.');
+  process.exit(1);
+}
+
+assertLocalSupabaseUrl(supabaseUrl);
+
+const teacherEmail = process.env.E2E_TEACHER_EMAIL || 'e2e-teacher@nalamatika.local';
+const teacherPassword = process.env.E2E_TEACHER_PASSWORD || 'NalaGuruE2E!2026';
+const studentEmail = process.env.E2E_STUDENT_EMAIL || 'e2e-student@nalamatika.local';
+const studentPassword = process.env.E2E_STUDENT_PASSWORD || 'NalaSiswaE2E!2026';
+
+const supabase = createClient(supabaseUrl, serviceRoleKey, {
+  auth: { autoRefreshToken: false, persistSession: false },
+});
+
+async function ensureUser(email, password, fullName) {
+  const { data: listed } = await supabase.auth.admin.listUsers({ page: 1, perPage: 200 });
+  const existing = listed?.users?.find((u) => u.email?.toLowerCase() === email.toLowerCase());
+  if (existing) {
+    await supabase.auth.admin.updateUserById(existing.id, {
+      password,
+      email_confirm: true,
+      user_metadata: { full_name: fullName },
+    });
+    return existing.id;
+  }
+
+  const { data: created, error } = await supabase.auth.admin.createUser({
+    email,
+    password,
+    email_confirm: true,
+    user_metadata: { full_name: fullName },
+  });
+
+  if (error || !created.user) {
+    throw new Error(`Gagal membuat user ${email}: ${error?.message ?? 'unknown'}`);
+  }
+  return created.user.id;
+}
+
+async function main() {
+  const teacherId = await ensureUser(teacherEmail, teacherPassword, 'Guru Uji E2E');
+  const studentId = await ensureUser(studentEmail, studentPassword, 'Rina Siswa E2E');
+
+  await supabase
+    .from('profiles')
+    .update({ role: 'teacher', is_active: true, full_name: 'Guru Uji E2E' })
+    .eq('id', teacherId);
+
+  await supabase.from('teacher_settings').upsert(
+    {
+      teacher_id: teacherId,
+      invite_code: 'E2EGURU2',
+      invite_enabled: true,
+      can_edit_content: true,
+    },
+    { onConflict: 'teacher_id' },
+  );
+
+  await supabase
+    .from('profiles')
+    .update({ role: 'student', is_active: true, full_name: 'Rina Siswa E2E' })
+    .eq('id', studentId);
+
+  const { data: existingRel } = await supabase
+    .from('teacher_students')
+    .select('id')
+    .eq('student_id', studentId)
+    .eq('status', 'active')
+    .maybeSingle();
+
+  if (!existingRel) {
+    await supabase.from('teacher_students').insert({
+      student_id: studentId,
+      teacher_id: teacherId,
+      status: 'active',
+    });
+  }
+
+  // Pastikan unit X-01 terbit untuk E2E (data dummy sintetis)
+  const { data: unit } = await supabase
+    .from('units')
+    .update({
+      status: 'published',
+      is_public: true,
+      learning_objectives: [
+        'Menghitung bilangan berpangkat bulat positif.',
+        'Menghubungkan bentuk eksponen dan logaritma sederhana.',
+      ],
+      published_at: new Date().toISOString(),
+    })
+    .eq('code', 'X-01')
+    .select('id, code')
+    .single();
+
+  if (!unit) {
+    throw new Error('Unit X-01 tidak ditemukan di seed database.');
+  }
+
+  // Pastikan ada 1 aktivitas MAT dummy terbit sebelum QUIZ FND
+  const { data: existingMat } = await supabase
+    .from('activities')
+    .select('id')
+    .eq('unit_id', unit.id)
+    .eq('legacy_ref', 'e2e-mat-1')
+    .maybeSingle();
+
+  if (!existingMat) {
+    await supabase.from('activities').insert({
+      unit_id: unit.id,
+      subunit_code: 'X-01.01',
+      kind: 'MAT',
+      title: 'Pengantar Eksponen Dummy',
+      sort_order: 1,
+      est_minutes: 5,
+      status: 'published',
+      legacy_ref: 'e2e-mat-1',
+      content_json: {
+        version: 1,
+        blocks: [
+          {
+            type: 'paragraph',
+            children: [
+              { type: 'text', text: 'Perpangkatan adalah perkalian berulang, misalnya ' },
+              { type: 'math', latex: '2^3 = 2 \\times 2 \\times 2 = 8' },
+              { type: 'text', text: '.' },
+            ],
+          },
+        ],
+      },
+    });
+  }
+
+  const { data: quizFnd } = await supabase
+    .from('activities')
+    .update({ status: 'published', sort_order: 2 })
+    .eq('unit_id', unit.id)
+    .eq('kind', 'QUIZ')
+    .eq('level', 'FND')
+    .select('id')
+    .single();
+
+  if (!quizFnd) {
+    throw new Error('Aktivitas QUIZ FND untuk X-01 tidak ditemukan.');
+  }
+
+  // Bersihkan soal dummy lama jika ada lalu tulis ulang 4 soal sintetis (mcq, mcq_complex, short_answer, essay)
+  await supabase
+    .from('questions')
+    .delete()
+    .eq('activity_id', quizFnd.id)
+    .like('legacy_ref', 'e2e-q%');
+
+  // Q1: MCQ
+  const { data: q1 } = await supabase
+    .from('questions')
+    .insert({
+      unit_id: unit.id,
+      activity_id: quizFnd.id,
+      level: 'FND',
+      type: 'mcq',
+      stem_json: {
+        version: 1,
+        blocks: [
+          {
+            type: 'paragraph',
+            children: [
+              { type: 'text', text: 'Hitung nilai dari ' },
+              { type: 'math', latex: '2^3' },
+              { type: 'text', text: '.' },
+            ],
+          },
+        ],
+      },
+      max_points: 1,
+      partial_credit: false,
+      shuffle_options: false,
+      tags: ['eksponen-dasar'],
+      status: 'published',
+      sort_order: 1,
+      legacy_ref: 'e2e-q1',
+    })
+    .select('id')
+    .single();
+
+  const { data: q1Opts } = await supabase
+    .from('question_options')
+    .insert([
+      {
+        question_id: q1.id,
+        sort_order: 1,
+        content_json: { children: [{ type: 'text', text: '8' }] },
+      },
+      {
+        question_id: q1.id,
+        sort_order: 2,
+        content_json: { children: [{ type: 'text', text: '6' }] },
+      },
+      {
+        question_id: q1.id,
+        sort_order: 3,
+        content_json: { children: [{ type: 'text', text: '9' }] },
+      },
+    ])
+    .select('id, sort_order');
+
+  const q1OptOk = q1Opts.find((o) => o.sort_order === 1).id;
+  const q1OptWrong = q1Opts.find((o) => o.sort_order === 2).id;
+
+  await supabase.from('question_keys').insert({
+    question_id: q1.id,
+    correct_option_ids: [q1OptOk],
+    option_meta: {
+      [q1OptWrong]: {
+        error_type: 'concept',
+        feedback: 'Pangkat berarti perkalian berulang, bukan 2 dikali 3.',
+      },
+    },
+    explanation_json: {
+      version: 1,
+      blocks: [
+        {
+          type: 'paragraph',
+          children: [
+            { type: 'text', text: 'PENJELASAN_RAHASIA_Q1: 2 dikalikan 3 kali menghasilkan 8.' },
+          ],
+        },
+      ],
+    },
+  });
+
+  // Q2: MCQ Complex (partial_credit = true)
+  const { data: q2 } = await supabase
+    .from('questions')
+    .insert({
+      unit_id: unit.id,
+      activity_id: quizFnd.id,
+      level: 'FND',
+      type: 'mcq_complex',
+      stem_json: {
+        version: 1,
+        blocks: [
+          {
+            type: 'paragraph',
+            children: [
+              {
+                type: 'text',
+                text: 'Manakah di antara bilangan berikut yang merupakan bilangan prima?',
+              },
+            ],
+          },
+        ],
+      },
+      max_points: 1,
+      partial_credit: true,
+      shuffle_options: false,
+      tags: ['bilangan-prima'],
+      status: 'published',
+      sort_order: 2,
+      legacy_ref: 'e2e-q2',
+    })
+    .select('id')
+    .single();
+
+  const { data: q2Opts } = await supabase
+    .from('question_options')
+    .insert([
+      {
+        question_id: q2.id,
+        sort_order: 1,
+        content_json: { children: [{ type: 'text', text: '2' }] },
+      },
+      {
+        question_id: q2.id,
+        sort_order: 2,
+        content_json: { children: [{ type: 'text', text: '3' }] },
+      },
+      {
+        question_id: q2.id,
+        sort_order: 3,
+        content_json: { children: [{ type: 'text', text: '4' }] },
+      },
+      {
+        question_id: q2.id,
+        sort_order: 4,
+        content_json: { children: [{ type: 'text', text: '9' }] },
+      },
+    ])
+    .select('id, sort_order');
+
+  await supabase.from('question_keys').insert({
+    question_id: q2.id,
+    correct_option_ids: q2Opts.filter((o) => o.sort_order <= 2).map((o) => o.id),
+    explanation_json: {
+      version: 1,
+      blocks: [
+        {
+          type: 'paragraph',
+          children: [
+            {
+              type: 'text',
+              text: 'PENJELASAN_RAHASIA_Q2: 2 dan 3 hanya memiliki tepat dua faktor positif.',
+            },
+          ],
+        },
+      ],
+    },
+  });
+
+  // Q3: Short answer (2 kotak berurutan: pecahan & log_2(8))
+  const { data: q3 } = await supabase
+    .from('questions')
+    .insert({
+      unit_id: unit.id,
+      activity_id: quizFnd.id,
+      level: 'FND',
+      type: 'short_answer',
+      stem_json: {
+        version: 1,
+        blocks: [
+          {
+            type: 'paragraph',
+            children: [
+              { type: 'text', text: 'Isi nilai pecahan setengah dan bentuk logaritma untuk ' },
+              { type: 'math', latex: '2^3 = 8' },
+              { type: 'text', text: '.' },
+            ],
+          },
+        ],
+      },
+      max_points: 1,
+      partial_credit: false,
+      shuffle_options: false,
+      tags: ['pecahan-logaritma'],
+      status: 'published',
+      sort_order: 3,
+      legacy_ref: 'e2e-q3',
+    })
+    .select('id')
+    .single();
+
+  await supabase.from('question_keys').insert({
+    question_id: q3.id,
+    answer_spec: {
+      fields: [
+        {
+          label: 'Nilai pecahan',
+          answer_type: 'number',
+          accepted: ['1/2', '0.5'],
+          numeric_format: 'any',
+          tolerance: 0,
+        },
+        {
+          label: 'Bentuk logaritma',
+          answer_type: 'expression',
+          accepted: ['log_2(8)', 'log_(2)(8)'],
+          numeric_format: 'any',
+          tolerance: 0,
+        },
+      ],
+    },
+    explanation_json: {
+      version: 1,
+      blocks: [
+        {
+          type: 'paragraph',
+          children: [
+            { type: 'text', text: 'PENJELASAN_RAHASIA_Q3: Setengah adalah 1/2 dan ' },
+            { type: 'math', latex: '{}^{2}\\log(8) = 3' },
+            { type: 'text', text: '.' },
+          ],
+        },
+      ],
+    },
+  });
+
+  // Q4: Essay
+  const { data: q4 } = await supabase
+    .from('questions')
+    .insert({
+      unit_id: unit.id,
+      activity_id: quizFnd.id,
+      level: 'FND',
+      type: 'essay',
+      stem_json: {
+        version: 1,
+        blocks: [
+          {
+            type: 'paragraph',
+            children: [
+              { type: 'text', text: 'Jelaskan mengapa ' },
+              { type: 'math', latex: '2^0 = 1' },
+              { type: 'text', text: ' menggunakan sifat pembagian pangkat.' },
+            ],
+          },
+        ],
+      },
+      max_points: 3,
+      partial_credit: false,
+      shuffle_options: false,
+      tags: ['konsep-pangkat-nol'],
+      status: 'published',
+      sort_order: 4,
+      legacy_ref: 'e2e-q4',
+    })
+    .select('id')
+    .single();
+
+  await supabase.from('question_keys').insert({
+    question_id: q4.id,
+    rubric_json: {
+      levels: [
+        { score: 1, criteria: 'Belum tepat menjelaskan pembagian pangkat.' },
+        { score: 2, criteria: 'Menyebut contoh 2^n / 2^n = 1.' },
+        { score: 3, criteria: 'Menjelaskan aturan a^(m-n) dan kesetaraan dengan a^n / a^n = 1.' },
+      ],
+    },
+  });
+
+  console.log(
+    JSON.stringify({
+      ok: true,
+      studentEmail,
+      unitCode: unit.code,
+      quizActivityId: quizFnd.id,
+      questionsSeeded: 4,
+    }),
+  );
+}
+
+main().catch((err) => {
+  console.error('[FAIL] seed-e2e-session:', err);
+  process.exit(1);
+});

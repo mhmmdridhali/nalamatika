@@ -1,0 +1,202 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  XCircle,
+} from 'lucide-react';
+import { ContentRenderer, InlineNodesRenderer } from '@/components/content/content-renderer';
+import { Button } from '@/components/ui/button';
+import { APP_COPY } from '@/lib/config/copy';
+import type { SafeQuestionOption } from '@/lib/server/session-service';
+import type { GradeOutcome } from '@/lib/grading';
+import type { ContentDocument } from '@/lib/content/schema';
+import type { FieldGradeResult } from '@/lib/grading';
+
+export interface FeedbackSheetProps {
+  questionIndex: number;
+  outcome: GradeOutcome;
+  optionFeedback: string | null;
+  correctOptionIds: string[];
+  options: SafeQuestionOption[];
+  fieldResults?: FieldGradeResult[];
+  explanation: ContentDocument | null;
+  isLastQuestion: boolean;
+  finishing: boolean;
+  onNext: () => void;
+}
+
+const OUTCOME_STYLE: Record<
+  GradeOutcome,
+  {
+    title: string;
+    container: string;
+    iconColor: string;
+    Icon: typeof CheckCircle2;
+  }
+> = {
+  correct: {
+    title: APP_COPY.session.feedbackTitles.correct,
+    container: 'border-[var(--ok)] bg-[var(--ok-soft)]',
+    iconColor: 'text-[var(--ok)]',
+    Icon: CheckCircle2,
+  },
+  partial: {
+    title: APP_COPY.session.feedbackTitles.partial,
+    container: 'border-[var(--forest)] bg-[var(--forest-soft)]',
+    iconColor: 'text-[var(--forest)]',
+    Icon: AlertTriangle,
+  },
+  incorrect: {
+    title: APP_COPY.session.feedbackTitles.incorrect,
+    container: 'border-[var(--bad)] bg-[var(--bad-soft)]',
+    iconColor: 'text-[var(--bad)]',
+    Icon: XCircle,
+  },
+  pending_review: {
+    title: APP_COPY.session.feedbackTitles.pending,
+    container: 'border-[var(--forest)] bg-[var(--forest-soft)]',
+    iconColor: 'text-[var(--forest)]',
+    Icon: Clock,
+  },
+};
+
+export function FeedbackSheet({
+  questionIndex,
+  outcome,
+  optionFeedback,
+  correctOptionIds,
+  options,
+  fieldResults,
+  explanation,
+  isLastQuestion,
+  finishing,
+  onNext,
+}: FeedbackSheetProps) {
+  const [showSteps, setShowSteps] = useState(false);
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
+
+  useEffect(() => {
+    headingRef.current?.focus();
+  }, [questionIndex, outcome]);
+
+  const style = OUTCOME_STYLE[outcome];
+  const Icon = style.Icon;
+  const rotatedCorrectSubtitle =
+    APP_COPY.session.correctSubtitles[questionIndex % APP_COPY.session.correctSubtitles.length];
+
+  const correctOptionNodes = options.filter((opt) => correctOptionIds.includes(opt.id));
+  const hasSteps = Boolean(explanation && explanation.blocks.length > 0);
+
+  return (
+    <section
+      role="status"
+      aria-live="polite"
+      className={[
+        'fixed inset-x-0 bottom-0 z-30 max-h-[75dvh] overflow-y-auto rounded-t-[24px] border-t-2 px-4 pt-4 pb-[calc(16px+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(0,0,0,0.12)] sm:px-6',
+        style.container,
+      ].join(' ')}
+    >
+      <div className="mx-auto w-full max-w-[720px] space-y-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex items-start gap-3">
+            <Icon
+              size={24}
+              strokeWidth={2}
+              aria-hidden="true"
+              className={`mt-0.5 shrink-0 ${style.iconColor}`}
+            />
+            <div className="min-w-0 space-y-1">
+              <h2
+                ref={headingRef}
+                tabIndex={-1}
+                className="font-display text-xl font-bold text-[var(--ink)] outline-none"
+              >
+                {style.title}
+              </h2>
+
+              {outcome === 'correct' && (
+                <p className="text-sm font-medium text-[var(--ink)]">{rotatedCorrectSubtitle}</p>
+              )}
+
+              {outcome === 'pending_review' && (
+                <p className="text-sm text-[var(--ink)]">
+                  {APP_COPY.session.essayPendingDescription}
+                </p>
+              )}
+
+              {optionFeedback && <p className="text-sm text-[var(--ink)]">{optionFeedback}</p>}
+
+              {outcome !== 'correct' && correctOptionNodes.length > 0 && (
+                <div className="text-sm text-[var(--ink)]">
+                  <span className="font-semibold">{APP_COPY.session.correctAnswerLabel} </span>
+                  <span className="inline-flex flex-wrap gap-x-2 gap-y-1">
+                    {correctOptionNodes.map((opt, idx) => (
+                      <span key={opt.id} className="inline-flex items-center gap-1 font-medium">
+                        {idx > 0 && <span aria-hidden="true">·</span>}
+                        <InlineNodesRenderer nodes={opt.content} keyPrefix={`fb-opt-${opt.id}`} />
+                      </span>
+                    ))}
+                  </span>
+                </div>
+              )}
+
+              {outcome !== 'correct' && fieldResults && fieldResults.length > 0 && (
+                <div className="text-sm text-[var(--ink)]">
+                  <span className="font-semibold">{APP_COPY.session.correctAnswerLabel} </span>
+                  <span>
+                    {fieldResults.map((f) => `${f.label}: ${f.acceptedDisplay}`).join(' · ')}
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+            {hasSteps && (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setShowSteps((prev) => !prev)}
+                aria-expanded={showSteps}
+              >
+                <span>
+                  {showSteps ? APP_COPY.session.hideStepsAction : APP_COPY.session.seeStepsAction}
+                </span>
+                {showSteps ? (
+                  <ChevronUp size={16} strokeWidth={1.75} aria-hidden="true" />
+                ) : (
+                  <ChevronDown size={16} strokeWidth={1.75} aria-hidden="true" />
+                )}
+              </Button>
+            )}
+
+            <Button
+              type="button"
+              variant="primary"
+              loading={finishing}
+              loadingText="Menghitung..."
+              onClick={onNext}
+            >
+              <span>
+                {isLastQuestion ? APP_COPY.session.viewSummaryAction : APP_COPY.session.nextAction}
+              </span>
+              <ArrowRight size={18} strokeWidth={1.75} aria-hidden="true" />
+            </Button>
+          </div>
+        </div>
+
+        {showSteps && explanation && (
+          <div className="rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-4 text-[var(--ink)]">
+            <ContentRenderer document={explanation} />
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}

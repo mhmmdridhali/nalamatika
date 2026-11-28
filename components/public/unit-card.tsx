@@ -26,7 +26,10 @@ export function UnitCard({ unit }: { unit: PublicUnitSummary }) {
         </div>
 
         <h3 className="font-display text-lg leading-[1.25] font-bold text-[var(--ink)]">
-          <Link href={`/unit/${unit.code}`} className="hover:underline">
+          <Link
+            href={`/unit/${unit.code}`}
+            className="inline-flex min-h-[44px] items-center hover:underline"
+          >
             {unit.title}
           </Link>
         </h3>

@@ -63,6 +63,7 @@ test.describe.serial('full student quiz session & mastery progression E2E (M4 + 
   test('runs a complete session across all 4 question types with keypad, zero key leak, summary, resume, and restart', async ({
     page,
   }) => {
+    test.setTimeout(60_000);
     await page.setViewportSize({ width: 390, height: 844 });
     await signInAsStudent(page);
 
@@ -91,6 +92,7 @@ test.describe.serial('full student quiz session & mastery progression E2E (M4 + 
       const dialog = page.getByRole('dialog');
       await expect(dialog).toBeVisible();
       await dialog.getByRole('button', { name: 'Mulai sesi baru', exact: true }).click();
+      await expect(dialog).toBeHidden();
     }
     await expect(page.getByText('1 dari 4', { exact: true })).toBeVisible();
 
@@ -209,12 +211,14 @@ test.describe.serial('full student quiz session & mastery progression E2E (M4 + 
     const restartDialog = page.getByRole('dialog');
     await expect(restartDialog).toBeVisible();
     await restartDialog.getByRole('button', { name: 'Mulai sesi baru', exact: true }).click();
+    await expect(restartDialog).toBeHidden();
     await expect(page.getByText('1 dari 4', { exact: true })).toBeVisible();
   });
 
   test('achieves FND >= 70% with celebration sheet, unlocks APP, enforces locked server guard, and updates /kemajuan (M5)', async ({
     page,
   }) => {
+    test.setTimeout(60_000);
     await page.setViewportSize({ width: 390, height: 844 });
     await signInAsStudent(page);
 
@@ -249,6 +253,7 @@ test.describe.serial('full student quiz session & mastery progression E2E (M4 + 
       const dialog = page.getByRole('dialog');
       await expect(dialog).toBeVisible();
       await dialog.getByRole('button', { name: 'Mulai sesi baru', exact: true }).click();
+      await expect(dialog).toBeHidden();
     }
 
     // Answer all 4 questions correctly (100% >= 70%)

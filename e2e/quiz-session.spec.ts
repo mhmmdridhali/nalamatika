@@ -25,8 +25,8 @@ test('unauthenticated guests are redirected from student session routes with zer
 
 async function signInAsStudent(page: Page) {
   await page.goto('/masuk');
-  await page.getByLabel('Email').fill(STUDENT_EMAIL!);
-  await page.getByLabel('Kata sandi').fill(STUDENT_PASSWORD!);
+  await page.getByLabel('Email', { exact: true }).fill(STUDENT_EMAIL!);
+  await page.getByLabel('Kata sandi', { exact: true }).fill(STUDENT_PASSWORD!);
   await page.getByRole('button', { name: 'Masuk', exact: true }).click();
   await expect(page).toHaveURL(/\/belajar$/);
 }
@@ -76,7 +76,7 @@ test.describe('full student quiz session E2E (M4)', () => {
       .click();
     await expect(page).toHaveURL(/\/belajar\/X-01\/[0-9a-f-]+$/);
     await expect(page.getByRole('heading', { name: 'Pengantar Eksponen Dummy' })).toBeVisible();
-    await page.getByRole('button', { name: 'Lanjut' }).click();
+    await page.getByRole('button', { name: 'Lanjut', exact: true }).click();
 
     // Now on S3 QUIZ session
     await expect(page.getByText(/1 dari 4/)).toBeVisible();

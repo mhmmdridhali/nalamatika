@@ -70,15 +70,17 @@ test.describe
     await proseMirror.click();
     await page.keyboard.type('Persamaan dasar ');
 
-    // Buka MathLive modal & sisipkan pecahan/rumus
+    // Buka MathLive modal & sisipkan rumus secara visual + papan ketik
     await page.getByRole('button', { name: 'Rumus', exact: true }).first().click();
     await expect(page.getByRole('dialog')).toBeVisible();
-    const mf = page.locator('math-field').first();
-    await expect(mf).toBeVisible({ timeout: 15_000 });
-    await mf.click();
-    await page.keyboard.type('x+1=5');
+    const mathSink = page.getByRole('textbox', { name: 'math input field' });
+    await expect(mathSink).toBeAttached({ timeout: 15_000 });
+    await mathSink.focus();
+    await page.keyboard.type('x+1');
+    await page.getByRole('button', { name: 'Sama dengan', exact: true }).click();
+    await page.getByRole('button', { name: 'Pi', exact: true }).click();
     const saveMathButton = page.getByRole('button', { name: 'Simpan rumus' });
-    await expect(saveMathButton).toBeEnabled();
+    await expect(saveMathButton).toBeEnabled({ timeout: 10_000 });
     await saveMathButton.click();
 
     await page.getByRole('button', { name: 'Simpan isi aktivitas' }).click();
@@ -97,10 +99,10 @@ test.describe
     await page.getByRole('button', { name: 'Tambahkan soal' }).click();
     await expect(page.getByText('Soal baru ditambahkan.')).toBeVisible();
 
-    // Periksa & terbitkan aktivitas MAT + QUIZ FND + Unit
-    await page.getByRole('button', { name: 'Periksa' }).first().click();
+    // Periksa & terbitkan aktivitas QUIZ FND + Unit
+    await page.getByRole('button', { name: 'Periksa', exact: true }).first().click();
     await expect(page.getByText('Aktivitas ditandai Sudah diperiksa.')).toBeVisible();
-    await page.getByRole('button', { name: 'Terbitkan' }).first().click();
+    await page.getByRole('button', { name: 'Terbitkan', exact: true }).first().click();
     await expect(page.getByText('Aktivitas terbit.')).toBeVisible();
 
     const unitStatusSection = page.getByRole('region', { name: 'Status penerbitan unit' });

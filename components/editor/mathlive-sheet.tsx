@@ -165,6 +165,7 @@ function MathLiveSheetInner({
     };
     mf.addEventListener('input', syncValue);
     mf.addEventListener('change', syncValue);
+    mf.addEventListener('keyup', syncValue);
 
     const timer = window.setTimeout(() => {
       mf.focus();
@@ -173,6 +174,7 @@ function MathLiveSheetInner({
       window.clearTimeout(timer);
       mf.removeEventListener('input', syncValue);
       mf.removeEventListener('change', syncValue);
+      mf.removeEventListener('keyup', syncValue);
     };
   }, [open, ready, initialLatex]);
 

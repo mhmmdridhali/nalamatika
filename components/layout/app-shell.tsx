@@ -76,9 +76,8 @@ function getNavItems(role: UserRole, surfaceMode?: 'student' | 'teacher' | 'admi
       {
         key: 'content',
         label: APP_COPY.nav.teacher.content,
-        href: null,
+        href: '/guru/konten',
         icon: 'book',
-        soonTag: 'M3',
       },
       {
         key: 'settings',

@@ -56,7 +56,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
 test('protected routes redirect unauthenticated guests to /masuk with internal next param', async ({
   page,
 }) => {
-  for (const protectedPath of ['/gabung', '/belajar', '/guru/pengaturan', '/admin/guru']) {
+  for (const protectedPath of [
+    '/gabung',
+    '/belajar',
+    '/guru/konten',
+    '/guru/pengaturan',
+    '/admin/guru',
+  ]) {
     await page.goto(protectedPath);
     await expect(page).toHaveURL(new RegExp(`/masuk\\?next=${encodeURIComponent(protectedPath)}`));
   }

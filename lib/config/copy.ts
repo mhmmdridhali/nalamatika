@@ -63,9 +63,67 @@ export const APP_COPY = {
         description: 'Memecahkan masalah terbuka, pemodelan, dan tantangan lintas topik.',
       },
     ],
-    statusTitle: 'Status penyiapan platform',
-    statusDescription:
-      'Autentikasi akun, kode guru, dan pengelolaan kelas sudah aktif. Katalog unit publik dan sesi soal akan hadir pada tahap berikutnya.',
+    catalogHeading: 'Katalog materi terbuka',
+    catalogDescription:
+      'Baca ringkasan konsep dan contoh terbimbing secara gratis, atau masuk dengan kode guru untuk mengerjakan latihan.',
+    catalogCta: 'Lihat semua unit',
+    subtitleShort:
+      'Pahami konsep matematika SMA dari dasar hingga penguasaan terpadu dengan pembahasan langkah demi langkah.',
+  },
+  publicCatalog: {
+    title: 'Katalog unit belajar',
+    subtitle: 'Pilih kelas untuk membaca materi dan contoh terbimbing yang sudah diterbitkan guru.',
+    filterAll: 'Semua',
+    openBadge: 'Terbuka',
+    emptyTitle: 'Materi sedang disiapkan oleh guru.',
+    emptyDescription: 'Unit publik yang sudah diperiksa dan diterbitkan guru akan muncul di sini.',
+    emptyAction: 'Kembali ke beranda',
+    unitNotFoundTitle: 'Unit belum tersedia untuk publik',
+    unitNotFoundDescription:
+      'Unit yang Anda cari mungkin masih disusun guru atau hanya terbuka untuk siswa terdaftar.',
+    objectivesTitle: 'Tujuan pembelajaran',
+    prerequisitesTitle: 'Sebaiknya pelajari dulu',
+    prerequisitesNote: 'Prasyarat ini hanya penanda bantu dan tidak mengunci materi.',
+    stepsTitle: 'Urutan aktivitas',
+    nextButton: 'Lanjut',
+    quizGateTitle: 'Masuk untuk mengerjakan soal dan menyimpan nilaimu.',
+    quizGateDescription:
+      'Latihan soal, pemeriksaan jawaban otomatis, dan poin kemajuan tersedia setelah kamu masuk dengan akun siswa.',
+    quizGateLogin: 'Masuk',
+    quizGateRegister: 'Daftar akun',
+  },
+  contentCms: {
+    pageTitle: 'Konten pembelajaran',
+    pageSubtitle:
+      'Susun unit, materi, dan contoh terbimbing. Periksa kebenaran materi sebelum diterbitkan ke siswa.',
+    readOnlyBanner:
+      'Akun Anda berada dalam mode baca saja. Pengelola utama dapat mengaktifkan izin penyuntingan konten bila diperlukan.',
+    addUnit: 'Tambah unit',
+    importButton: 'Impor',
+    importDisabledReason: 'Tersedia pada Milestone M7. Panduan Nala-MD sudah siap di docs/ai-kit/.',
+    emptyUnits: 'Belum ada unit pada filter ini.',
+    statusLabels: {
+      draft: 'Konsep',
+      verified: 'Sudah diperiksa',
+      published: 'Terbit',
+    },
+    actions: {
+      verify: 'Tandai sudah diperiksa',
+      publish: 'Terbitkan',
+      revertDraft: 'Kembalikan ke konsep',
+      duplicate: 'Duplikasi',
+      delete: 'Hapus',
+      preview: 'Pratinjau tampilan siswa',
+      save: 'Simpan perubahan',
+    },
+    publishDialogTitle: 'Terbitkan unit ini sekarang?',
+    publishDialogDescription:
+      'Unit berstatus Terbit dapat langsung dilihat oleh siswa terdaftar (dan tamu publik bila Unit terbuka aktif).',
+    deleteUnitTitle: 'Hapus unit beserta seluruh aktivitasnya?',
+    deleteUnitDescription:
+      'Tindakan ini menghapus unit, aktivitas, dan soal di dalamnya secara permanen.',
+    deleteActivityTitle: 'Hapus aktivitas ini?',
+    deleteActivityDescription: 'Aktivitas dan seluruh blok materinya akan dihapus dari unit.',
   },
   auth: {
     titleSignIn: 'Masuk ke Nalamatika',

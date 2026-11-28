@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Settings, Users } from 'lucide-react';
+import { BookOpen, Settings, Users } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
 import { InviteCodeCard } from '@/components/teacher/invite-code-card';
 import { StatusBanner } from '@/components/ui/status-banner';
@@ -33,13 +33,22 @@ export default async function GuruBerandaPage() {
             <p className="text-base text-[var(--ink-muted)]">{APP_COPY.teacher.homeSubtitle}</p>
           </div>
 
-          <Link
-            href="/guru/pengaturan"
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-4 py-2 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--forest-soft)]"
-          >
-            <Settings size={18} strokeWidth={1.75} aria-hidden="true" />
-            <span>{APP_COPY.teacher.openSettings}</span>
-          </Link>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Link
+              href="/guru/konten"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border-b-2 border-[var(--forest-press)] bg-[var(--forest)] px-4 py-2 text-sm font-semibold text-[var(--on-forest)] hover:brightness-95"
+            >
+              <BookOpen size={18} strokeWidth={1.75} aria-hidden="true" />
+              <span>Kelola konten</span>
+            </Link>
+            <Link
+              href="/guru/pengaturan"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-4 py-2 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--forest-soft)]"
+            >
+              <Settings size={18} strokeWidth={1.75} aria-hidden="true" />
+              <span>{APP_COPY.teacher.openSettings}</span>
+            </Link>
+          </div>
         </header>
 
         {overview.settings ? (

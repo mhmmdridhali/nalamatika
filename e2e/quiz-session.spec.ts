@@ -63,10 +63,10 @@ test.describe('full student quiz session E2E (M4)', () => {
     await signInAsStudent(page);
 
     // S1 -> S2
-    await page.getByRole('link', { name: /X-01/i }).click();
+    await page.locator('a[href="/belajar/X-01"]').first().click();
     await expect(page).toHaveURL(/\/belajar\/X-01$/);
-    await expect(page.getByText('Foundation')).toBeVisible();
-    await expect(page.getByText('Mastery')).toBeVisible();
+    await expect(page.getByText('Foundation', { exact: true })).toBeVisible();
+    await expect(page.getByText('Mastery', { exact: true })).toBeVisible();
     await assertNoOverflowAndTouchTargets(page);
 
     // S2 -> MAT activity -> Lanjut (FR-LRN-3) -> QUIZ
@@ -75,11 +75,13 @@ test.describe('full student quiz session E2E (M4)', () => {
       .first()
       .click();
     await expect(page).toHaveURL(/\/belajar\/X-01\/[0-9a-f-]+$/);
-    await expect(page.getByRole('heading', { name: 'Pengantar Eksponen Dummy' })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Pengantar Eksponen Dummy', exact: true }),
+    ).toBeVisible();
     await page.getByRole('button', { name: 'Lanjut', exact: true }).click();
 
     // Now on S3 QUIZ session
-    await expect(page.getByText(/1 dari 4/)).toBeVisible();
+    await expect(page.getByText('1 dari 4', { exact: true })).toBeVisible();
 
     // Verify ZERO key leakage before answering any question
     const initialHtml = await page.content();
@@ -91,67 +93,68 @@ test.describe('full student quiz session E2E (M4)', () => {
 
     // Answer all 4 questions regardless of random shuffle order
     for (let step = 0; step < 4; step++) {
-      await expect(page.getByText(new RegExp(`${step + 1} dari 4`))).toBeVisible();
+      await expect(page.getByText(`${step + 1} dari 4`, { exact: true })).toBeVisible();
       const isLast = step === 3;
 
       if (await page.getByRole('radiogroup', { name: 'Pilihan jawaban' }).isVisible()) {
         // MCQ: intentionally pick '6' to verify optionFeedback, Lihat langkah, and S4 review list
         await page.getByRole('radio', { name: /6/ }).click();
         await page.getByRole('button', { name: 'Cek', exact: true }).click();
-        await expect(page.getByRole('heading', { name: 'Belum tepat' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Belum tepat', exact: true })).toBeVisible();
         await expect(
-          page.getByText('Pangkat berarti perkalian berulang, bukan 2 dikali 3.'),
+          page.getByText('Pangkat berarti perkalian berulang, bukan 2 dikali 3.', { exact: true }),
         ).toBeVisible();
-        await page.getByRole('button', { name: 'Lihat langkah' }).click();
+        await page.getByRole('button', { name: 'Lihat langkah', exact: true }).click();
         await expect(page.getByText(/2 dikalikan 3 kali menghasilkan 8/)).toBeVisible();
-      } else if (await page.getByText('Pilih semua yang benar').isVisible()) {
+      } else if (await page.getByText('Pilih semua yang benar', { exact: true }).isVisible()) {
         // MCQ Complex: pick only '2' (partial credit!)
         await page.getByRole('checkbox', { name: /^2$/ }).click();
         await page.getByRole('button', { name: 'Cek', exact: true }).click();
-        await expect(page.getByRole('heading', { name: 'Sebagian benar' })).toBeVisible();
-      } else if (await page.getByLabel('Nilai pecahan').isVisible()) {
+        await expect(
+          page.getByRole('heading', { name: 'Sebagian benar', exact: true }),
+        ).toBeVisible();
+      } else if (await page.getByLabel('Nilai pecahan', { exact: true }).isVisible()) {
         // Short answer multi-box + custom < 5 KB MathKeypad + KaTeX log preview
-        const box1 = page.getByLabel('Nilai pecahan');
+        const box1 = page.getByLabel('Nilai pecahan', { exact: true });
         await box1.click();
         const keypad1 = page.getByRole('region', { name: 'Keypad rumus untuk Nilai pecahan' });
         await expect(keypad1).toBeVisible();
         await keypad1.getByRole('button', { name: '1', exact: true }).click();
-        await keypad1.getByRole('button', { name: 'Pecahan' }).click();
+        await keypad1.getByRole('button', { name: 'Pecahan', exact: true }).click();
         await keypad1.getByRole('button', { name: '2', exact: true }).click();
         await expect(
-          page.getByText('Pratinjau rumus:').first().locator('..').locator('.katex'),
+          page.getByText('Pratinjau rumus:').first().locator('..').locator('.katex').first(),
         ).toBeVisible();
 
-        const box2 = page.getByLabel('Bentuk logaritma');
+        const box2 = page.getByLabel('Bentuk logaritma', { exact: true });
         await box2.click();
         const keypad2 = page.getByRole('region', { name: 'Keypad rumus untuk Bentuk logaritma' });
         await expect(keypad2).toBeVisible();
-        await keypad2.getByRole('button', { name: 'Logaritma dengan basis' }).click();
+        await keypad2.getByRole('button', { name: 'Logaritma dengan basis', exact: true }).click();
         await keypad2.getByRole('button', { name: '2', exact: true }).click();
-        await keypad2.getByRole('button', { name: 'Geser kursor ke kanan' }).click();
+        await keypad2.getByRole('button', { name: 'Geser kursor ke kanan', exact: true }).click();
         await keypad2.getByRole('button', { name: '8', exact: true }).click();
         await expect(
-          page.getByText('Pratinjau rumus:').last().locator('..').locator('.katex'),
+          page.getByText('Pratinjau rumus:').last().locator('..').locator('.katex').first(),
         ).toBeVisible();
 
         // Test toggling to system keyboard and back
-        await keypad2.getByRole('button', { name: 'Papan ketik' }).click();
-        await expect(page.getByRole('button', { name: 'Keypad rumus' })).toBeVisible();
-        await page.getByRole('button', { name: 'Keypad rumus' }).click();
-        await page.getByLabel('Bentuk logaritma').click();
+        await keypad2.getByRole('button', { name: 'Papan ketik', exact: true }).click();
+        await expect(page.getByRole('button', { name: 'Keypad rumus', exact: true })).toBeVisible();
+        await page.getByRole('button', { name: 'Keypad rumus', exact: true }).click();
+        await expect(keypad2).toBeVisible();
 
-        await page
-          .getByRole('region', { name: 'Keypad rumus untuk Bentuk logaritma' })
-          .getByRole('button', { name: 'Cek jawaban' })
-          .click();
-        await expect(page.getByRole('heading', { name: 'Benar' })).toBeVisible();
+        await keypad2.getByRole('button', { name: 'Cek jawaban', exact: true }).click();
+        await expect(page.getByRole('heading', { name: 'Benar', exact: true })).toBeVisible();
       } else {
         // Essay
         await page
-          .getByLabel('Jawaban uraian')
+          .getByLabel('Jawaban uraian', { exact: true })
           .fill('Karena 2^n dibagi 2^n sama dengan 2^(n-n) = 2^0 = 1.');
         await page.getByRole('button', { name: 'Kirim', exact: true }).click();
-        await expect(page.getByRole('heading', { name: 'Menunggu penilaian guru' })).toBeVisible();
+        await expect(
+          page.getByRole('heading', { name: 'Menunggu penilaian guru', exact: true }),
+        ).toBeVisible();
       }
 
       await page
@@ -160,48 +163,50 @@ test.describe('full student quiz session E2E (M4)', () => {
     }
 
     // S4 Summary view
-    await expect(page.getByRole('heading', { name: 'Sesi selesai' })).toBeVisible();
-    await expect(page.getByText('50%')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Soal untuk diulang' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Sesi selesai', exact: true })).toBeVisible();
+    await expect(page.getByText('50%', { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Soal untuk diulang', exact: true }),
+    ).toBeVisible();
     await expect(
       page.getByText(/Terdapat jawaban uraian yang menunggu penilaian guru/),
     ).toBeVisible();
 
     // Restart session -> answer 1 question -> reload -> verifies automatic resume at 2 dari 4
-    await page.getByRole('button', { name: 'Ulangi sesi' }).click();
-    await expect(page.getByText('1 dari 4')).toBeVisible();
+    await page.getByRole('button', { name: 'Ulangi sesi', exact: true }).click();
+    await expect(page.getByText('1 dari 4', { exact: true })).toBeVisible();
 
     if (await page.getByRole('radiogroup', { name: 'Pilihan jawaban' }).isVisible()) {
       await page.getByRole('radio').first().click();
       await page.getByRole('button', { name: 'Cek', exact: true }).click();
-    } else if (await page.getByText('Pilih semua yang benar').isVisible()) {
+    } else if (await page.getByText('Pilih semua yang benar', { exact: true }).isVisible()) {
       await page.getByRole('checkbox').first().click();
       await page.getByRole('button', { name: 'Cek', exact: true }).click();
-    } else if (await page.getByLabel('Nilai pecahan').isVisible()) {
-      await page.getByLabel('Nilai pecahan').click();
+    } else if (await page.getByLabel('Nilai pecahan', { exact: true }).isVisible()) {
+      await page.getByLabel('Nilai pecahan', { exact: true }).click();
       await page
         .getByRole('region', { name: 'Keypad rumus untuk Nilai pecahan' })
-        .getByRole('button', { name: 'Papan ketik' })
+        .getByRole('button', { name: 'Papan ketik', exact: true })
         .click();
-      await page.getByLabel('Nilai pecahan').fill('0.5');
-      await page.getByLabel('Bentuk logaritma').fill('log_2(8)');
+      await page.getByLabel('Nilai pecahan', { exact: true }).fill('0.5');
+      await page.getByLabel('Bentuk logaritma', { exact: true }).fill('log_2(8)');
       await page.getByRole('button', { name: 'Cek', exact: true }).click();
     } else {
-      await page.getByLabel('Jawaban uraian').fill('Jawaban uji resume.');
+      await page.getByLabel('Jawaban uraian', { exact: true }).fill('Jawaban uji resume.');
       await page.getByRole('button', { name: 'Kirim', exact: true }).click();
     }
 
     await expect(page.getByRole('button', { name: 'Lanjut', exact: true })).toBeVisible();
     await page.reload();
-    await expect(page.getByText('Melanjutkan sesi sebelumnya.')).toBeVisible();
-    await expect(page.getByText('2 dari 4')).toBeVisible();
+    await expect(page.getByText('Melanjutkan sesi sebelumnya.', { exact: true })).toBeVisible();
+    await expect(page.getByText('2 dari 4', { exact: true })).toBeVisible();
 
     // Restart via confirmation dialog ("Mulai sesi baru" -> abandoned)
-    await page.getByRole('button', { name: 'Mulai sesi baru' }).click();
+    await page.getByRole('button', { name: 'Mulai sesi baru', exact: true }).click();
     const restartDialog = page.getByRole('dialog');
     await expect(restartDialog).toBeVisible();
-    await restartDialog.getByRole('button', { name: 'Mulai sesi baru' }).click();
-    await expect(page.getByText('1 dari 4')).toBeVisible();
+    await restartDialog.getByRole('button', { name: 'Mulai sesi baru', exact: true }).click();
+    await expect(page.getByText('1 dari 4', { exact: true })).toBeVisible();
   });
 
   for (const colorScheme of ['light', 'dark'] as const) {

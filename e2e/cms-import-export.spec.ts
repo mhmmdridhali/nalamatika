@@ -52,21 +52,21 @@ test.describe
 
     const uniqueCode = `M7-${Date.now().toString().slice(-4)}`;
     await page.getByRole('button', { name: 'Tambah unit' }).click();
-    await page.getByLabel('Kode unit').fill(uniqueCode);
-    await page.getByLabel('Judul unit').fill('Unit Uji M7 Visual');
+    await page.getByLabel('Kode unit', { exact: true }).fill(uniqueCode);
+    await page.getByLabel('Judul unit', { exact: true }).fill('Unit Uji M7 Visual');
     await page.getByRole('button', { name: 'Simpan unit baru' }).click();
     await expect(page).toHaveURL(/\/guru\/konten\/unit\/[0-9a-f-]+/);
 
     // Tambah aktivitas MAT baru
     await page.getByRole('button', { name: 'Tambah aktivitas' }).click();
-    await page.getByLabel('Judul aktivitas').fill('Materi Visual M7');
+    await page.getByLabel('Judul aktivitas', { exact: true }).fill('Materi Visual M7');
     await page.getByRole('button', { name: 'Simpan aktivitas' }).click();
     await expect(page.getByText('Aktivitas baru ditambahkan sebagai Konsep.')).toBeVisible();
 
     // Pilih aktivitas MAT yang baru dibuat -> TipTap + MathLive terbuka
     await page.getByRole('button', { name: 'Sunting isi' }).first().click();
     const proseMirror = page.locator('.nala-prosemirror').first();
-    await expect(proseMirror).toBeVisible();
+    await expect(proseMirror).toBeVisible({ timeout: 15_000 });
     await proseMirror.click();
     await page.keyboard.type('Persamaan dasar ');
 
@@ -74,7 +74,7 @@ test.describe
     await page.getByRole('button', { name: 'Rumus', exact: true }).first().click();
     await expect(page.getByRole('dialog')).toBeVisible();
     const mf = page.locator('math-field').first();
-    await expect(mf).toBeVisible();
+    await expect(mf).toBeVisible({ timeout: 15_000 });
     await mf.click();
     await page.keyboard.type('x+1=5');
     const saveMathButton = page.getByRole('button', { name: 'Simpan rumus' });

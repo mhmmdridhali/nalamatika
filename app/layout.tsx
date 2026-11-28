@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import { Bricolage_Grotesque } from 'next/font/google';
 import localFont from 'next/font/local';
+import { cookies } from 'next/headers';
+import { parseThemePreference, THEME_COOKIE_NAME } from '@/lib/theme/preference';
 import './globals.css';
 
 const bricolageGrotesque = Bricolage_Grotesque({
@@ -38,14 +40,18 @@ export const metadata: Metadata = {
     'Platform pembelajaran matematika SMA/MA (Kelas X–XII) untuk belajar mandiri dan bimbingan belajar individu.',
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const cookieStore = await cookies();
+  const themePref = parseThemePreference(cookieStore.get(THEME_COOKIE_NAME)?.value);
+
   return (
     <html
       lang="id"
+      data-theme={themePref === 'system' ? undefined : themePref}
       className={`${bricolageGrotesque.variable} ${atkinsonHyperlegibleNext.variable}`}
     >
       <body className="min-h-dvh antialiased">{children}</body>

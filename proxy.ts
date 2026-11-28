@@ -2,9 +2,17 @@ import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { getSupabasePublicConfig } from '@/lib/supabase/env';
 
+const PROTECTED_PREFIXES = ['/gabung', '/belajar', '/kemajuan', '/profil', '/guru', '/admin'];
+
+function isProtectedPath(pathname: string): boolean {
+  return PROTECTED_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
+}
+
 /**
  * Next.js 16 Proxy (berjalan pada runtime Node.js default, tanpa Edge runtime).
- * Menyegarkan sesi cookie Supabase SSR pada permintaan halaman bila konfigurasi tersedia.
+ * Menyegarkan sesi cookie Supabase SSR dan mengarahkan tamu dari rute terproteksi ke /masuk.
  */
 export async function proxy(request: NextRequest) {
   const supabaseConfig = getSupabasePublicConfig();
@@ -31,8 +39,27 @@ export async function proxy(request: NextRequest) {
     },
   });
 
-  // Panggil getClaims/getUser agar token sesi yang kedaluwarsa disegarkan secara aman di server.
-  await supabase.auth.getUser();
+  let userId: string | null = null;
+  try {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    userId = user?.id ?? null;
+  } catch {
+    userId = null;
+  }
+
+  if (!userId && isProtectedPath(request.nextUrl.pathname)) {
+    const loginUrl = new URL('/masuk', request.url);
+    const nextPath = `${request.nextUrl.pathname}${request.nextUrl.search}`;
+    loginUrl.searchParams.set('next', nextPath);
+
+    const redirectResponse = NextResponse.redirect(loginUrl);
+    response.cookies.getAll().forEach((cookie) => {
+      redirectResponse.cookies.set(cookie);
+    });
+    return redirectResponse;
+  }
 
   return response;
 }

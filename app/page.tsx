@@ -1,9 +1,17 @@
+import Link from 'next/link';
 import { MasteryShapeIcon, type MasteryLevelCode } from '@/components/ui/mastery-icons';
+import { getDefaultRouteForRole } from '@/lib/auth/redirect';
 import { APP_COPY } from '@/lib/config/copy';
+import { getCurrentUserContext } from '@/lib/server/auth';
+import { getSupabasePublicConfig } from '@/lib/supabase/env';
 
 const LEVEL_ORDER: MasteryLevelCode[] = ['FND', 'APP', 'ADV', 'MST'];
 
-export default function HomePage() {
+export default async function HomePage() {
+  const user = getSupabasePublicConfig() ? await getCurrentUserContext().catch(() => null) : null;
+  const workspaceHref = user && user.isActive ? getDefaultRouteForRole(user.role) : '/masuk';
+  const workspaceLabel = user && user.isActive ? APP_COPY.nav.goToWorkspace : APP_COPY.nav.login;
+
   return (
     <div className="bg-graph-paper min-h-dvh">
       <header className="mx-auto flex w-full max-w-[1080px] items-center justify-between px-4 py-4 sm:px-6">
@@ -29,9 +37,12 @@ export default function HomePage() {
           </span>
         </div>
 
-        <span className="rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 py-1.5 text-sm font-medium text-[var(--ink-muted)]">
-          {APP_COPY.landing.badge}
-        </span>
+        <Link
+          href={workspaceHref}
+          className="inline-flex min-h-[44px] items-center justify-center rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-4 py-2 text-sm font-semibold text-[var(--ink)] transition-colors duration-120 hover:bg-[var(--forest-soft)]"
+        >
+          {workspaceLabel}
+        </Link>
       </header>
 
       <main className="mx-auto flex w-full max-w-[1080px] flex-col gap-10 px-4 pt-6 pb-16 sm:px-6 sm:pt-10">
@@ -74,10 +85,22 @@ export default function HomePage() {
                 />
               </svg>
               <div className="mt-2 grid grid-cols-4 gap-2 text-center text-xs font-medium text-[var(--ink-muted)] sm:text-sm">
-                <span>Foundation</span>
-                <span>Application</span>
-                <span>Advanced</span>
-                <span>Mastery</span>
+                <span>
+                  <span className="sm:hidden">FND</span>
+                  <span className="hidden sm:inline">Foundation</span>
+                </span>
+                <span>
+                  <span className="sm:hidden">APP</span>
+                  <span className="hidden sm:inline">Application</span>
+                </span>
+                <span>
+                  <span className="sm:hidden">ADV</span>
+                  <span className="hidden sm:inline">Advanced</span>
+                </span>
+                <span>
+                  <span className="sm:hidden">MST</span>
+                  <span className="hidden sm:inline">Mastery</span>
+                </span>
               </div>
             </div>
           </div>
@@ -85,7 +108,7 @@ export default function HomePage() {
           <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
             <a
               href="#level-penguasaan"
-              className="inline-flex min-h-[48px] items-center justify-center rounded-[12px] border-b-2 border-[var(--forest-press)] bg-[var(--forest)] px-6 py-3 text-base font-semibold text-[var(--on-forest)] transition-transform duration-120 active:translate-y-[1px]"
+              className="inline-flex min-h-[48px] shrink-0 items-center justify-center rounded-[12px] border-b-2 border-[var(--forest-press)] bg-[var(--forest)] px-6 py-3 text-center text-base font-semibold text-[var(--on-forest)] transition-transform duration-120 active:translate-y-[1px] sm:whitespace-nowrap"
             >
               Lihat empat level penguasaan
             </a>

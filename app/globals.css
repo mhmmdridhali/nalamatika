@@ -140,3 +140,35 @@ h3,
     scroll-behavior: auto !important;
   }
 }
+
+/* Animasi momen terorkestrasi perayaan indikator Tercapai (±800ms, Design.md bagian 9) */
+@keyframes nala-curve-draw {
+  from {
+    stroke-dashoffset: 100;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes nala-node-pop {
+  0% {
+    transform: scale(0.75);
+  }
+  60% {
+    transform: scale(1.16);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.animate-nala-curve-draw {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: nala-curve-draw 760ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-nala-node-pop {
+  animation: nala-node-pop 420ms cubic-bezier(0.22, 1, 0.36, 1) 360ms both;
+}

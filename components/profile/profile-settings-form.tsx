@@ -1,11 +1,15 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { Monitor, Moon, Sun } from 'lucide-react';
+import { LogOut, Monitor, Moon, Sun } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { StatusBanner } from '@/components/ui/status-banner';
 import { TextField } from '@/components/ui/text-field';
-import { setThemePreferenceAction, updateProfileNameAction } from '@/lib/actions/auth';
+import {
+  setThemePreferenceAction,
+  signOutAction,
+  updateProfileNameAction,
+} from '@/lib/actions/auth';
 import { APP_COPY } from '@/lib/config/copy';
 import type { ThemePreference } from '@/lib/theme/preference';
 
@@ -158,6 +162,30 @@ export function ProfileSettingsForm({
             );
           })}
         </div>
+      </section>
+
+      <section
+        aria-labelledby="profile-session-heading"
+        className="flex flex-col gap-3 rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6"
+      >
+        <div className="space-y-0.5">
+          <h2
+            id="profile-session-heading"
+            className="font-display text-xl font-bold text-[var(--ink)]"
+          >
+            {APP_COPY.profile.sessionTitle}
+          </h2>
+          <p className="text-sm text-[var(--ink-muted)]">
+            Keluar dari akun Nalamatika di perangkat ini.
+          </p>
+        </div>
+
+        <form action={signOutAction}>
+          <Button type="submit" variant="secondary">
+            <LogOut size={16} strokeWidth={1.75} aria-hidden="true" />
+            <span>{APP_COPY.nav.logout}</span>
+          </Button>
+        </form>
       </section>
     </div>
   );

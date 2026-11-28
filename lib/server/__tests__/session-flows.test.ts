@@ -14,6 +14,7 @@ import {
   listPublishedUnitsForStudent,
   type LearningAdminClient,
 } from '../student-learning-service';
+import { getStudentProgressOverview, type ProgressAdminClient } from '../progress-service';
 
 type Row = Record<string, unknown>;
 
@@ -30,11 +31,28 @@ interface MockSessionDb {
   attempt_questions: Row[];
   attempt_answers: Row[];
   unit_level_progress: Row[];
+  level_unlocks: Row[];
+  xp_events: Row[];
+  study_days: Row[];
+  recommendations: Row[];
 }
 
 function createMockSessionClient(initial?: Partial<MockSessionDb>) {
   const state: MockSessionDb = {
-    app_settings: [{ key: 'session_size', value: 8 }],
+    app_settings: [
+      { key: 'session_size', value: 8 },
+      { key: 'mastery_threshold', value: 70 },
+      { key: 'timezone', value: 'Asia/Makassar' },
+      {
+        key: 'xp_rewards',
+        value: {
+          correct_answer: 10,
+          material_completed: 5,
+          session_completed: 20,
+          level_achieved: 50,
+        },
+      },
+    ],
     units: [],
     unit_prerequisites: [],
     activities: [],
@@ -46,6 +64,10 @@ function createMockSessionClient(initial?: Partial<MockSessionDb>) {
     attempt_questions: [],
     attempt_answers: [],
     unit_level_progress: [],
+    level_unlocks: [],
+    xp_events: [],
+    study_days: [],
+    recommendations: [],
     ...initial,
   };
 
@@ -88,9 +110,21 @@ function createMockSessionClient(initial?: Partial<MockSessionDb>) {
           ) {
             return { data: null, error: { code: '23505', message: 'duplicate key value' } };
           }
+          if (
+            table === 'xp_events' &&
+            rows.some(
+              (r) =>
+                r.student_id === item.student_id &&
+                r.kind === item.kind &&
+                r.ref_id === item.ref_id,
+            )
+          ) {
+            return { data: null, error: { code: '23505', message: 'duplicate xp_event' } };
+          }
           const copy: Row = {
             id: item.id ?? nextUuid(),
             created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
             ...item,
           };
           rows.push(copy);
@@ -106,7 +140,12 @@ function createMockSessionClient(initial?: Partial<MockSessionDb>) {
           Object.assign(existing, singlePayload);
           return { data: [existing], error: null };
         }
-        const copy: Row = { id: nextUuid(), ...singlePayload };
+        const copy: Row = {
+          id: nextUuid(),
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+          ...singlePayload,
+        };
         rows.push(copy);
         return { data: [copy], error: null };
       }
@@ -212,25 +251,32 @@ function createMockSessionClient(initial?: Partial<MockSessionDb>) {
     state,
     client: {
       from: (table: keyof MockSessionDb) => makeQuery(table),
-    } as unknown as SessionAdminClient & LearningAdminClient,
+    } as unknown as SessionAdminClient & LearningAdminClient & ProgressAdminClient,
   };
 }
 
 const STUDENT_1 = '11111111-1111-4111-8111-111111111111';
 const STUDENT_2 = '22222222-2222-4222-8222-222222222222';
+const TEACHER_1 = '77777777-7777-4777-8777-777777777777';
 const UNIT_ID = '33333333-3333-4333-8333-333333333333';
 const MAT_ID = '44444444-4444-4444-8444-444444444401';
 const QUIZ_ID = '44444444-4444-4444-8444-444444444402';
+const QUIZ_FND_ID = '44444444-4444-4444-8444-444444444403';
+const QUIZ_APP_ID = '44444444-4444-4444-8444-444444444404';
 const Q1 = '55555555-5555-4555-8555-555555555501';
 const Q2 = '55555555-5555-4555-8555-555555555502';
 const Q3 = '55555555-5555-4555-8555-555555555503';
 const Q4 = '55555555-5555-4555-8555-555555555504';
+const Q_FND = '55555555-5555-4555-8555-555555555505';
+const Q_APP = '55555555-5555-4555-8555-555555555506';
 const O1_OK = '66666666-6666-4666-8666-666666666601';
 const O1_BAD = '66666666-6666-4666-8666-666666666602';
+const O_FND_OK = '66666666-6666-4666-8666-666666666603';
+const O_FND_BAD = '66666666-6666-4666-8666-666666666604';
+const O_APP_OK = '66666666-6666-4666-8666-666666666605';
 
-function buildFixtureDb() {
+function buildFixtureDb(options?: { unlockMst?: boolean }) {
   return createMockSessionClient({
-    app_settings: [{ key: 'session_size', value: 8 }],
     units: [
       {
         id: UNIT_ID,
@@ -244,6 +290,18 @@ function buildFixtureDb() {
         status: 'published',
       },
     ],
+    level_unlocks:
+      options?.unlockMst === false
+        ? []
+        : [
+            {
+              id: 'unlock-mst-1',
+              student_id: STUDENT_1,
+              unit_id: UNIT_ID,
+              level: 'MST',
+              unlocked_by: TEACHER_1,
+            },
+          ],
     activities: [
       {
         id: MAT_ID,
@@ -418,7 +476,6 @@ describe('Session flows & zero key leakage (M4, FR-GRD-1..4)', () => {
     expect(serialized).not.toContain('rubric_json');
     expect(serialized).not.toContain('SECRETSHOULDNOTLEAK');
 
-    // Short answer fields only contain label, answerType, numericFormat
     const shortQ = started.data.questions.find((q) => q.type === 'short_answer');
     expect(shortQ?.fields).toEqual([
       { label: 'x', answerType: 'number', numericFormat: 'any' },
@@ -428,7 +485,10 @@ describe('Session flows & zero key leakage (M4, FR-GRD-1..4)', () => {
 
   it('caps session questions to session_size from app_settings', async () => {
     const db = buildFixtureDb();
-    db.state.app_settings = [{ key: 'session_size', value: 2 }];
+    db.state.app_settings = [
+      ...db.state.app_settings.filter((s) => s.key !== 'session_size'),
+      { key: 'session_size', value: 2 },
+    ];
     db.state.questions.push({
       id: Q4,
       unit_id: UNIT_ID,
@@ -473,7 +533,6 @@ describe('Session flows & zero key leakage (M4, FR-GRD-1..4)', () => {
     });
     expect(ansRes.ok).toBe(true);
 
-    // Resume automatically lands on index 1 and keeps only answered question revealed
     const resumed = await startOrResumeQuizSession(db.client, STUDENT_1, { activityId: QUIZ_ID });
     expect(resumed.ok).toBe(true);
     if (!resumed.ok) return;
@@ -484,11 +543,9 @@ describe('Session flows & zero key leakage (M4, FR-GRD-1..4)', () => {
     expect(resumed.data.questions[1]?.answered).toBeNull();
     expect(resumed.data.questions[2]?.answered).toBeNull();
 
-    // Unanswered questions in resumed payload still have zero leakage
     const unansweredOnly = JSON.stringify(resumed.data.questions.slice(1));
     expect(unansweredOnly).not.toContain('SECRETSHOULDNOTLEAK');
 
-    // forceNew marks old attempt as abandoned and creates a new attempt
     const restarted = await startOrResumeQuizSession(db.client, STUDENT_1, {
       activityId: QUIZ_ID,
       forceNew: true,
@@ -508,7 +565,6 @@ describe('Session flows & zero key leakage (M4, FR-GRD-1..4)', () => {
     expect(started.ok).toBe(true);
     if (!started.ok) return;
 
-    // Student 2 cannot submit or finish Student 1 attempt
     const intruder = await submitQuestionAnswer(db.client, STUDENT_2, {
       attemptId: started.data.attemptId,
       questionId: Q1,
@@ -516,7 +572,6 @@ describe('Session flows & zero key leakage (M4, FR-GRD-1..4)', () => {
     });
     expect(intruder.ok).toBe(false);
 
-    // Answer Q1 wrong (gets optionFeedback & explanation), Q2 right, Q3 essay
     const r1 = await submitQuestionAnswer(db.client, STUDENT_1, {
       attemptId: started.data.attemptId,
       questionId: Q1,
@@ -529,7 +584,6 @@ describe('Session flows & zero key leakage (M4, FR-GRD-1..4)', () => {
       expect(r1.data.correctOptionIds).toEqual([O1_OK]);
     }
 
-    // Re-answering Q1 is blocked
     const dup = await submitQuestionAnswer(db.client, STUDENT_1, {
       attemptId: started.data.attemptId,
       questionId: Q1,
@@ -537,7 +591,6 @@ describe('Session flows & zero key leakage (M4, FR-GRD-1..4)', () => {
     });
     expect(dup.ok).toBe(false);
 
-    // Finishing early before all questions answered is blocked
     const earlyFinish = await finishQuizSession(db.client, STUDENT_1, {
       attemptId: started.data.attemptId,
     });
@@ -590,10 +643,221 @@ describe('Session flows & zero key leakage (M4, FR-GRD-1..4)', () => {
     const list = await listPublishedUnitsForStudent(db.client, STUDENT_1);
     expect(list.units).toHaveLength(1);
     expect(list.units[0]?.code).toBe('X-01');
+    expect(list.totalXp).toBe(5);
+    expect(list.streak.totalStudyDays).toBe(1);
 
     const detail = await getStudentUnitDetailByCode(db.client, STUDENT_1, 'x-01');
     expect(detail).not.toBeNull();
     expect(detail?.activities[0]?.completed).toBe(true);
     expect(detail?.nextActivityId).toBe(QUIZ_ID);
+  });
+});
+
+describe('Mastery indicators, level unlocks, XP idempotency, study_days, & recommendations (M5, FR-MST-1..6)', () => {
+  it('blocks starting a locked level on the server and allows it after previous level achieved or teacher unlock', async () => {
+    const db = buildFixtureDb({ unlockMst: false });
+    db.state.activities.push(
+      {
+        id: QUIZ_FND_ID,
+        unit_id: UNIT_ID,
+        kind: 'QUIZ',
+        level: 'FND',
+        title: 'Latihan Foundation',
+        sort_order: 2,
+        est_minutes: 10,
+        status: 'published',
+      },
+      {
+        id: QUIZ_APP_ID,
+        unit_id: UNIT_ID,
+        kind: 'QUIZ',
+        level: 'APP',
+        title: 'Latihan Application',
+        sort_order: 3,
+        est_minutes: 10,
+        status: 'published',
+      },
+    );
+    db.state.questions.push(
+      {
+        id: Q_FND,
+        unit_id: UNIT_ID,
+        activity_id: QUIZ_FND_ID,
+        level: 'FND',
+        type: 'mcq',
+        stem_json: {
+          version: 1,
+          blocks: [{ type: 'paragraph', children: [{ type: 'text', text: 'FND' }] }],
+        },
+        max_points: 1,
+        partial_credit: false,
+        shuffle_options: false,
+        sort_order: 1,
+        status: 'published',
+      },
+      {
+        id: Q_APP,
+        unit_id: UNIT_ID,
+        activity_id: QUIZ_APP_ID,
+        level: 'APP',
+        type: 'mcq',
+        stem_json: {
+          version: 1,
+          blocks: [{ type: 'paragraph', children: [{ type: 'text', text: 'APP' }] }],
+        },
+        max_points: 1,
+        partial_credit: false,
+        shuffle_options: false,
+        sort_order: 1,
+        status: 'published',
+      },
+    );
+    db.state.question_options.push(
+      {
+        id: O_FND_OK,
+        question_id: Q_FND,
+        sort_order: 1,
+        content_json: { children: [{ type: 'text', text: 'Ya' }] },
+      },
+      {
+        id: O_FND_BAD,
+        question_id: Q_FND,
+        sort_order: 2,
+        content_json: { children: [{ type: 'text', text: 'Tidak' }] },
+      },
+      {
+        id: O_APP_OK,
+        question_id: Q_APP,
+        sort_order: 1,
+        content_json: { children: [{ type: 'text', text: 'Ya' }] },
+      },
+    );
+    db.state.question_keys.push(
+      { question_id: Q_FND, correct_option_ids: [O_FND_OK], explanation_json: null },
+      { question_id: Q_APP, correct_option_ids: [O_APP_OK], explanation_json: null },
+    );
+
+    // APP & MST are locked initially
+    const lockedApp = await startOrResumeQuizSession(db.client, STUDENT_1, {
+      activityId: QUIZ_APP_ID,
+    });
+    expect(lockedApp.ok).toBe(false);
+    if (!lockedApp.ok) expect(lockedApp.error).toContain('terkunci');
+
+    const lockedMst = await startOrResumeQuizSession(db.client, STUDENT_1, { activityId: QUIZ_ID });
+    expect(lockedMst.ok).toBe(false);
+
+    // Teacher unlocks MST early via level_unlocks -> MST becomes playable even before ADV
+    db.state.level_unlocks.push({
+      id: 'unlock-mst-early',
+      student_id: STUDENT_1,
+      unit_id: UNIT_ID,
+      level: 'MST',
+      unlocked_by: TEACHER_1,
+    });
+    const unlockedMst = await startOrResumeQuizSession(db.client, STUDENT_1, {
+      activityId: QUIZ_ID,
+    });
+    expect(unlockedMst.ok).toBe(true);
+
+    // Complete FND with 100% -> achieves FND and unlocks APP automatically
+    const fndStart = await startOrResumeQuizSession(db.client, STUDENT_1, {
+      activityId: QUIZ_FND_ID,
+    });
+    expect(fndStart.ok).toBe(true);
+    if (!fndStart.ok) return;
+
+    await submitQuestionAnswer(db.client, STUDENT_1, {
+      attemptId: fndStart.data.attemptId,
+      questionId: Q_FND,
+      response: { type: 'mcq', selectedOptionId: O_FND_OK },
+    });
+    const fndFinish = await finishQuizSession(db.client, STUDENT_1, {
+      attemptId: fndStart.data.attemptId,
+    });
+    expect(fndFinish.ok).toBe(true);
+    if (!fndFinish.ok) return;
+
+    expect(fndFinish.data.indicatorChange.newlyAchieved).toBe(true);
+    expect(fndFinish.data.indicatorChange.unlockedNextLevel).toBe('APP');
+    expect(fndFinish.data.xpEarned).toBe(80); // 10 correct + 20 session + 50 level_achieved
+
+    const appUnlocked = await startOrResumeQuizSession(db.client, STUDENT_1, {
+      activityId: QUIZ_APP_ID,
+    });
+    expect(appUnlocked.ok).toBe(true);
+  });
+
+  it('keeps essay out of best_score_pct, does not block MST, awards idempotent XP, and auto-completes recommendations', async () => {
+    const db = buildFixtureDb();
+    db.state.recommendations.push({
+      id: 'rec-mst-1',
+      student_id: STUDENT_1,
+      teacher_id: TEACHER_1,
+      unit_id: UNIT_ID,
+      level: 'MST',
+      note: 'Kerjakan tantangan mastery.',
+      done_at: null,
+    });
+
+    // Completing material twice awards +5 XP only once
+    await completeContentActivity(db.client, STUDENT_1, MAT_ID);
+    await completeContentActivity(db.client, STUDENT_1, MAT_ID);
+    const matEvents = db.state.xp_events.filter((e) => e.kind === 'material_completed');
+    expect(matEvents).toHaveLength(1);
+    expect(matEvents[0]?.amount).toBe(5);
+
+    // Complete MST quiz: Q1 right (1pt), Q2 right (1pt) => 100% automatic, Q3 essay pending
+    const started = await startOrResumeQuizSession(db.client, STUDENT_1, { activityId: QUIZ_ID });
+    expect(started.ok).toBe(true);
+    if (!started.ok) return;
+
+    await submitQuestionAnswer(db.client, STUDENT_1, {
+      attemptId: started.data.attemptId,
+      questionId: Q1,
+      response: { type: 'mcq', selectedOptionId: O1_OK },
+    });
+    await submitQuestionAnswer(db.client, STUDENT_1, {
+      attemptId: started.data.attemptId,
+      questionId: Q2,
+      response: { type: 'short_answer', values: ['1/2', 'log_(2)(8)'] },
+    });
+    await submitQuestionAnswer(db.client, STUDENT_1, {
+      attemptId: started.data.attemptId,
+      questionId: Q3,
+      response: { type: 'essay', text: 'Jawaban uraian lengkap untuk MST.' },
+    });
+
+    const finished1 = await finishQuizSession(db.client, STUDENT_1, {
+      attemptId: started.data.attemptId,
+    });
+    expect(finished1.ok).toBe(true);
+    if (!finished1.ok) return;
+
+    expect(finished1.data.scorePct).toBe(100);
+    expect(finished1.data.pendingEssayCount).toBe(1);
+    expect(finished1.data.indicatorChange.currentStatus).toBe('achieved');
+    expect(finished1.data.indicatorChange.bestScorePct).toBe(100);
+    expect(finished1.data.xpEarned).toBe(90); // 2*10 + 20 + 50
+    expect(finished1.data.completedRecommendationsCount).toBe(1);
+
+    // Recommendation done_at updated
+    expect(db.state.recommendations[0]?.done_at).not.toBeNull();
+
+    // Idempotent repeat finish call does NOT duplicate XP or attempts_count
+    const finished2 = await finishQuizSession(db.client, STUDENT_1, {
+      attemptId: started.data.attemptId,
+    });
+    expect(finished2.ok).toBe(true);
+    expect(db.state.unit_level_progress[0]?.attempts_count).toBe(1);
+    expect(db.state.xp_events.reduce((s, r) => s + Number(r.amount), 0)).toBe(95);
+
+    // Overview for S5 (/kemajuan) returns XP, streak, completed recommendation, and zero leaked keys
+    const overview = await getStudentProgressOverview(db.client, STUDENT_1);
+    expect(overview.totalXp).toBe(95);
+    expect(overview.finishedSessionsCount).toBe(1);
+    expect(overview.completedRecommendations).toHaveLength(1);
+    expect(overview.pendingEssaysCount).toBe(1);
+    expect(JSON.stringify(overview)).not.toContain('SECRETSHOULDNOTLEAK');
   });
 });

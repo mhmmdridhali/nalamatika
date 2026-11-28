@@ -23,10 +23,20 @@ import {
   type QuestionType,
   type StudentResponse,
 } from '@/lib/grading';
+import { computeNextLevelProgress, getNextMasteryLevel, MASTERY_LEVEL_META } from '@/lib/mastery';
+import {
+  awardXpEventsIdempotent,
+  checkLevelAccessForStudent,
+  completeMatchingRecommendations,
+  getMasteryRuntimeSettings,
+  recordStudyDayActivity,
+  type XpAwardInput,
+} from '@/lib/server/progress-service';
 import type { Database, Json } from '@/lib/supabase/database.types';
 
 export type SessionAdminClient = SupabaseClient<Database>;
 export type MasteryLevel = Database['public']['Enums']['mastery_level'];
+export type UnitLevelStatus = Database['public']['Enums']['unit_level_status'];
 
 /**
  * DTO aman untuk kotak isian yang dikirim ke klien SEBELUM soal dijawab.
@@ -108,6 +118,23 @@ export interface SessionSummaryPayload {
     title: string;
     kind: Database['public']['Enums']['activity_kind'];
   } | null;
+  xpEarned: number;
+  xpBreakdown: {
+    correctAnswersCount: number;
+    correctAnswersXp: number;
+    sessionCompletedXp: number;
+    levelAchievedXp: number;
+  };
+  indicatorChange: {
+    level: MasteryLevel;
+    previousStatus: UnitLevelStatus;
+    currentStatus: UnitLevelStatus;
+    bestScorePct: number;
+    threshold: number;
+    newlyAchieved: boolean;
+    unlockedNextLevel: MasteryLevel | null;
+  };
+  completedRecommendationsCount: number;
 }
 
 export interface SafeSessionState {
@@ -335,6 +362,15 @@ export async function startOrResumeQuizSession(
     return { ok: false, error: 'Unit belum diterbitkan.' };
   }
 
+  // Penegakan pembukaan level di server (`FR-MST-3`, `D-03`)
+  const access = await checkLevelAccessForStudent(adminClient, studentId, unit.id, activity.level);
+  if (!access.unlocked) {
+    return {
+      ok: false,
+      error: `Level ${MASTERY_LEVEL_META[activity.level].title} masih terkunci. ${access.lockReason ?? 'Selesaikan level sebelumnya dulu'}.`,
+    };
+  }
+
   const { data: existingInProgress } = await adminClient
     .from('attempts')
     .select('id, activity_id, unit_id, level, status')
@@ -486,6 +522,30 @@ export async function startOrResumeQuizSession(
   if (aqErr) {
     await adminClient.from('attempts').delete().eq('id', insertedAttempt.id);
     return { ok: false, error: 'Gagal menyusun daftar soal sesi.' };
+  }
+
+  // Tandai indikator level sebagai `in_progress` bila belum ada progres sama sekali
+  const { data: existingProgress } = await adminClient
+    .from('unit_level_progress')
+    .select('status')
+    .eq('student_id', studentId)
+    .eq('unit_id', unit.id)
+    .eq('level', activity.level)
+    .maybeSingle();
+
+  if (!existingProgress) {
+    await adminClient.from('unit_level_progress').upsert(
+      {
+        student_id: studentId,
+        unit_id: unit.id,
+        level: activity.level,
+        status: 'in_progress',
+        best_score_pct: 0,
+        last_score_pct: 0,
+        attempts_count: 0,
+      },
+      { onConflict: 'student_id,unit_id,level' },
+    );
   }
 
   return {
@@ -825,7 +885,15 @@ export async function finishQuizSession(
     return { ok: false, error: 'Sesi latihan ini telah dihentikan.' };
   }
 
-  const [unitRes, activityRes, aqRes, ansRes, unitActivitiesRes] = await Promise.all([
+  const [
+    unitRes,
+    activityRes,
+    aqRes,
+    ansRes,
+    unitActivitiesRes,
+    runtimeSettings,
+    existingLevelProgRes,
+  ] = await Promise.all([
     adminClient.from('units').select('code, title').eq('id', attempt.unit_id).maybeSingle(),
     adminClient
       .from('activities')
@@ -839,15 +907,23 @@ export async function finishQuizSession(
       .order('position', { ascending: true }),
     adminClient
       .from('attempt_answers')
-      .select('question_id, response, is_correct, points_awarded, review_status')
+      .select('id, question_id, response, is_correct, points_awarded, review_status')
       .eq('attempt_id', attemptId),
     adminClient
       .from('activities')
-      .select('id, title, kind, sort_order')
+      .select('id, title, kind, level, sort_order')
       .eq('unit_id', attempt.unit_id)
       .eq('status', 'published')
       .order('sort_order', { ascending: true })
       .order('created_at', { ascending: true }),
+    getMasteryRuntimeSettings(adminClient),
+    adminClient
+      .from('unit_level_progress')
+      .select('status, best_score_pct, attempts_count, achieved_at')
+      .eq('student_id', studentId)
+      .eq('unit_id', attempt.unit_id)
+      .eq('level', attempt.level)
+      .maybeSingle(),
   ]);
 
   const attemptQuestions = aqRes.data ?? [];
@@ -904,22 +980,161 @@ export async function finishQuizSession(
     .filter((item): item is NonNullable<typeof item> => item !== null);
 
   const computed = computeAttemptSummary(summaryItems);
+  const now = new Date();
+  const nowIso = now.toISOString();
+
+  const existingLevelProg = existingLevelProgRes.data ?? null;
+  let indicatorChange: SessionSummaryPayload['indicatorChange'] = {
+    level: attempt.level,
+    previousStatus: existingLevelProg?.status ?? 'not_started',
+    currentStatus: existingLevelProg?.status ?? 'in_progress',
+    bestScorePct: Number(existingLevelProg?.best_score_pct ?? computed.scorePct),
+    threshold: runtimeSettings.masteryThreshold,
+    newlyAchieved: false,
+    unlockedNextLevel: null,
+  };
+  let xpEarned = 0;
+  let xpBreakdown: SessionSummaryPayload['xpBreakdown'] = {
+    correctAnswersCount: 0,
+    correctAnswersXp: 0,
+    sessionCompletedXp: 0,
+    levelAchievedXp: 0,
+  };
+  let completedRecommendationsCount = 0;
 
   if (attempt.status === 'in_progress') {
-    const { error: finishErr } = await adminClient
+    const { data: transitioned, error: finishErr } = await adminClient
       .from('attempts')
       .update({
         status: 'finished',
-        finished_at: new Date().toISOString(),
+        finished_at: nowIso,
         score_points: computed.scorePoints,
         max_points: computed.maxPoints,
         score_pct: computed.scorePct,
       })
       .eq('id', attemptId)
-      .eq('student_id', studentId);
+      .eq('student_id', studentId)
+      .eq('status', 'in_progress')
+      .select('id');
 
     if (finishErr) {
       return { ok: false, error: 'Gagal menyimpan hasil akhir sesi.' };
+    }
+
+    if ((transitioned ?? []).length > 0) {
+      const nextProgress = computeNextLevelProgress({
+        existing: existingLevelProg,
+        scorePct: computed.scorePct,
+        threshold: runtimeSettings.masteryThreshold,
+        nowIso,
+      });
+
+      await adminClient.from('unit_level_progress').upsert(
+        {
+          student_id: studentId,
+          unit_id: attempt.unit_id,
+          level: attempt.level,
+          best_score_pct: nextProgress.bestScorePct,
+          last_score_pct: nextProgress.lastScorePct,
+          attempts_count: nextProgress.attemptsCount,
+          status: nextProgress.status,
+          achieved_at: nextProgress.achievedAt,
+        },
+        { onConflict: 'student_id,unit_id,level' },
+      );
+
+      const xpInputs: XpAwardInput[] = [];
+      for (const ans of attemptAnswers) {
+        if (ans.is_correct === true) {
+          xpInputs.push({
+            kind: 'correct_answer',
+            amount: runtimeSettings.xpRewards.correct_answer,
+            refType: 'attempt_answer',
+            refId: ans.id,
+          });
+        }
+      }
+      xpInputs.push({
+        kind: 'session_completed',
+        amount: runtimeSettings.xpRewards.session_completed,
+        refType: 'attempt',
+        refId: attemptId,
+      });
+      if (nextProgress.newlyAchieved) {
+        xpInputs.push({
+          kind: 'level_achieved',
+          amount: runtimeSettings.xpRewards.level_achieved,
+          refType: 'unit_level',
+          refId: `${attempt.unit_id}:${attempt.level}`,
+        });
+      }
+
+      const [xpSummary, , completedRecIds] = await Promise.all([
+        awardXpEventsIdempotent(adminClient, studentId, xpInputs),
+        recordStudyDayActivity(adminClient, studentId, runtimeSettings.timezone, now),
+        nextProgress.status === 'achieved'
+          ? completeMatchingRecommendations(adminClient, {
+              studentId,
+              unitId: attempt.unit_id,
+              achievedLevel: attempt.level,
+              nowIso,
+            })
+          : Promise.resolve([] as string[]),
+      ]);
+
+      completedRecommendationsCount = completedRecIds.length;
+      xpEarned = xpSummary.totalAwarded;
+      xpBreakdown = {
+        correctAnswersCount: xpSummary.awardedByKind.correct_answer.count,
+        correctAnswersXp: xpSummary.awardedByKind.correct_answer.amount,
+        sessionCompletedXp: xpSummary.awardedByKind.session_completed.amount,
+        levelAchievedXp: xpSummary.awardedByKind.level_achieved.amount,
+      };
+
+      let unlockedNextLevel: MasteryLevel | null = null;
+      if (nextProgress.newlyAchieved) {
+        const candidateNext = getNextMasteryLevel(attempt.level);
+        if (candidateNext) {
+          const { data: existingUnlock } = await adminClient
+            .from('level_unlocks')
+            .select('id')
+            .eq('student_id', studentId)
+            .eq('unit_id', attempt.unit_id)
+            .eq('level', candidateNext)
+            .maybeSingle();
+          if (!existingUnlock) {
+            unlockedNextLevel = candidateNext;
+          }
+        }
+      }
+
+      indicatorChange = {
+        level: attempt.level,
+        previousStatus: nextProgress.previousStatus,
+        currentStatus: nextProgress.status,
+        bestScorePct: nextProgress.bestScorePct,
+        threshold: runtimeSettings.masteryThreshold,
+        newlyAchieved: nextProgress.newlyAchieved,
+        unlockedNextLevel,
+      };
+    }
+  } else {
+    // Sesi sudah `finished`: baca ulang event XP terkait sesi ini secara aman tanpa menulis ulang
+    const refIds = [attemptId, ...attemptAnswers.map((a) => a.id)];
+    const { data: recordedXp } = await adminClient
+      .from('xp_events')
+      .select('kind, amount, ref_id')
+      .eq('student_id', studentId)
+      .in('ref_id', refIds);
+
+    for (const evt of recordedXp ?? []) {
+      xpEarned += Number(evt.amount ?? 0);
+      if (evt.kind === 'correct_answer') {
+        xpBreakdown.correctAnswersCount += 1;
+        xpBreakdown.correctAnswersXp += Number(evt.amount ?? 0);
+      } else if (evt.kind === 'session_completed') {
+        xpBreakdown.sessionCompletedXp += Number(evt.amount ?? 0);
+      }
     }
   }
 
@@ -984,6 +1199,21 @@ export async function finishQuizSession(
   const currentIdx = unitActList.findIndex((a) => a.id === attempt.activity_id);
   const nextRaw = currentIdx >= 0 ? (unitActList[currentIdx + 1] ?? null) : null;
 
+  let nextActivity: SessionSummaryPayload['nextActivity'] = nextRaw
+    ? { id: nextRaw.id, title: nextRaw.title, kind: nextRaw.kind }
+    : null;
+  if (nextRaw && nextRaw.kind === 'QUIZ' && nextRaw.level) {
+    const nextAccess = await checkLevelAccessForStudent(
+      adminClient,
+      studentId,
+      attempt.unit_id,
+      nextRaw.level,
+    );
+    if (!nextAccess.unlocked) {
+      nextActivity = null;
+    }
+  }
+
   return {
     ok: true,
     data: {
@@ -1001,7 +1231,11 @@ export async function finishQuizSession(
       incorrectCount: computed.incorrectCount,
       pendingEssayCount: computed.pendingEssayCount,
       questionsToReview,
-      nextActivity: nextRaw ? { id: nextRaw.id, title: nextRaw.title, kind: nextRaw.kind } : null,
+      nextActivity,
+      xpEarned,
+      xpBreakdown,
+      indicatorChange,
+      completedRecommendationsCount,
     },
   };
 }

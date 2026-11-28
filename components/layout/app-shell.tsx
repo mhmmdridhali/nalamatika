@@ -41,9 +41,8 @@ function getNavItems(role: UserRole, surfaceMode?: 'student' | 'teacher' | 'admi
       {
         key: 'progress',
         label: APP_COPY.nav.student.progress,
-        href: null,
+        href: '/kemajuan',
         icon: 'trending',
-        soonTag: 'M5',
       },
       { key: 'profile', label: APP_COPY.nav.student.profile, href: '/profil', icon: 'user' },
     ];

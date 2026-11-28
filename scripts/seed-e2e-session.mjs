@@ -108,7 +108,25 @@ async function main() {
     });
   }
 
-  // Pastikan unit X-01 terbit untuk E2E (data dummy sintetis)
+  // Reset progres siswa E2E agar setiap eksekusi test deterministik
+  const { data: oldAttempts } = await supabase
+    .from('attempts')
+    .select('id')
+    .eq('student_id', studentId);
+  const oldAttemptIds = (oldAttempts ?? []).map((a) => a.id);
+  if (oldAttemptIds.length > 0) {
+    await supabase.from('attempt_answers').delete().in('attempt_id', oldAttemptIds);
+    await supabase.from('attempt_questions').delete().in('attempt_id', oldAttemptIds);
+  }
+  await supabase.from('attempts').delete().eq('student_id', studentId);
+  await supabase.from('activity_progress').delete().eq('student_id', studentId);
+  await supabase.from('unit_level_progress').delete().eq('student_id', studentId);
+  await supabase.from('level_unlocks').delete().eq('student_id', studentId);
+  await supabase.from('xp_events').delete().eq('student_id', studentId);
+  await supabase.from('study_days').delete().eq('student_id', studentId);
+  await supabase.from('recommendations').delete().eq('student_id', studentId);
+
+  // Pastikan unit X-01 & X-02 terbit untuk E2E (data dummy sintetis)
   const { data: unit } = await supabase
     .from('units')
     .update({
@@ -127,6 +145,62 @@ async function main() {
   if (!unit) {
     throw new Error('Unit X-01 tidak ditemukan di seed database.');
   }
+
+  const { data: unitX02 } = await supabase
+    .from('units')
+    .update({
+      status: 'published',
+      is_public: true,
+      learning_objectives: ['Memahami hubungan eksponen dan logaritma.'],
+      published_at: new Date().toISOString(),
+    })
+    .eq('code', 'X-02')
+    .select('id, code')
+    .single();
+
+  if (unitX02) {
+    const { data: existingX02Mat } = await supabase
+      .from('activities')
+      .select('id')
+      .eq('unit_id', unitX02.id)
+      .eq('legacy_ref', 'e2e-x02-mat-1')
+      .maybeSingle();
+
+    if (!existingX02Mat) {
+      await supabase.from('activities').insert({
+        unit_id: unitX02.id,
+        subunit_code: 'X-02.01',
+        kind: 'MAT',
+        title: 'Pengantar Logaritma Dummy',
+        sort_order: 1,
+        est_minutes: 5,
+        status: 'published',
+        legacy_ref: 'e2e-x02-mat-1',
+        content_json: {
+          version: 1,
+          blocks: [
+            {
+              type: 'paragraph',
+              children: [
+                { type: 'text', text: 'Logaritma adalah kebalikan eksponen, contoh ' },
+                { type: 'math', latex: '{}^{2}\\log(8) = 3' },
+                { type: 'text', text: '.' },
+              ],
+            },
+          ],
+        },
+      });
+    }
+  }
+
+  // Tambahkan rekomendasi guru aktif pada X-01 (level FND) untuk diuji di S1, S2, dan auto-complete M5
+  await supabase.from('recommendations').insert({
+    student_id: studentId,
+    teacher_id: teacherId,
+    unit_id: unit.id,
+    level: 'FND',
+    note: 'Mulai dari latihan dasar eksponen.',
+  });
 
   // Pastikan ada 1 aktivitas MAT dummy terbit sebelum QUIZ FND
   const { data: existingMat } = await supabase
@@ -173,6 +247,84 @@ async function main() {
 
   if (!quizFnd) {
     throw new Error('Aktivitas QUIZ FND untuk X-01 tidak ditemukan.');
+  }
+
+  const { data: quizApp } = await supabase
+    .from('activities')
+    .update({ status: 'published', sort_order: 3 })
+    .eq('unit_id', unit.id)
+    .eq('kind', 'QUIZ')
+    .eq('level', 'APP')
+    .select('id')
+    .single();
+
+  if (quizApp) {
+    await supabase
+      .from('questions')
+      .delete()
+      .eq('activity_id', quizApp.id)
+      .like('legacy_ref', 'e2e-app-%');
+
+    const { data: qApp } = await supabase
+      .from('questions')
+      .insert({
+        unit_id: unit.id,
+        activity_id: quizApp.id,
+        level: 'APP',
+        type: 'mcq',
+        stem_json: {
+          version: 1,
+          blocks: [
+            {
+              type: 'paragraph',
+              children: [
+                { type: 'text', text: 'Hitung nilai dari ' },
+                { type: 'math', latex: '2^2 \\times 2^3' },
+                { type: 'text', text: '.' },
+              ],
+            },
+          ],
+        },
+        max_points: 1,
+        partial_credit: false,
+        shuffle_options: false,
+        tags: ['sifat-eksponen'],
+        status: 'published',
+        sort_order: 1,
+        legacy_ref: 'e2e-app-q1',
+      })
+      .select('id')
+      .single();
+
+    const { data: qAppOpts } = await supabase
+      .from('question_options')
+      .insert([
+        {
+          question_id: qApp.id,
+          sort_order: 1,
+          content_json: { children: [{ type: 'text', text: '32' }] },
+        },
+        {
+          question_id: qApp.id,
+          sort_order: 2,
+          content_json: { children: [{ type: 'text', text: '64' }] },
+        },
+      ])
+      .select('id, sort_order');
+
+    await supabase.from('question_keys').insert({
+      question_id: qApp.id,
+      correct_option_ids: [qAppOpts.find((o) => o.sort_order === 1).id],
+      explanation_json: {
+        version: 1,
+        blocks: [
+          {
+            type: 'paragraph',
+            children: [{ type: 'text', text: 'PENJELASAN_RAHASIA_APP: 2^(2+3) = 2^5 = 32.' }],
+          },
+        ],
+      },
+    });
   }
 
   // Bersihkan soal dummy lama jika ada lalu tulis ulang 4 soal sintetis (mcq, mcq_complex, short_answer, essay)
@@ -454,6 +606,7 @@ async function main() {
       studentEmail,
       unitCode: unit.code,
       quizActivityId: quizFnd.id,
+      appQuizActivityId: quizApp?.id ?? null,
       questionsSeeded: 4,
     }),
   );

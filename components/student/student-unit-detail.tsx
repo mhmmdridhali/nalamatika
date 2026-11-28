@@ -7,30 +7,16 @@ import {
   Clock,
   FileCheck2,
   ListChecks,
+  Lock,
   PlayCircle,
   Sparkles,
+  Unlock,
 } from 'lucide-react';
 import { MasteryShapeIcon } from '@/components/ui/mastery-icons';
+import { MasteryIndicatorsRow } from '@/components/ui/mastery-indicators';
 import { APP_COPY } from '@/lib/config/copy';
-import type {
-  ActivityKind,
-  MasteryLevel,
-  StudentUnitDetail,
-  UnitLevelStatus,
-} from '@/lib/server/student-learning-service';
-
-const LEVEL_META: Record<MasteryLevel, { title: string; sub: string }> = {
-  FND: { title: 'Foundation', sub: 'Dasar' },
-  APP: { title: 'Application', sub: 'Penerapan' },
-  ADV: { title: 'Advanced', sub: 'Lanjutan' },
-  MST: { title: 'Mastery', sub: 'Penguasaan' },
-};
-
-const INDICATOR_STATUS_LABEL: Record<UnitLevelStatus, string> = {
-  not_started: APP_COPY.student.unitDetail.notStartedStatus,
-  in_progress: APP_COPY.student.unitDetail.inProgressStatus,
-  achieved: APP_COPY.student.unitDetail.achievedStatus,
-};
+import { MASTERY_LEVEL_META, type MasteryLevelCode } from '@/lib/mastery/rules';
+import type { ActivityKind, StudentUnitDetail } from '@/lib/server/student-learning-service';
 
 function getActivityIcon(kind: ActivityKind) {
   switch (kind) {
@@ -47,9 +33,9 @@ function getActivityIcon(kind: ActivityKind) {
   }
 }
 
-function getKindLabel(kind: ActivityKind, level: MasteryLevel | null): string {
+function getKindLabel(kind: ActivityKind, level: MasteryLevelCode | null): string {
   if (kind === 'QUIZ' && level) {
-    return `${LEVEL_META[level].title} · ${LEVEL_META[level].sub}`;
+    return MASTERY_LEVEL_META[level].fullLabel;
   }
   switch (kind) {
     case 'MAT':
@@ -78,12 +64,37 @@ export function StudentUnitDetailView({ unit }: { unit: StudentUnitDetail }) {
         </Link>
       </div>
 
+      {unit.activeRecommendation && (
+        <div
+          role="note"
+          className="flex items-start gap-3 rounded-[16px] border border-[var(--berry)] bg-[var(--berry-soft)] p-4 sm:px-5"
+        >
+          <Sparkles
+            size={18}
+            strokeWidth={2}
+            aria-hidden="true"
+            className="mt-0.5 shrink-0 text-[var(--berry)]"
+          />
+          <div className="space-y-0.5 text-sm">
+            <p className="font-semibold text-[var(--ink)]">
+              {APP_COPY.student.recommendedBannerTitle}
+              {unit.activeRecommendation.level
+                ? ` · ${MASTERY_LEVEL_META[unit.activeRecommendation.level].fullLabel}`
+                : ''}
+            </p>
+            {unit.activeRecommendation.note && (
+              <p className="text-[var(--ink-muted)]">{unit.activeRecommendation.note}</p>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Ringkasan unit */}
       <section className="space-y-4 rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-5 sm:p-7">
         <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-[var(--forest)]">
           <span className="tabular-nums">{unit.code}</span>
           <span aria-hidden="true">·</span>
-          <span>Kelas {unit.grade}</span>
+          <span>Kelas {unit.grade === 10 ? 'X' : unit.grade === 11 ? 'XI' : 'XII'}</span>
           <span aria-hidden="true">·</span>
           <span className="inline-flex items-center gap-1 tabular-nums text-[var(--ink-muted)]">
             <Clock size={15} strokeWidth={1.75} aria-hidden="true" />
@@ -109,9 +120,19 @@ export function StudentUnitDetailView({ unit }: { unit: StudentUnitDetail }) {
                 <Link
                   key={req.id}
                   href={`/belajar/${req.code}`}
-                  className="inline-flex min-h-[44px] items-center rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--forest)] hover:bg-[var(--forest-soft)]"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--forest)] hover:bg-[var(--forest-soft)]"
                 >
-                  {req.code} · {req.title}
+                  {req.achieved && (
+                    <CheckCircle2
+                      size={14}
+                      strokeWidth={2}
+                      aria-hidden="true"
+                      className="text-[var(--ok)]"
+                    />
+                  )}
+                  <span>
+                    {req.code} · {req.title}
+                  </span>
                 </Link>
               ))}
             </div>
@@ -143,7 +164,7 @@ export function StudentUnitDetailView({ unit }: { unit: StudentUnitDetail }) {
         )}
       </section>
 
-      {/* Empat indikator penguasaan (Design.md bagian 3) */}
+      {/* Empat indikator penguasaan varian penuh (Design.md bagian 3) */}
       <section
         aria-labelledby="unit-indicators-heading"
         className="space-y-3 rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-5"
@@ -154,32 +175,7 @@ export function StudentUnitDetailView({ unit }: { unit: StudentUnitDetail }) {
         >
           {APP_COPY.student.unitDetail.indicatorTitle}
         </h2>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {unit.indicators.map((ind) => {
-            const meta = LEVEL_META[ind.level];
-            return (
-              <div
-                key={ind.level}
-                className="flex items-start gap-3 rounded-[12px] border border-[var(--line)] bg-[var(--paper)] p-3"
-              >
-                <MasteryShapeIcon
-                  level={ind.level}
-                  status={ind.status}
-                  size={24}
-                  className="mt-0.5 shrink-0"
-                />
-                <div className="min-w-0">
-                  <p className="font-display text-sm font-bold text-[var(--ink)]">{meta.title}</p>
-                  <p className="text-xs text-[var(--ink-muted)]">{meta.sub}</p>
-                  <p className="mt-1 tabular-nums text-xs font-semibold text-[var(--forest)]">
-                    {INDICATOR_STATUS_LABEL[ind.status]}
-                    {ind.attemptsCount > 0 ? ` · ${Math.round(ind.bestScorePct)}%` : ''}
-                  </p>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        <MasteryIndicatorsRow indicators={unit.indicators} variant="full" />
       </section>
 
       {/* Jalur langkah vertikal aktivitas */}
@@ -196,7 +192,7 @@ export function StudentUnitDetailView({ unit }: { unit: StudentUnitDetail }) {
           <ol className="space-y-3">
             {unit.activities.map((step, index) => {
               const Icon = getActivityIcon(step.kind);
-              const isNext = step.id === unit.nextActivityId;
+              const isNext = !step.locked && step.id === unit.nextActivityId;
               const href = `/belajar/${unit.code}/${step.id}`;
               const actionLabel = step.hasInProgressAttempt
                 ? APP_COPY.student.unitDetail.continueAction
@@ -209,34 +205,44 @@ export function StudentUnitDetailView({ unit }: { unit: StudentUnitDetail }) {
               return (
                 <li
                   key={step.id}
+                  data-activity-id={step.id}
+                  data-level={step.level ?? undefined}
                   className={[
                     'flex flex-col gap-3 rounded-[16px] border p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5',
-                    isNext
-                      ? 'border-[var(--forest)] bg-[var(--surface)]'
-                      : 'border-[var(--line)] bg-[var(--surface)]',
+                    step.locked
+                      ? 'border-dashed border-[var(--line-strong)] bg-[var(--paper)]'
+                      : isNext
+                        ? 'border-[var(--forest)] bg-[var(--surface)]'
+                        : 'border-[var(--line)] bg-[var(--surface)]',
                   ].join(' ')}
                 >
                   <div className="flex min-w-0 items-start gap-3.5">
                     <div
                       className={[
                         'flex h-10 w-10 shrink-0 items-center justify-center rounded-full border',
-                        step.completed
-                          ? 'border-[var(--ok)] bg-[var(--ok-soft)] text-[var(--ok)]'
-                          : isNext
-                            ? 'border-[var(--forest)] bg-[var(--forest-soft)] text-[var(--forest)]'
-                            : 'border-[var(--line)] bg-[var(--paper)] text-[var(--ink-muted)]',
+                        step.locked
+                          ? 'border-dashed border-[var(--line-strong)] bg-[var(--surface)] text-[var(--ink-muted)]'
+                          : step.completed
+                            ? 'border-[var(--ok)] bg-[var(--ok-soft)] text-[var(--ok)]'
+                            : isNext
+                              ? 'border-[var(--forest)] bg-[var(--forest-soft)] text-[var(--forest)]'
+                              : 'border-[var(--line)] bg-[var(--paper)] text-[var(--ink-muted)]',
                       ].join(' ')}
                     >
                       {step.kind === 'QUIZ' && step.level ? (
                         <MasteryShapeIcon
                           level={step.level}
                           status={
-                            step.completed
-                              ? 'achieved'
-                              : step.hasInProgressAttempt
-                                ? 'in_progress'
-                                : 'not_started'
+                            step.indicatorStatus ??
+                            (step.locked
+                              ? 'locked'
+                              : step.completed
+                                ? 'achieved'
+                                : step.hasInProgressAttempt
+                                  ? 'in_progress'
+                                  : 'not_started')
                           }
+                          reason={step.lockReason}
                           size={20}
                         />
                       ) : (
@@ -258,18 +264,36 @@ export function StudentUnitDetailView({ unit }: { unit: StudentUnitDetail }) {
                       </h3>
 
                       <div className="flex flex-wrap items-center gap-2 text-xs">
-                        {step.hasInProgressAttempt ? (
+                        {step.locked ? (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 py-0.5 font-semibold text-[var(--ink-muted)]">
+                            <Lock size={12} strokeWidth={2} aria-hidden="true" />
+                            <span>
+                              {APP_COPY.student.unitDetail.lockedStatus}
+                              {step.lockReason ? ` · ${step.lockReason}` : ''}
+                            </span>
+                          </span>
+                        ) : step.hasInProgressAttempt ? (
                           <span className="inline-flex items-center gap-1 rounded-full border border-[var(--forest)] bg-[var(--forest-soft)] px-2.5 py-0.5 font-semibold text-[var(--forest)]">
                             {APP_COPY.student.unitDetail.inProgressStatus}
                           </span>
-                        ) : step.completed ? (
+                        ) : step.indicatorStatus === 'achieved' ||
+                          (step.kind !== 'QUIZ' && step.completed) ? (
                           <span className="inline-flex items-center gap-1 rounded-full border border-[var(--ok)] bg-[var(--ok-soft)] px-2.5 py-0.5 font-semibold text-[var(--ok)]">
                             <CheckCircle2 size={13} strokeWidth={2} aria-hidden="true" />
                             <span>
-                              {APP_COPY.student.unitDetail.completedStatus}
+                              {step.kind === 'QUIZ'
+                                ? APP_COPY.student.unitDetail.achievedStatus
+                                : APP_COPY.student.unitDetail.completedStatus}
                               {step.bestScorePct !== null
                                 ? ` · Skor terbaik ${Math.round(step.bestScorePct)}%`
                                 : ''}
+                            </span>
+                          </span>
+                        ) : step.completed && step.bestScorePct !== null ? (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-[var(--forest)] bg-[var(--forest-soft)] px-2.5 py-0.5 font-semibold text-[var(--forest)]">
+                            <span>
+                              {APP_COPY.student.unitDetail.inProgressStatus} · Skor terbaik{' '}
+                              {Math.round(step.bestScorePct)}%
                             </span>
                           </span>
                         ) : (
@@ -277,22 +301,41 @@ export function StudentUnitDetailView({ unit }: { unit: StudentUnitDetail }) {
                             {APP_COPY.student.unitDetail.notStartedStatus}
                           </span>
                         )}
+
+                        {!step.locked && step.unlockedByTeacher && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-[var(--forest)] bg-[var(--forest-soft)] px-2.5 py-0.5 font-semibold text-[var(--forest)]">
+                            <Unlock size={12} strokeWidth={2} aria-hidden="true" />
+                            <span>{APP_COPY.student.unitDetail.unlockedByTeacherBadge}</span>
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>
 
-                  <Link
-                    href={href}
-                    className={[
-                      'inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-[12px] px-5 py-2.5 text-base font-semibold transition-[transform,filter,background-color] duration-120 active:translate-y-[1px]',
-                      isNext || step.hasInProgressAttempt
-                        ? 'border border-transparent border-b-2 border-b-[var(--forest-press)] bg-[var(--forest)] text-[var(--on-forest)] hover:brightness-95'
-                        : 'border border-[var(--line-strong)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--forest-soft)]',
-                    ].join(' ')}
-                  >
-                    <span>{actionLabel}</span>
-                    <ArrowRight size={17} strokeWidth={1.75} aria-hidden="true" />
-                  </Link>
+                  {step.locked ? (
+                    <button
+                      type="button"
+                      disabled
+                      aria-disabled="true"
+                      className="inline-flex min-h-[48px] shrink-0 cursor-not-allowed items-center justify-center gap-2 rounded-[12px] border border-[var(--line)] bg-[var(--surface)] px-5 py-2.5 text-sm font-semibold text-[var(--ink-muted)] opacity-75"
+                    >
+                      <Lock size={15} strokeWidth={1.75} aria-hidden="true" />
+                      <span>{APP_COPY.student.unitDetail.lockedStatus}</span>
+                    </button>
+                  ) : (
+                    <Link
+                      href={href}
+                      className={[
+                        'inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-[12px] px-5 py-2.5 text-base font-semibold transition-[transform,filter,background-color] duration-120 active:translate-y-[1px]',
+                        isNext || step.hasInProgressAttempt
+                          ? 'border border-transparent border-b-2 border-b-[var(--forest-press)] bg-[var(--forest)] text-[var(--on-forest)] hover:brightness-95'
+                          : 'border border-[var(--line-strong)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--forest-soft)]',
+                      ].join(' ')}
+                    >
+                      <span>{actionLabel}</span>
+                      <ArrowRight size={17} strokeWidth={1.75} aria-hidden="true" />
+                    </Link>
+                  )}
                 </li>
               );
             })}

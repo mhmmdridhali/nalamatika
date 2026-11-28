@@ -1,6 +1,22 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { parseContentDocument, type ContentDocument } from '@/lib/content/schema';
+import {
+  buildUnitLevelIndicators,
+  computeStudyStreak,
+  getLocalDateKey,
+  type MasteryDisplayStatus,
+  type StudyStreakSummary,
+  type UnitLevelIndicatorState,
+} from '@/lib/mastery';
+import {
+  awardXpEventsIdempotent,
+  checkLevelAccessForStudent,
+  completeMatchingRecommendations,
+  getMasteryRuntimeSettings,
+  recordStudyDayActivity,
+  type StudentRecommendationItem,
+} from '@/lib/server/progress-service';
 import type { Database, Json } from '@/lib/supabase/database.types';
 
 export type LearningAdminClient = SupabaseClient<Database>;
@@ -8,13 +24,7 @@ export type MasteryLevel = Database['public']['Enums']['mastery_level'];
 export type UnitLevelStatus = Database['public']['Enums']['unit_level_status'];
 export type ActivityKind = Database['public']['Enums']['activity_kind'];
 
-export interface StudentLevelIndicator {
-  level: MasteryLevel;
-  status: UnitLevelStatus;
-  bestScorePct: number;
-  lastScorePct: number;
-  attemptsCount: number;
-}
+export type StudentLevelIndicator = UnitLevelIndicatorState;
 
 export interface StudentActiveAttemptBanner {
   attemptId: string;
@@ -34,6 +44,10 @@ export interface StudentUnitListItem {
   summary: string;
   estMinutes: number;
   prerequisiteCodes: string[];
+  unmetPrerequisiteCodes: string[];
+  isRecommended: boolean;
+  recommendationNote: string | null;
+  recommendedLevel: MasteryLevel | null;
   indicators: StudentLevelIndicator[];
 }
 
@@ -48,6 +62,10 @@ export interface StudentUnitActivityStep {
   completed: boolean;
   hasInProgressAttempt: boolean;
   bestScorePct: number | null;
+  locked: boolean;
+  lockReason: string | null;
+  unlockedByTeacher: boolean;
+  indicatorStatus: MasteryDisplayStatus | null;
 }
 
 export interface StudentUnitDetail {
@@ -58,7 +76,8 @@ export interface StudentUnitDetail {
   summary: string;
   learningObjectives: string[];
   estMinutes: number;
-  prerequisites: Array<{ id: string; code: string; title: string }>;
+  prerequisites: Array<{ id: string; code: string; title: string; achieved: boolean }>;
+  activeRecommendation: StudentRecommendationItem | null;
   indicators: StudentLevelIndicator[];
   activities: StudentUnitActivityStep[];
   nextActivityId: string | null;
@@ -80,38 +99,14 @@ export interface StudentContentActivityDetail {
   nextActivityId: string | null;
 }
 
-const LEVEL_ORDER: readonly MasteryLevel[] = ['FND', 'APP', 'ADV', 'MST'] as const;
-
 function parseObjectives(raw: Json): string[] {
   if (!Array.isArray(raw)) return [];
   return raw.filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
 }
 
-function buildIndicators(
-  progressRows: Array<{
-    level: MasteryLevel;
-    status: UnitLevelStatus;
-    best_score_pct: number;
-    last_score_pct: number;
-    attempts_count: number;
-  }>,
-): StudentLevelIndicator[] {
-  const byLevel = new Map(progressRows.map((row) => [row.level, row]));
-  return LEVEL_ORDER.map((level) => {
-    const found = byLevel.get(level);
-    return {
-      level,
-      status: found?.status ?? 'not_started',
-      bestScorePct: Number(found?.best_score_pct ?? 0),
-      lastScorePct: Number(found?.last_score_pct ?? 0),
-      attemptsCount: found?.attempts_count ?? 0,
-    };
-  });
-}
-
 /**
- * Mengambil daftar unit berstatus `published` dan sesi `in_progress` untuk siswa (`S1`).
- * Tidak pernah menyentuh tabel soal atau kunci.
+ * Mengambil daftar unit berstatus `published`, rekomendasi guru, XP, hari belajar,
+ * dan sesi `in_progress` untuk siswa (`S1`). Tidak pernah menyentuh tabel soal atau kunci.
  */
 export async function listPublishedUnitsForStudent(
   adminClient: LearningAdminClient,
@@ -119,8 +114,22 @@ export async function listPublishedUnitsForStudent(
 ): Promise<{
   units: StudentUnitListItem[];
   activeAttempt: StudentActiveAttemptBanner | null;
+  recommendations: StudentRecommendationItem[];
+  totalXp: number;
+  streak: StudyStreakSummary;
 }> {
-  const [unitsRes, prereqsRes, progressRes, activeAttemptsRes] = await Promise.all([
+  const [
+    settings,
+    unitsRes,
+    prereqsRes,
+    progressRes,
+    unlocksRes,
+    recsRes,
+    activeAttemptsRes,
+    xpRes,
+    studyDaysRes,
+  ] = await Promise.all([
+    getMasteryRuntimeSettings(adminClient),
     adminClient
       .from('units')
       .select('id, code, grade, title, summary, est_minutes, sort_order')
@@ -130,8 +139,14 @@ export async function listPublishedUnitsForStudent(
     adminClient.from('unit_prerequisites').select('unit_id, requires_unit_id'),
     adminClient
       .from('unit_level_progress')
-      .select('unit_id, level, status, best_score_pct, last_score_pct, attempts_count')
+      .select('unit_id, level, status, best_score_pct, last_score_pct, attempts_count, achieved_at')
       .eq('student_id', studentId),
+    adminClient.from('level_unlocks').select('unit_id, level').eq('student_id', studentId),
+    adminClient
+      .from('recommendations')
+      .select('id, unit_id, level, note, created_at, done_at')
+      .eq('student_id', studentId)
+      .order('created_at', { ascending: false }),
     adminClient
       .from('attempts')
       .select('id, activity_id, unit_id, level, started_at')
@@ -139,19 +154,26 @@ export async function listPublishedUnitsForStudent(
       .eq('status', 'in_progress')
       .order('started_at', { ascending: false })
       .limit(1),
+    adminClient.from('xp_events').select('amount').eq('student_id', studentId),
+    adminClient.from('study_days').select('day').eq('student_id', studentId),
   ]);
 
   const units = unitsRes.data ?? [];
   const codeById = new Map(units.map((u) => [u.id, u.code]));
   const titleById = new Map(units.map((u) => [u.id, u.title]));
 
+  const prereqIdsByUnit = new Map<string, string[]>();
   const prereqsByUnit = new Map<string, string[]>();
   for (const row of prereqsRes.data ?? []) {
     const reqCode = codeById.get(row.requires_unit_id);
     if (!reqCode) continue;
-    const list = prereqsByUnit.get(row.unit_id) ?? [];
-    list.push(reqCode);
-    prereqsByUnit.set(row.unit_id, list);
+    const codeList = prereqsByUnit.get(row.unit_id) ?? [];
+    codeList.push(reqCode);
+    prereqsByUnit.set(row.unit_id, codeList);
+
+    const idList = prereqIdsByUnit.get(row.unit_id) ?? [];
+    idList.push(row.requires_unit_id);
+    prereqIdsByUnit.set(row.unit_id, idList);
   }
 
   const progressByUnit = new Map<
@@ -162,12 +184,47 @@ export async function listPublishedUnitsForStudent(
       best_score_pct: number;
       last_score_pct: number;
       attempts_count: number;
+      achieved_at?: string | null;
     }>
   >();
+  const fndAchievedUnitIds = new Set<string>();
   for (const row of progressRes.data ?? []) {
     const list = progressByUnit.get(row.unit_id) ?? [];
     list.push(row);
     progressByUnit.set(row.unit_id, list);
+    if (row.level === 'FND' && row.status === 'achieved') {
+      fndAchievedUnitIds.add(row.unit_id);
+    }
+  }
+
+  const unlocksByUnit = new Map<string, Set<MasteryLevel>>();
+  for (const row of unlocksRes.data ?? []) {
+    const set = unlocksByUnit.get(row.unit_id) ?? new Set<MasteryLevel>();
+    set.add(row.level);
+    unlocksByUnit.set(row.unit_id, set);
+  }
+
+  const activeRecByUnit = new Map<string, StudentRecommendationItem>();
+  const recommendations: StudentRecommendationItem[] = [];
+  for (const rec of recsRes.data ?? []) {
+    if (rec.done_at !== null) continue;
+    const unitCode = codeById.get(rec.unit_id);
+    const unitTitle = titleById.get(rec.unit_id);
+    if (!unitCode || !unitTitle) continue;
+    const item: StudentRecommendationItem = {
+      id: rec.id,
+      unitId: rec.unit_id,
+      unitCode,
+      unitTitle,
+      level: rec.level,
+      note: rec.note,
+      createdAt: rec.created_at,
+      doneAt: rec.done_at,
+    };
+    recommendations.push(item);
+    if (!activeRecByUnit.has(rec.unit_id)) {
+      activeRecByUnit.set(rec.unit_id, item);
+    }
   }
 
   let activeAttempt: StudentActiveAttemptBanner | null = null;
@@ -196,18 +253,44 @@ export async function listPublishedUnitsForStudent(
     }
   }
 
+  const totalXp = (xpRes.data ?? []).reduce((sum, row) => sum + Number(row.amount ?? 0), 0);
+  const todayKey = getLocalDateKey(new Date(), settings.timezone);
+  const streak = computeStudyStreak(
+    (studyDaysRes.data ?? []).map((row) => row.day),
+    todayKey,
+  );
+
   return {
-    units: units.map((u) => ({
-      id: u.id,
-      code: u.code,
-      grade: u.grade as 10 | 11 | 12,
-      title: u.title,
-      summary: u.summary,
-      estMinutes: u.est_minutes,
-      prerequisiteCodes: prereqsByUnit.get(u.id) ?? [],
-      indicators: buildIndicators(progressByUnit.get(u.id) ?? []),
-    })),
+    units: units.map((u) => {
+      const reqIds = prereqIdsByUnit.get(u.id) ?? [];
+      const unmetPrerequisiteCodes = reqIds
+        .filter((reqId) => !fndAchievedUnitIds.has(reqId))
+        .map((reqId) => codeById.get(reqId))
+        .filter((c): c is string => Boolean(c));
+      const rec = activeRecByUnit.get(u.id) ?? null;
+
+      return {
+        id: u.id,
+        code: u.code,
+        grade: u.grade as 10 | 11 | 12,
+        title: u.title,
+        summary: u.summary,
+        estMinutes: u.est_minutes,
+        prerequisiteCodes: prereqsByUnit.get(u.id) ?? [],
+        unmetPrerequisiteCodes,
+        isRecommended: Boolean(rec),
+        recommendationNote: rec?.note || null,
+        recommendedLevel: rec?.level ?? null,
+        indicators: buildUnitLevelIndicators({
+          progressRows: progressByUnit.get(u.id) ?? [],
+          unlockedLevels: unlocksByUnit.get(u.id) ?? new Set(),
+        }),
+      };
+    }),
     activeAttempt,
+    recommendations,
+    totalXp,
+    streak,
   };
 }
 
@@ -232,38 +315,72 @@ export async function getStudentUnitDetailByCode(
 
   if (!unit) return null;
 
-  const [prereqsRes, activitiesRes, progressRes, actProgressRes, attemptsRes] = await Promise.all([
-    adminClient.from('unit_prerequisites').select('requires_unit_id').eq('unit_id', unit.id),
-    adminClient
-      .from('activities')
-      .select('id, kind, level, subunit_code, title, sort_order, est_minutes')
-      .eq('unit_id', unit.id)
-      .eq('status', 'published')
-      .order('sort_order', { ascending: true })
-      .order('created_at', { ascending: true }),
-    adminClient
-      .from('unit_level_progress')
-      .select('level, status, best_score_pct, last_score_pct, attempts_count')
-      .eq('student_id', studentId)
-      .eq('unit_id', unit.id),
-    adminClient.from('activity_progress').select('activity_id').eq('student_id', studentId),
-    adminClient
-      .from('attempts')
-      .select('activity_id, status, score_pct')
-      .eq('student_id', studentId)
-      .eq('unit_id', unit.id),
-  ]);
+  const [prereqsRes, activitiesRes, progressRes, unlocksRes, recsRes, actProgressRes, attemptsRes] =
+    await Promise.all([
+      adminClient.from('unit_prerequisites').select('requires_unit_id').eq('unit_id', unit.id),
+      adminClient
+        .from('activities')
+        .select('id, kind, level, subunit_code, title, sort_order, est_minutes')
+        .eq('unit_id', unit.id)
+        .eq('status', 'published')
+        .order('sort_order', { ascending: true })
+        .order('created_at', { ascending: true }),
+      adminClient
+        .from('unit_level_progress')
+        .select('level, status, best_score_pct, last_score_pct, attempts_count, achieved_at')
+        .eq('student_id', studentId)
+        .eq('unit_id', unit.id),
+      adminClient
+        .from('level_unlocks')
+        .select('level')
+        .eq('student_id', studentId)
+        .eq('unit_id', unit.id),
+      adminClient
+        .from('recommendations')
+        .select('id, unit_id, level, note, created_at, done_at')
+        .eq('student_id', studentId)
+        .eq('unit_id', unit.id)
+        .order('created_at', { ascending: false }),
+      adminClient.from('activity_progress').select('activity_id').eq('student_id', studentId),
+      adminClient
+        .from('attempts')
+        .select('activity_id, status, score_pct')
+        .eq('student_id', studentId)
+        .eq('unit_id', unit.id),
+    ]);
 
   const prereqIds = (prereqsRes.data ?? []).map((r) => r.requires_unit_id);
-  let prerequisites: Array<{ id: string; code: string; title: string }> = [];
+  let prerequisites: Array<{ id: string; code: string; title: string; achieved: boolean }> = [];
   if (prereqIds.length > 0) {
-    const { data: reqUnits } = await adminClient
-      .from('units')
-      .select('id, code, title')
-      .in('id', prereqIds)
-      .eq('status', 'published');
-    prerequisites = reqUnits ?? [];
+    const [{ data: reqUnits }, { data: reqProg }] = await Promise.all([
+      adminClient
+        .from('units')
+        .select('id, code, title')
+        .in('id', prereqIds)
+        .eq('status', 'published'),
+      adminClient
+        .from('unit_level_progress')
+        .select('unit_id, level, status')
+        .eq('student_id', studentId)
+        .in('unit_id', prereqIds),
+    ]);
+    const achievedReqIds = new Set(
+      (reqProg ?? [])
+        .filter((p) => p.level === 'FND' && p.status === 'achieved')
+        .map((p) => p.unit_id),
+    );
+    prerequisites = (reqUnits ?? []).map((u) => ({
+      ...u,
+      achieved: achievedReqIds.has(u.id),
+    }));
   }
+
+  const unlockedLevels = new Set((unlocksRes.data ?? []).map((row) => row.level));
+  const indicators = buildUnitLevelIndicators({
+    progressRows: progressRes.data ?? [],
+    unlockedLevels,
+  });
+  const indicatorByLevel = new Map(indicators.map((ind) => [ind.level, ind]));
 
   const completedActivityIds = new Set((actProgressRes.data ?? []).map((r) => r.activity_id));
   const inProgressActivityIds = new Set<string>();
@@ -282,7 +399,12 @@ export async function getStudentUnitDetailByCode(
 
   const activities: StudentUnitActivityStep[] = (activitiesRes.data ?? []).map((act) => {
     const bestScore = bestScoreByActivity.get(act.id) ?? null;
-    const isCompleted = act.kind === 'QUIZ' ? bestScore !== null : completedActivityIds.has(act.id);
+    const ind = act.kind === 'QUIZ' && act.level ? indicatorByLevel.get(act.level) : undefined;
+    const locked = ind ? !ind.unlocked : false;
+    const isCompleted =
+      act.kind === 'QUIZ'
+        ? ind?.progressStatus === 'achieved' || bestScore !== null
+        : completedActivityIds.has(act.id);
 
     return {
       id: act.id,
@@ -293,14 +415,33 @@ export async function getStudentUnitDetailByCode(
       sortOrder: act.sort_order,
       estMinutes: act.est_minutes,
       completed: isCompleted,
-      hasInProgressAttempt: inProgressActivityIds.has(act.id),
-      bestScorePct: bestScore,
+      hasInProgressAttempt: !locked && inProgressActivityIds.has(act.id),
+      bestScorePct: ind && ind.attemptsCount > 0 ? ind.bestScorePct : bestScore,
+      locked,
+      lockReason: ind?.lockReason ?? null,
+      unlockedByTeacher: ind?.unlockedByTeacher ?? false,
+      indicatorStatus: ind?.displayStatus ?? null,
     };
   });
 
-  const firstInProgress = activities.find((a) => a.hasInProgressAttempt);
-  const firstUnfinished = activities.find((a) => !a.completed);
-  const nextActivityId = firstInProgress?.id ?? firstUnfinished?.id ?? activities[0]?.id ?? null;
+  const firstInProgress = activities.find((a) => !a.locked && a.hasInProgressAttempt);
+  const firstUnfinished = activities.find((a) => !a.locked && !a.completed);
+  const firstUnlocked = activities.find((a) => !a.locked);
+  const nextActivityId = firstInProgress?.id ?? firstUnfinished?.id ?? firstUnlocked?.id ?? null;
+
+  const openRec = (recsRes.data ?? []).find((r) => r.done_at === null) ?? null;
+  const activeRecommendation: StudentRecommendationItem | null = openRec
+    ? {
+        id: openRec.id,
+        unitId: unit.id,
+        unitCode: unit.code,
+        unitTitle: unit.title,
+        level: openRec.level,
+        note: openRec.note,
+        createdAt: openRec.created_at,
+        doneAt: openRec.done_at,
+      }
+    : null;
 
   return {
     id: unit.id,
@@ -311,7 +452,8 @@ export async function getStudentUnitDetailByCode(
     learningObjectives: parseObjectives(unit.learning_objectives),
     estMinutes: unit.est_minutes,
     prerequisites,
-    indicators: buildIndicators(progressRes.data ?? []),
+    activeRecommendation,
+    indicators,
     activities,
     nextActivityId,
   };
@@ -344,7 +486,7 @@ export async function getStudentContentActivityDetail(
 
   const { data: unitActivities } = await adminClient
     .from('activities')
-    .select('id, kind, title, sort_order, est_minutes, content_json, video_url, status')
+    .select('id, kind, level, title, sort_order, est_minutes, content_json, video_url, status')
     .eq('unit_id', unit.id)
     .eq('status', 'published')
     .order('sort_order', { ascending: true })
@@ -366,7 +508,18 @@ export async function getStudentContentActivityDetail(
     .eq('activity_id', act.id)
     .maybeSingle();
 
-  const nextActivity = publishedList[index + 1] ?? null;
+  let nextActivity = publishedList[index + 1] ?? null;
+  if (nextActivity && nextActivity.kind === 'QUIZ' && nextActivity.level) {
+    const access = await checkLevelAccessForStudent(
+      adminClient,
+      studentId,
+      unit.id,
+      nextActivity.level,
+    );
+    if (!access.unlocked) {
+      nextActivity = null;
+    }
+  }
 
   return {
     kind: 'content',
@@ -389,7 +542,8 @@ export async function getStudentContentActivityDetail(
 }
 
 /**
- * Mencatat penyelesaian aktivitas materi/contoh/video/refleksi di `activity_progress` (FR-LRN-3).
+ * Mencatat penyelesaian aktivitas materi/contoh/video/refleksi di `activity_progress` (`FR-LRN-3`),
+ * poin `material_completed` idempoten (`FR-MST-5`), dan hari belajar (`FR-MST-6`).
  */
 export async function completeContentActivity(
   adminClient: LearningAdminClient,
@@ -418,23 +572,47 @@ export async function completeContentActivity(
     return { ok: false, error: 'Unit belum terbit.' };
   }
 
-  const { error: upsertErr } = await adminClient.from('activity_progress').upsert(
-    {
-      student_id: studentId,
-      activity_id: act.id,
-      status: 'completed',
-      completed_at: new Date().toISOString(),
-    },
-    { onConflict: 'student_id,activity_id' },
-  );
+  const now = new Date();
+  const nowIso = now.toISOString();
+
+  const [settings, { error: upsertErr }] = await Promise.all([
+    getMasteryRuntimeSettings(adminClient),
+    adminClient.from('activity_progress').upsert(
+      {
+        student_id: studentId,
+        activity_id: act.id,
+        status: 'completed',
+        completed_at: nowIso,
+      },
+      { onConflict: 'student_id,activity_id' },
+    ),
+  ]);
 
   if (upsertErr) {
     return { ok: false, error: 'Gagal menyimpan kemajuan materi.' };
   }
 
+  await Promise.all([
+    awardXpEventsIdempotent(adminClient, studentId, [
+      {
+        kind: 'material_completed',
+        amount: settings.xpRewards.material_completed,
+        refType: 'activity',
+        refId: act.id,
+      },
+    ]),
+    recordStudyDayActivity(adminClient, studentId, settings.timezone, now),
+    completeMatchingRecommendations(adminClient, {
+      studentId,
+      unitId: unit.id,
+      completedContentOnly: true,
+      nowIso,
+    }),
+  ]);
+
   const { data: unitActivities } = await adminClient
     .from('activities')
-    .select('id')
+    .select('id, kind, level')
     .eq('unit_id', unit.id)
     .eq('status', 'published')
     .order('sort_order', { ascending: true })
@@ -442,11 +620,18 @@ export async function completeContentActivity(
 
   const list = unitActivities ?? [];
   const idx = list.findIndex((a) => a.id === act.id);
-  const nextActivityId = idx >= 0 ? (list[idx + 1]?.id ?? null) : null;
+  let nextRaw = idx >= 0 ? (list[idx + 1] ?? null) : null;
+
+  if (nextRaw && nextRaw.kind === 'QUIZ' && nextRaw.level) {
+    const access = await checkLevelAccessForStudent(adminClient, studentId, unit.id, nextRaw.level);
+    if (!access.unlocked) {
+      nextRaw = null;
+    }
+  }
 
   return {
     ok: true,
     unitCode: unit.code,
-    nextActivityId,
+    nextActivityId: nextRaw?.id ?? null,
   };
 }

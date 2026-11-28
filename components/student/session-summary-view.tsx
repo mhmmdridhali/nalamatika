@@ -2,12 +2,15 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { ArrowRight, CheckCircle2, ChevronDown, ChevronUp, RotateCcw } from 'lucide-react';
+import { ArrowRight, CheckCircle2, ChevronDown, ChevronUp, RotateCcw, Unlock } from 'lucide-react';
 import { ContentRenderer } from '@/components/content/content-renderer';
+import { CelebrationSheet } from '@/components/student/celebration-sheet';
+import { XpBadge } from '@/components/student/study-badges';
 import { Button } from '@/components/ui/button';
 import { MasteryShapeIcon } from '@/components/ui/mastery-icons';
 import { StatusBanner } from '@/components/ui/status-banner';
 import { APP_COPY } from '@/lib/config/copy';
+import { MASTERY_LEVEL_META, type UnitLevelProgressStatus } from '@/lib/mastery/rules';
 import type { SessionSummaryPayload } from '@/lib/server/session-service';
 
 export interface SessionSummaryViewProps {
@@ -16,23 +19,46 @@ export interface SessionSummaryViewProps {
   onRestart: () => void;
 }
 
+const PROGRESS_LABELS: Record<UnitLevelProgressStatus, string> = {
+  not_started: 'Belum dimulai',
+  in_progress: 'Sedang dikerjakan',
+  achieved: 'Tercapai',
+};
+
 export function SessionSummaryView({ summary, restarting, onRestart }: SessionSummaryViewProps) {
   const [expandedQuestionId, setExpandedQuestionId] = useState<string | null>(
     summary.questionsToReview[0]?.questionId ?? null,
+  );
+  const [showCelebration, setShowCelebration] = useState<boolean>(
+    summary.indicatorChange.newlyAchieved,
   );
 
   const nextHref = summary.nextActivity
     ? `/belajar/${summary.unitCode}/${summary.nextActivity.id}`
     : `/belajar/${summary.unitCode}`;
 
+  const levelMeta = MASTERY_LEVEL_META[summary.indicatorChange.level];
+  const unlockedNextMeta = summary.indicatorChange.unlockedNextLevel
+    ? MASTERY_LEVEL_META[summary.indicatorChange.unlockedNextLevel]
+    : null;
+
   return (
     <div className="bg-graph-paper min-h-dvh px-4 py-8 sm:px-6 sm:py-12">
+      <CelebrationSheet
+        open={showCelebration}
+        achievedLevel={summary.indicatorChange.level}
+        unlockedNextLevel={summary.indicatorChange.unlockedNextLevel}
+        bonusXp={summary.xpBreakdown.levelAchievedXp}
+        unitCode={summary.unitCode}
+        onContinue={() => setShowCelebration(false)}
+      />
+
       <main className="mx-auto w-full max-w-[720px] space-y-6">
         <section className="space-y-5 rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-6 text-center sm:p-8">
           <div className="flex justify-center">
             <MasteryShapeIcon
               level={summary.level}
-              status={summary.scorePct >= 70 ? 'achieved' : 'in_progress'}
+              status={summary.indicatorChange.currentStatus}
               size={44}
             />
           </div>
@@ -46,7 +72,7 @@ export function SessionSummaryView({ summary, restarting, onRestart }: SessionSu
             </p>
           </div>
 
-          <div className="mx-auto max-w-[320px] rounded-[16px] border border-[var(--line)] bg-[var(--paper)] px-5 py-4">
+          <div className="mx-auto max-w-[340px] rounded-[16px] border border-[var(--line)] bg-[var(--paper)] px-5 py-4">
             <p className="text-xs font-semibold text-[var(--ink-muted)]">
               {APP_COPY.session.summary.scoreLabel}
             </p>
@@ -57,6 +83,50 @@ export function SessionSummaryView({ summary, restarting, onRestart }: SessionSu
               {summary.correctCount} dari {summary.autoTotal} benar
               {summary.partialCount > 0 ? ` · ${summary.partialCount} sebagian benar` : ''}
             </p>
+          </div>
+
+          {/* Perolehan XP kumulatif sesi & status indikator */}
+          <div className="grid grid-cols-1 gap-3 text-left sm:grid-cols-2">
+            <div className="space-y-2 rounded-[14px] border border-[var(--berry)] bg-[var(--berry-soft)] p-4">
+              <p className="text-xs font-semibold text-[var(--ink-muted)]">
+                {APP_COPY.session.summary.xpEarnedLabel}
+              </p>
+              <XpBadge totalXp={summary.xpEarned} prefix="+" />
+              <p className="tabular-nums text-xs text-[var(--ink-muted)]">
+                {summary.xpBreakdown.correctAnswersCount > 0
+                  ? `${summary.xpBreakdown.correctAnswersCount} jawaban benar (+${summary.xpBreakdown.correctAnswersXp})`
+                  : '0 jawaban benar penuh'}
+                {summary.xpBreakdown.sessionCompletedXp > 0
+                  ? ` · Selesai sesi (+${summary.xpBreakdown.sessionCompletedXp})`
+                  : ''}
+                {summary.xpBreakdown.levelAchievedXp > 0
+                  ? ` · Indikator (+${summary.xpBreakdown.levelAchievedXp})`
+                  : ''}
+              </p>
+            </div>
+
+            <div className="space-y-1.5 rounded-[14px] border border-[var(--line)] bg-[var(--paper)] p-4">
+              <p className="text-xs font-semibold text-[var(--ink-muted)]">
+                {APP_COPY.session.summary.indicatorHeading} · {levelMeta.title}
+              </p>
+              <p className="font-display text-base font-bold text-[var(--ink)]">
+                {summary.indicatorChange.previousStatus !== summary.indicatorChange.currentStatus
+                  ? `${PROGRESS_LABELS[summary.indicatorChange.previousStatus]} → ${PROGRESS_LABELS[summary.indicatorChange.currentStatus]}`
+                  : PROGRESS_LABELS[summary.indicatorChange.currentStatus]}
+              </p>
+              <p className="tabular-nums text-xs text-[var(--ink-muted)]">
+                Skor terbaik {Math.round(summary.indicatorChange.bestScorePct)}% (ambang{' '}
+                {summary.indicatorChange.threshold}%)
+              </p>
+              {unlockedNextMeta && (
+                <p className="inline-flex items-center gap-1 pt-0.5 text-xs font-semibold text-[var(--forest)]">
+                  <Unlock size={13} strokeWidth={2} aria-hidden="true" />
+                  <span>
+                    {APP_COPY.session.summary.nextLevelUnlockedPrefix} {unlockedNextMeta.title}
+                  </span>
+                </p>
+              )}
+            </div>
           </div>
 
           {summary.pendingEssayCount > 0 && (

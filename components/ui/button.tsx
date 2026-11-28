@@ -1,9 +1,10 @@
 import { Loader2 } from 'lucide-react';
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'tertiary' | 'danger';
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  ref?: Ref<HTMLButtonElement>;
   variant?: ButtonVariant;
   loading?: boolean;
   loadingText?: string;
@@ -28,6 +29,7 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
  * Mempertahankan ukuran target sentuh >= 44px (48px untuk aksi utama) dan alasan nonaktif tertulis.
  */
 export function Button({
+  ref,
   variant = 'primary',
   loading = false,
   loadingText,
@@ -44,6 +46,7 @@ export function Button({
   return (
     <div className={fullWidth ? 'w-full' : 'inline-flex flex-col items-start'}>
       <button
+        ref={ref}
         type={type}
         disabled={isDisabled}
         aria-busy={loading || undefined}

@@ -57,6 +57,7 @@ export async function completeContentActivityAction(
   if (!result.ok) return result;
 
   revalidatePath('/belajar');
+  revalidatePath('/kemajuan');
   revalidatePath(`/belajar/${result.unitCode}`);
   return result;
 }
@@ -112,6 +113,7 @@ export async function finishQuizSessionAction(
   if (!result.ok) return result;
 
   revalidatePath('/belajar');
+  revalidatePath('/kemajuan');
   if (result.data.unitCode) {
     revalidatePath(`/belajar/${result.data.unitCode}`);
   }

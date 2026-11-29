@@ -27,7 +27,10 @@ export default async function HomePage() {
     <div className="bg-graph-paper min-h-dvh text-[var(--ink)]">
       <PublicHeader />
 
-      <main className="mx-auto flex w-full max-w-[1080px] flex-col gap-12 px-4 pt-6 pb-16 sm:px-6 sm:pt-10">
+      <main
+        id="konten-utama"
+        className="mx-auto flex w-full max-w-[1080px] flex-col gap-12 px-4 pt-6 pb-16 sm:px-6 sm:pt-10"
+      >
         {/* Hero L1: split asimetris di layar lebar agar pas satu viewport */}
         <section
           aria-labelledby="hero-title"
@@ -189,12 +192,18 @@ export default async function HomePage() {
       <footer className="border-t border-[var(--line)] bg-[var(--surface)]">
         <div className="mx-auto flex w-full max-w-[1080px] flex-wrap items-center justify-between gap-4 px-4 py-6 text-sm text-[var(--ink-muted)] sm:px-6">
           <p>{APP_COPY.brandName} · Media belajar matematika SMA/MA Kelas X–XII</p>
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-4">
             <Link
               href="/unit"
               className="inline-flex min-h-[44px] items-center hover:text-[var(--ink)]"
             >
               Katalog unit
+            </Link>
+            <Link
+              href="/kebijakan-privasi"
+              className="inline-flex min-h-[44px] items-center hover:text-[var(--ink)]"
+            >
+              {APP_COPY.privacyPolicy.linkLabel}
             </Link>
             <Link
               href="/masuk"

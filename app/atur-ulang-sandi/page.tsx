@@ -21,7 +21,10 @@ export default async function AturUlangSandiPage() {
         </Link>
       </header>
 
-      <main className="mx-auto flex w-full max-w-[1080px] flex-1 items-center justify-center px-4 pb-12 sm:px-6">
+      <main
+        id="konten-utama"
+        className="mx-auto flex w-full max-w-[1080px] flex-1 items-center justify-center px-4 pb-12 sm:px-6"
+      >
         <div className="w-full max-w-[440px] rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-6 sm:p-8">
           <h1 className="font-display text-[26px] leading-[1.15] font-bold text-[var(--ink)]">
             {APP_COPY.auth.newPasswordTitle}

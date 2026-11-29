@@ -93,6 +93,11 @@ jobs:
           RLS_TEST_DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: pnpm test:rls
 
+      - name: Run encrypted backup & restore drill (Gerbang Rilis #8)
+        env:
+          DRILL_DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: node scripts/backup/restore-drill.mjs
+
       - name: Stop local Supabase
         if: always()
         run: pnpm exec supabase stop --no-backup
@@ -111,6 +116,8 @@ jobs:
       E2E_TEACHER_PASSWORD: NalaGuruE2E!2026
       E2E_TEACHER2_EMAIL: e2e-teacher2@nalamatika.local
       E2E_TEACHER2_PASSWORD: NalaGuru2E2E!2026
+      E2E_ADMIN_EMAIL: e2e-admin@nalamatika.local
+      E2E_ADMIN_PASSWORD: NalaAdminE2E!2026
 
     steps:
       - name: Checkout repository

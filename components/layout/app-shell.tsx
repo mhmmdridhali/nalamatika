@@ -54,9 +54,8 @@ function getNavItems(role: UserRole, surfaceMode?: 'student' | 'teacher' | 'admi
       {
         key: 'system',
         label: APP_COPY.nav.admin.system,
-        href: null,
+        href: '/admin/sistem',
         icon: 'server',
-        soonTag: 'M9',
       },
       { key: 'profile', label: APP_COPY.nav.student.profile, href: '/profil', icon: 'user' },
     ];
@@ -269,7 +268,9 @@ export function AppShell({
           </nav>
         </aside>
 
-        <main className="min-w-0 flex-1">{children}</main>
+        <main id="konten-utama" className="min-w-0 flex-1">
+          {children}
+        </main>
       </div>
 
       {/* Navigasi bawah (< 1024px) */}

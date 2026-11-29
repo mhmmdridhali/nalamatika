@@ -50,7 +50,10 @@ export default async function DaftarPage({ searchParams }: DaftarPageProps) {
         </Link>
       </header>
 
-      <main className="mx-auto flex w-full max-w-[1080px] flex-1 items-center justify-center px-4 pb-12 sm:px-6">
+      <main
+        id="konten-utama"
+        className="mx-auto flex w-full max-w-[1080px] flex-1 items-center justify-center px-4 pb-12 sm:px-6"
+      >
         <AuthForm initialMode="signup" safeNext={safeNext} initialErrorCode={params.error} />
       </main>
     </div>

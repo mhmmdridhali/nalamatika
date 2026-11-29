@@ -32,7 +32,10 @@ export default async function PublicCatalogPage({
     <div className="min-h-dvh bg-[var(--paper)] text-[var(--ink)]">
       <PublicHeader />
 
-      <main className="mx-auto w-full max-w-[1080px] space-y-6 px-4 pt-6 pb-16 sm:px-6 sm:pt-8">
+      <main
+        id="konten-utama"
+        className="mx-auto w-full max-w-[1080px] space-y-6 px-4 pt-6 pb-16 sm:px-6 sm:pt-8"
+      >
         <header className="space-y-2">
           <h1 className="font-display text-[28px] leading-[1.15] font-bold text-[var(--ink)] sm:text-[34px]">
             {APP_COPY.publicCatalog.title}
@@ -78,6 +81,16 @@ export default async function PublicCatalogPage({
             ))}
           </div>
         )}
+
+        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--line)] pt-5 text-sm text-[var(--ink-muted)]">
+          <span>{APP_COPY.brandName} · Katalog terbuka Rilis 1</span>
+          <Link
+            href="/kebijakan-privasi"
+            className="inline-flex min-h-[44px] items-center hover:text-[var(--ink)]"
+          >
+            {APP_COPY.privacyPolicy.linkLabel}
+          </Link>
+        </footer>
       </main>
     </div>
   );

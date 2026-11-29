@@ -1,0 +1,64 @@
+name: Encrypted Weekly Backup
+
+# Catatan operasional (PRD.md bagian 14):
+# GitHub Actions menonaktifkan cron terjadwal otomatis jika repo tidak menerima commit selama 60 hari.
+# Jalankan workflow_dispatch secara berkala atau aktifkan kembali di tab Actions bila jeda melebihi 60 hari.
+
+on:
+  schedule:
+    # Setiap Senin pukul 03:00 WITA (Asia/Makassar = UTC+8 -> Minggu 19:00 UTC)
+    - cron: '0 19 * * 0'
+  workflow_dispatch:
+
+jobs:
+  encrypted-backup:
+    name: Dump, Encrypt (AES-256-GCM), and Upload Private Artifact
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24 LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install PostgreSQL 17 client tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17
+
+      - name: Dump and encrypt database (public + private)
+        env:
+          BACKUP_DB_URL: ${{ secrets.BACKUP_DB_URL }}
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+        run: |
+          if [ -z "$BACKUP_DB_URL" ] || [ -z "$BACKUP_ENCRYPTION_KEY" ]; then
+            echo "ERROR: BACKUP_DB_URL dan BACKUP_ENCRYPTION_KEY harus dikonfigurasi di GitHub Actions Secrets."
+            exit 1
+          fi
+          mkdir -p /tmp/nalamatika-backup
+          STAMP="$(date -u +%Y%m%d-%H%M%S)"
+          PLAIN_FILE="/tmp/nalamatika-backup/nalamatika-${STAMP}.sql"
+          ENC_FILE="/tmp/nalamatika-backup/nalamatika-${STAMP}.sql.enc"
+          pg_dump "$BACKUP_DB_URL" \
+            --schema=public \
+            --schema=private \
+            --no-owner \
+            --no-privileges \
+            --clean \
+            --if-exists \
+            -f "$PLAIN_FILE"
+          node scripts/backup/crypto-backup.mjs encrypt "$PLAIN_FILE" "$ENC_FILE"
+          rm -f "$PLAIN_FILE"
+          echo "ENC_FILE=$ENC_FILE" >> "$GITHUB_ENV"
+
+      - name: Upload encrypted backup artifact (8-week retention)
+        uses: actions/upload-artifact@v4
+        with:
+          name: nalamatika-encrypted-backup-${{ github.run_id }}
+          path: ${{ env.ENC_FILE }}
+          retention-days: 56

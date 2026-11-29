@@ -356,6 +356,26 @@ export function AuthForm({ initialMode, safeNext, initialErrorCode }: AuthFormPr
           </Button>
         </form>
       )}
+
+      {mode !== 'reset' && (
+        <aside
+          aria-label={APP_COPY.auth.teacherRegistrationTitle}
+          className="mt-6 space-y-1.5 rounded-[12px] border border-[var(--line)] bg-[var(--paper)] p-3.5 text-sm leading-[1.5] text-[var(--ink-muted)]"
+        >
+          <p className="font-semibold text-[var(--ink)]">
+            {APP_COPY.auth.teacherRegistrationTitle}
+          </p>
+          <p>{APP_COPY.auth.teacherRegistrationNotice}</p>
+          <div className="pt-0.5">
+            <Link
+              href="/kebijakan-privasi"
+              className="inline-flex min-h-[44px] items-center font-semibold text-[var(--forest)] underline-offset-4 hover:underline"
+            >
+              {APP_COPY.auth.privacyLinkLabel}
+            </Link>
+          </div>
+        </aside>
+      )}
     </div>
   );
 }

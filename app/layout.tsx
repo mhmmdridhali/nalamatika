@@ -54,7 +54,15 @@ export default async function RootLayout({
       data-theme={themePref === 'system' ? undefined : themePref}
       className={`${bricolageGrotesque.variable} ${atkinsonHyperlegibleNext.variable}`}
     >
-      <body className="min-h-dvh antialiased">{children}</body>
+      <body className="min-h-dvh antialiased">
+        <a
+          href="#konten-utama"
+          className="pointer-events-none fixed top-3 left-3 z-50 inline-flex min-h-[44px] -translate-y-24 items-center rounded-[12px] bg-[var(--forest)] px-4 py-2 text-sm font-semibold text-[var(--on-forest)] opacity-0 focus:pointer-events-auto focus:translate-y-0 focus:opacity-100"
+        >
+          Lewati ke konten utama
+        </a>
+        {children}
+      </body>
     </html>
   );
 }

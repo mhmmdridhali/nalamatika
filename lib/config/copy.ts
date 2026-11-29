@@ -155,6 +155,10 @@ export const APP_COPY = {
     newPasswordConfirmLabel: 'Ulangi kata sandi baru',
     newPasswordSubmit: 'Simpan kata sandi',
     newPasswordSaved: 'Kata sandi berhasil diperbarui. Mengarahkan ke ruang belajarmu...',
+    teacherRegistrationTitle: 'Khusus akun siswa',
+    teacherRegistrationNotice:
+      'Pendaftaran mandiri di halaman ini ditujukan untuk siswa. Akun guru dibuat dan diaktifkan melalui Helpdesk Resmi Nalamatika.',
+    privacyLinkLabel: 'Kebijakan privasi',
     errors: {
       invalidCredentials:
         'Email atau kata sandi belum cocok. Periksa lagi, atau atur ulang kata sandi.',
@@ -490,6 +494,31 @@ export const APP_COPY = {
     deleteConfirmButton: 'Proses penghapusan',
     auditTitle: 'Aktivitas audit terbaru',
     auditEmpty: 'Belum ada catatan audit terbaru.',
+  },
+  adminSystem: {
+    title: 'Kesehatan dan pengaturan sistem',
+    subtitle:
+      'Pantau heartbeat database, atur parameter belajar, serta periksa riwayat impor dan catatan audit.',
+    healthHeading: 'Kesehatan sistem',
+    heartbeatLabel: 'Heartbeat database terakhir',
+    heartbeatMissing: 'Belum tercatat',
+    pingHeartbeatButton: 'Perbarui heartbeat',
+    checkHealthApiLabel: 'Buka /api/health',
+    usersCountHeading: 'Ringkasan pengguna & konten',
+    settingsHeading: 'Pengaturan belajar dan keamanan',
+    settingsSubmit: 'Simpan pengaturan',
+    importsHeading: 'Riwayat impor terakhir',
+    importsEmpty: 'Belum ada pekerjaan impor konten yang tercatat.',
+    auditHeading: 'Catatan audit terbaru',
+    auditEmpty: 'Belum ada catatan audit terbaru.',
+  },
+  privacyPolicy: {
+    title: 'Kebijakan privasi Nalamatika',
+    subtitle:
+      'Penjelasan ringkas mengenai data yang dikumpulkan, perlindungan siswa di bawah 18 tahun, dan hak penghapusan data.',
+    updatedLabel: 'Berlaku untuk Rilis 1 · Diperbarui November 2026',
+    linkLabel: 'Kebijakan privasi',
+    helpdeskName: 'Helpdesk Resmi Nalamatika',
   },
   errors: {
     unauthenticated: 'Sesi Anda telah berakhir. Silakan masuk kembali.',

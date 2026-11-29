@@ -21,7 +21,10 @@ export default async function PublicUnitDetailPage({
     <div className="min-h-dvh bg-[var(--paper)] text-[var(--ink)]">
       <PublicHeader />
 
-      <main className="mx-auto w-full max-w-[720px] space-y-5 px-4 pt-6 sm:px-6 sm:pt-8">
+      <main
+        id="konten-utama"
+        className="mx-auto w-full max-w-[720px] space-y-5 px-4 pt-6 sm:px-6 sm:pt-8"
+      >
         <div>
           <Link
             href="/unit"

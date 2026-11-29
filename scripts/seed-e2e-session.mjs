@@ -41,6 +41,8 @@ const teacher2Email = process.env.E2E_TEACHER2_EMAIL || 'e2e-teacher2@nalamatika
 const teacher2Password = process.env.E2E_TEACHER2_PASSWORD || 'NalaGuru2E2E!2026';
 const studentEmail = process.env.E2E_STUDENT_EMAIL || 'e2e-student@nalamatika.local';
 const studentPassword = process.env.E2E_STUDENT_PASSWORD || 'NalaSiswaE2E!2026';
+const adminEmail = process.env.E2E_ADMIN_EMAIL || 'e2e-admin@nalamatika.local';
+const adminPassword = process.env.E2E_ADMIN_PASSWORD || 'NalaAdminE2E!2026';
 
 const supabase = createClient(supabaseUrl, serviceRoleKey, {
   auth: { autoRefreshToken: false, persistSession: false },
@@ -75,6 +77,12 @@ async function main() {
   const teacherId = await ensureUser(teacherEmail, teacherPassword, 'Guru Uji E2E');
   const teacher2Id = await ensureUser(teacher2Email, teacher2Password, 'Guru Lain E2E');
   const studentId = await ensureUser(studentEmail, studentPassword, 'Rina Siswa E2E');
+  const adminId = await ensureUser(adminEmail, adminPassword, 'Admin Uji E2E');
+
+  await supabase
+    .from('profiles')
+    .update({ role: 'superadmin', is_active: true, full_name: 'Admin Uji E2E' })
+    .eq('id', adminId);
 
   await supabase
     .from('profiles')

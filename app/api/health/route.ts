@@ -4,6 +4,8 @@ import { getSupabasePublicConfig } from '@/lib/supabase/env';
 
 export const dynamic = 'force-dynamic';
 
+const NO_STORE_HEADERS = { 'Cache-Control': 'no-store' };
+
 /**
  * Endpoint pemeriksaan kesehatan & keep-alive Supabase (PRD.md bagian 14).
  * Mulai M1 melakukan SELECT ringan ke tabel `heartbeat` bila env server tersedia.
@@ -23,7 +25,7 @@ export async function GET() {
         heartbeatAt: null,
         timestamp,
       },
-      { status: 200 },
+      { status: 200, headers: NO_STORE_HEADERS },
     );
   }
 
@@ -45,7 +47,7 @@ export async function GET() {
           heartbeatAt: null,
           timestamp,
         },
-        { status: 503 },
+        { status: 503, headers: NO_STORE_HEADERS },
       );
     }
 
@@ -58,7 +60,7 @@ export async function GET() {
         heartbeatAt: data.beat_at,
         timestamp,
       },
-      { status: 200 },
+      { status: 200, headers: NO_STORE_HEADERS },
     );
   } catch {
     return NextResponse.json(
@@ -70,7 +72,7 @@ export async function GET() {
         heartbeatAt: null,
         timestamp,
       },
-      { status: 503 },
+      { status: 503, headers: NO_STORE_HEADERS },
     );
   }
 }

@@ -1,9 +1,11 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useEffect, useState, useTransition } from 'react';
 import { Moon, Sun } from 'lucide-react';
 import { setThemePreferenceAction } from '@/lib/actions/auth';
 import type { ThemePreference } from '@/lib/theme/preference';
+
+export const THEME_CHANGE_EVENT = 'nalamatika:theme-change';
 
 export interface ThemeToggleProps {
   initialTheme: ThemePreference;
@@ -17,10 +19,25 @@ export function ThemeToggle({ initialTheme, className = '' }: ThemeToggleProps) 
   const [theme, setTheme] = useState<ThemePreference>(initialTheme);
   const [isPending, startTransition] = useTransition();
 
+  useEffect(() => {
+    function handleThemeSync(event: Event) {
+      const next = (event as CustomEvent<ThemePreference>).detail;
+      if (next === 'light' || next === 'dark') {
+        setTheme(next);
+      }
+    }
+
+    window.addEventListener(THEME_CHANGE_EVENT, handleThemeSync);
+    return () => window.removeEventListener(THEME_CHANGE_EVENT, handleThemeSync);
+  }, []);
+
   function handleToggle() {
     const nextTheme: ThemePreference = theme === 'dark' ? 'light' : 'dark';
     setTheme(nextTheme);
     document.documentElement.setAttribute('data-theme', nextTheme);
+    window.dispatchEvent(
+      new CustomEvent<ThemePreference>(THEME_CHANGE_EVENT, { detail: nextTheme }),
+    );
 
     startTransition(async () => {
       await setThemePreferenceAction(nextTheme);

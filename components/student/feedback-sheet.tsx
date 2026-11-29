@@ -10,6 +10,7 @@ import {
   Clock,
   XCircle,
 } from 'lucide-react';
+import { NalaMascot, type NalaMood } from '@/components/brand/nala-mascot';
 import { ContentRenderer, InlineNodesRenderer } from '@/components/content/content-renderer';
 import { Button } from '@/components/ui/button';
 import { APP_COPY } from '@/lib/config/copy';
@@ -38,6 +39,7 @@ const OUTCOME_STYLE: Record<
     container: string;
     iconColor: string;
     Icon: typeof CheckCircle2;
+    nalaMood: NalaMood;
   }
 > = {
   correct: {
@@ -45,24 +47,28 @@ const OUTCOME_STYLE: Record<
     container: 'border-[var(--ok)] bg-[var(--ok-soft)]',
     iconColor: 'text-[var(--ok)]',
     Icon: CheckCircle2,
+    nalaMood: 'approve',
   },
   partial: {
     title: APP_COPY.session.feedbackTitles.partial,
     container: 'border-[var(--forest)] bg-[var(--forest-soft)]',
     iconColor: 'text-[var(--forest)]',
     Icon: AlertTriangle,
+    nalaMood: 'idea',
   },
   incorrect: {
     title: APP_COPY.session.feedbackTitles.incorrect,
     container: 'border-[var(--bad)] bg-[var(--bad-soft)]',
     iconColor: 'text-[var(--bad)]',
     Icon: XCircle,
+    nalaMood: 'confused',
   },
   pending_review: {
     title: APP_COPY.session.feedbackTitles.pending,
     container: 'border-[var(--forest)] bg-[var(--forest-soft)]',
     iconColor: 'text-[var(--forest)]',
     Icon: Clock,
+    nalaMood: 'working',
   },
 };
 
@@ -98,27 +104,41 @@ export function FeedbackSheet({
       role="status"
       aria-live="polite"
       className={[
-        'fixed inset-x-0 bottom-0 z-30 max-h-[75dvh] overflow-y-auto rounded-t-[24px] border-t-2 px-4 pt-4 pb-[calc(16px+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(0,0,0,0.12)] sm:px-6',
+        'animate-nala-slide-up fixed inset-x-0 bottom-0 z-30 max-h-[75dvh] overflow-y-auto rounded-t-[24px] border-t-2 px-4 pt-4 pb-[calc(16px+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(0,0,0,0.12)] sm:px-6',
         style.container,
       ].join(' ')}
     >
       <div className="mx-auto w-full max-w-[720px] space-y-3">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex items-start gap-3">
+            <NalaMascot
+              mood={style.nalaMood}
+              size={54}
+              animated={false}
+              className="hidden shrink-0 sm:block"
+            />
             <Icon
               size={24}
               strokeWidth={2}
               aria-hidden="true"
-              className={`mt-0.5 shrink-0 ${style.iconColor}`}
+              className={`mt-0.5 shrink-0 sm:hidden ${style.iconColor}`}
             />
             <div className="min-w-0 space-y-1">
-              <h2
-                ref={headingRef}
-                tabIndex={-1}
-                className="font-display text-xl font-bold text-[var(--ink)] outline-none"
-              >
-                {style.title}
-              </h2>
+              <div className="flex items-center gap-2">
+                <Icon
+                  size={20}
+                  strokeWidth={2}
+                  aria-hidden="true"
+                  className={`hidden shrink-0 sm:inline-block ${style.iconColor}`}
+                />
+                <h2
+                  ref={headingRef}
+                  tabIndex={-1}
+                  className="font-display text-xl font-bold text-[var(--ink)] outline-none"
+                >
+                  {style.title}
+                </h2>
+              </div>
 
               {outcome === 'correct' && (
                 <p className="text-sm font-medium text-[var(--ink)]">{rotatedCorrectSubtitle}</p>
@@ -192,8 +212,16 @@ export function FeedbackSheet({
         </div>
 
         {showSteps && explanation && (
-          <div className="rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-4 text-[var(--ink)]">
-            <ContentRenderer document={explanation} />
+          <div className="space-y-2.5 rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-4 text-[var(--ink)]">
+            {explanation.blocks.map((block, idx) => (
+              <div
+                key={`step-${questionIndex}-${idx}`}
+                className="animate-nala-reveal"
+                style={{ animationDelay: `${idx * 65}ms` }}
+              >
+                <ContentRenderer document={{ version: 1, blocks: [block] }} />
+              </div>
+            ))}
           </div>
         )}
       </div>

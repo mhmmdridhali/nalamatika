@@ -34,16 +34,18 @@ const LEVEL_PASTEL_TEXT: Record<MasteryLevelCode, string> = {
 export interface MasteryIndicatorsRowProps {
   indicators: readonly UnitLevelIndicatorState[];
   variant: 'mini' | 'full';
+  columns?: 2 | 4;
   className?: string;
 }
 
 /**
- * Menampilkan empat indikator penguasaan pada kurva mini (kartu/peta)
- * atau varian penuh (detail unit & halaman Kemajuan) sesuai Design.md bagian 3.
+ * Menampilkan empat indikator penguasaan pada kurva mini (peta belajar)
+ * atau varian penuh (drawer detail bab & halaman Kemajuan).
  */
 export function MasteryIndicatorsRow({
   indicators,
   variant,
+  columns = 4,
   className,
 }: MasteryIndicatorsRowProps) {
   const [selectedLockedLevel, setSelectedLockedLevel] = useState<MasteryLevelCode | null>(null);
@@ -60,7 +62,7 @@ export function MasteryIndicatorsRow({
             <MasteryShapeIcon
               level={ind.level}
               status={ind.displayStatus}
-              size={20}
+              size={18}
               reason={ind.lockReason ?? ind.unlockNote}
             />
             {idx < indicators.length - 1 && (
@@ -90,90 +92,122 @@ export function MasteryIndicatorsRow({
     ? indicators.find((i) => i.level === selectedLockedLevel && i.displayStatus === 'locked')
     : null;
 
+  const gridClass =
+    columns === 2
+      ? 'grid grid-cols-1 gap-3 sm:grid-cols-2'
+      : 'grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4';
+
   return (
     <div className={['space-y-3', className ?? ''].join(' ').trim()}>
-      {/* Kurva penghubung 4 titik di layar lebar */}
-      <div className="hidden items-center justify-between px-8 sm:flex" aria-hidden="true">
-        {indicators.map((ind, idx) => (
-          <div key={ind.level} className="flex flex-1 items-center last:flex-none">
-            <span
-              className={[
-                'h-2.5 w-2.5 rounded-full border-2',
-                ind.displayStatus === 'achieved'
-                  ? 'border-[var(--forest)] bg-[var(--forest)]'
-                  : ind.displayStatus === 'in_progress'
-                    ? 'border-[var(--forest)] bg-[var(--forest-soft)]'
-                    : 'border-[var(--line-strong)] bg-[var(--surface)]',
-              ].join(' ')}
-            />
-            {idx < indicators.length - 1 && (
-              <svg
-                viewBox="0 0 100 12"
-                preserveAspectRatio="none"
-                className="mx-1 h-3 flex-1"
-                fill="none"
-              >
-                <path
-                  d={idx % 2 === 0 ? 'M0 8 C30 8, 70 4, 100 4' : 'M0 4 C30 4, 70 8, 100 8'}
-                  stroke={ind.displayStatus === 'achieved' ? 'var(--forest)' : 'var(--line-strong)'}
-                  strokeWidth="2"
-                  strokeDasharray={ind.displayStatus === 'achieved' ? undefined : '4 4'}
-                />
-              </svg>
-            )}
-          </div>
-        ))}
-      </div>
+      {/* Kurva penghubung 4 titik pada mode 4 kolom penuh */}
+      {columns === 4 && (
+        <div className="hidden items-center justify-between px-10 lg:flex" aria-hidden="true">
+          {indicators.map((ind, idx) => (
+            <div key={ind.level} className="flex flex-1 items-center last:flex-none">
+              <span
+                className={[
+                  'h-2.5 w-2.5 rounded-full border-2',
+                  ind.displayStatus === 'achieved'
+                    ? 'border-[var(--forest)] bg-[var(--forest)]'
+                    : ind.displayStatus === 'in_progress'
+                      ? 'border-[var(--forest)] bg-[var(--forest-soft)]'
+                      : 'border-[var(--line-strong)] bg-[var(--surface)]',
+                ].join(' ')}
+              />
+              {idx < indicators.length - 1 && (
+                <svg
+                  viewBox="0 0 100 12"
+                  preserveAspectRatio="none"
+                  className="mx-1.5 h-3 flex-1"
+                  fill="none"
+                >
+                  <path
+                    d={idx % 2 === 0 ? 'M0 8 C30 8, 70 4, 100 4' : 'M0 4 C30 4, 70 8, 100 8'}
+                    stroke={
+                      ind.displayStatus === 'achieved' ? 'var(--forest)' : 'var(--line-strong)'
+                    }
+                    strokeWidth="2"
+                    strokeDasharray={ind.displayStatus === 'achieved' ? undefined : '4 4'}
+                  />
+                </svg>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className={gridClass}>
         {indicators.map((ind) => {
           const meta = MASTERY_LEVEL_META[ind.level];
           const isLocked = ind.displayStatus === 'locked';
           const isSelected = selectedLockedLevel === ind.level;
 
           const cardInner = (
-            <>
-              <MasteryShapeIcon
-                level={ind.level}
-                status={ind.displayStatus}
-                size={24}
-                reason={ind.lockReason ?? ind.unlockNote}
-                className="mt-0.5 shrink-0"
-              />
-              <div className="min-w-0 flex-1 space-y-0.5 text-left">
-                <p
+            <div className="flex w-full flex-col gap-2 text-left">
+              {/* Baris atas: ikon + label Level + skor / gembok */}
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-2">
+                  <MasteryShapeIcon
+                    level={ind.level}
+                    status={ind.displayStatus}
+                    size={20}
+                    reason={ind.lockReason ?? ind.unlockNote}
+                    className="shrink-0"
+                  />
+                  <span
+                    className={[
+                      'font-display text-xs font-bold tracking-wide whitespace-nowrap uppercase',
+                      isLocked ? 'text-[var(--ink-muted)]' : LEVEL_PASTEL_TEXT[ind.level],
+                    ].join(' ')}
+                  >
+                    {meta.title}
+                  </span>
+                </span>
+
+                {ind.attemptsCount > 0 ? (
+                  <span className="tabular-nums rounded-full bg-[var(--surface)]/80 px-2 py-0.5 text-xs font-bold text-[var(--ink)]">
+                    {Math.round(ind.bestScorePct)}%
+                  </span>
+                ) : isLocked ? (
+                  <Lock
+                    size={14}
+                    strokeWidth={1.9}
+                    aria-hidden="true"
+                    className="shrink-0 text-[var(--ink-muted)]"
+                  />
+                ) : null}
+              </div>
+
+              {/* Baris tengah: nama tahap */}
+              <p className="font-display text-base leading-tight font-bold text-[var(--ink)]">
+                {meta.sub}
+              </p>
+
+              {/* Baris bawah: status singkat + lencana dibuka guru */}
+              <div className="flex flex-wrap items-center justify-between gap-1.5 pt-0.5">
+                <span
                   className={[
-                    'font-display text-sm font-bold',
-                    isLocked ? 'text-[var(--ink)]' : LEVEL_PASTEL_TEXT[ind.level],
-                  ].join(' ')}
-                >
-                  {meta.title}
-                </p>
-                <p className="text-xs font-medium text-[var(--ink-muted)]">{meta.sub}</p>
-                <p
-                  className={[
-                    'tabular-nums pt-0.5 text-xs font-semibold',
-                    isLocked ? 'text-[var(--ink-muted)]' : 'text-[var(--forest)]',
+                    'text-xs font-semibold',
+                    isLocked
+                      ? 'text-[var(--ink-muted)]'
+                      : ind.displayStatus === 'achieved'
+                        ? 'text-[var(--ok)]'
+                        : ind.displayStatus === 'in_progress'
+                          ? 'text-[var(--forest)]'
+                          : 'text-[var(--ink-muted)]',
                   ].join(' ')}
                 >
                   {STATUS_LABELS[ind.displayStatus]}
-                  {ind.attemptsCount > 0 ? ` · ${Math.round(ind.bestScorePct)}%` : ''}
-                </p>
+                </span>
 
                 {ind.unlockedByTeacher && (
-                  <span className="mt-1 inline-flex items-center gap-1 rounded-full border border-[var(--forest)] bg-[var(--surface)] px-2 py-0.5 text-[11px] font-semibold text-[var(--forest)]">
-                    <Unlock size={11} strokeWidth={2} aria-hidden="true" />
-                    <span>{ind.unlockNote ?? 'Dibuka oleh guru'}</span>
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[var(--forest)] bg-[var(--surface)] px-2 py-0.5 text-[11px] font-semibold text-[var(--forest)]">
+                    <Unlock size={10} strokeWidth={2} aria-hidden="true" />
+                    <span>Dibuka guru</span>
                   </span>
                 )}
-
-                {isLocked && ind.lockReason && (
-                  <p className="pt-0.5 text-[11px] leading-[1.35] text-[var(--ink-muted)]">
-                    {ind.lockReason}
-                  </p>
-                )}
               </div>
-            </>
+            </div>
           );
 
           if (isLocked) {
@@ -182,12 +216,13 @@ export function MasteryIndicatorsRow({
                 key={ind.level}
                 type="button"
                 aria-expanded={isSelected}
+                title={ind.lockReason ?? undefined}
                 onClick={() => setSelectedLockedLevel(isSelected ? null : ind.level)}
                 className={[
-                  'flex min-h-[44px] w-full items-start gap-2.5 rounded-[14px] border p-3 transition-all duration-150',
+                  'flex min-h-[44px] w-full rounded-[14px] border p-3.5 transition-all duration-150',
                   isSelected
-                    ? 'border-[var(--line-strong)] bg-[var(--surface)] shadow-[var(--shadow-sm)]'
-                    : 'border-dashed border-[var(--line-strong)] bg-[var(--paper)] hover:bg-[var(--surface)]',
+                    ? 'border-[var(--forest)] bg-[var(--surface)] shadow-[var(--shadow-sm)]'
+                    : 'border-dashed border-[var(--line-strong)] bg-[var(--paper)] hover:border-[var(--ink-muted)] hover:bg-[var(--surface)]',
                 ].join(' ')}
               >
                 {cardInner}
@@ -199,7 +234,7 @@ export function MasteryIndicatorsRow({
             <div
               key={ind.level}
               className={[
-                'flex items-start gap-2.5 rounded-[14px] border p-3 transition-transform duration-150',
+                'flex rounded-[14px] border p-3.5 transition-colors duration-150',
                 LEVEL_PASTEL_SURFACE[ind.level],
               ].join(' ')}
             >

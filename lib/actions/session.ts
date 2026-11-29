@@ -14,7 +14,15 @@ import {
   type SafeSessionState,
   type SessionSummaryPayload,
 } from '@/lib/server/session-service';
-import { completeContentActivity } from '@/lib/server/student-learning-service';
+import {
+  completeContentActivity,
+  getStudentUnitDetailByCode,
+  type StudentUnitDetail,
+} from '@/lib/server/student-learning-service';
+
+const unitCodeSchema = z.object({
+  code: z.string().trim().min(1, 'Kode bab tidak valid.').max(40, 'Kode bab terlalu panjang.'),
+});
 
 const activityIdSchema = z.object({
   activityId: z.string().uuid('ID aktivitas tidak valid.'),
@@ -34,6 +42,26 @@ const submitAnswerSchema = z.object({
 const finishSessionSchema = z.object({
   attemptId: z.string().uuid('ID sesi tidak valid.'),
 });
+
+export async function getStudentUnitDetailAction(
+  code: string,
+): Promise<{ ok: true; data: StudentUnitDetail } | { ok: false; error: string }> {
+  const actor = await getAuthenticatedActorOrError(['student']);
+  if (!actor.ok) return { ok: false, error: actor.error };
+
+  const parsed = unitCodeSchema.safeParse({ code });
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? APP_COPY.errors.validation };
+  }
+
+  const adminClient = createSupabaseAdminClient();
+  const detail = await getStudentUnitDetailByCode(adminClient, actor.profile.id, parsed.data.code);
+  if (!detail) {
+    return { ok: false, error: APP_COPY.student.unitNotFoundDescription };
+  }
+
+  return { ok: true, data: detail };
+}
 
 export async function completeContentActivityAction(
   activityId: string,

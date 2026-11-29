@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Calculator, Check, CheckCircle2, Keyboard, RotateCcw, X, XCircle } from 'lucide-react';
 import { ContentRenderer, InlineNodesRenderer } from '@/components/content/content-renderer';
 import { MathFormula } from '@/components/math/math-formula';
@@ -35,6 +36,7 @@ const OPTION_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
 export function QuizSessionRunner({ initialSession }: { initialSession: SafeSessionState }) {
   const router = useRouter();
+  const shouldReduceMotion = useReducedMotion();
   const [session, setSession] = useState<SafeSessionState>(initialSession);
   const [currentIndex, setCurrentIndex] = useState<number>(initialSession.currentIndex);
   const [summary, setSummary] = useState<SessionSummaryPayload | null>(initialSession.summary);
@@ -370,7 +372,7 @@ export function QuizSessionRunner({ initialSession }: { initialSession: SafeSess
             className="h-3 flex-1 overflow-hidden rounded-full bg-[var(--line)]"
           >
             <div
-              className="h-full rounded-full bg-[var(--forest)] transition-[width] duration-200"
+              className="h-full rounded-full bg-[var(--forest)] transition-[width] duration-300 ease-out"
               style={{ width: `${Math.max(4, progressPct)}%` }}
             />
           </div>
@@ -399,117 +401,27 @@ export function QuizSessionRunner({ initialSession }: { initialSession: SafeSess
         {errorMsg && <StatusBanner tone="bad">{errorMsg}</StatusBanner>}
 
         {/* Pertanyaan */}
-        <section
-          aria-label={`Soal ${currentIndex + 1}`}
-          className="space-y-5 rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-5 sm:p-7"
-        >
-          <div className="text-[var(--ink)]">
-            <ContentRenderer document={currentQuestion.stem} />
-          </div>
-
-          {/* Pilihan Ganda (mcq) */}
-          {currentQuestion.type === 'mcq' && (
-            <div role="radiogroup" aria-label="Pilihan jawaban" className="space-y-2.5">
-              {currentQuestion.options.map((opt, idx) => {
-                const isSelected = displayedMcq === opt.id;
-                const isRightKey = answeredRecord?.correctOptionIds.includes(opt.id) ?? false;
-                const letter = OPTION_LETTERS[idx] ?? String(idx + 1);
-
-                let borderStyle =
-                  'border-[var(--line-strong)] bg-[var(--surface)] hover:bg-[var(--paper)]';
-                if (answeredRecord) {
-                  if (isRightKey) {
-                    borderStyle = 'border-2 border-[var(--ok)] bg-[var(--ok-soft)]';
-                  } else if (isSelected && !isRightKey) {
-                    borderStyle = 'border-2 border-[var(--bad)] bg-[var(--bad-soft)]';
-                  } else {
-                    borderStyle = 'border-[var(--line)] bg-[var(--paper)] opacity-75';
-                  }
-                } else if (isSelected) {
-                  borderStyle = 'border-2 border-[var(--forest)] bg-[var(--forest-soft)]';
-                }
-
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={isSelected}
-                    disabled={isLocked}
-                    onClick={() => setSelectedMcq(opt.id)}
-                    className={[
-                      'flex min-h-[56px] w-full items-center justify-between gap-3 rounded-[12px] border px-4 py-3 text-left transition-colors duration-120',
-                      borderStyle,
-                    ].join(' ')}
-                  >
-                    <span className="flex min-w-0 items-center gap-3">
-                      <span
-                        className={[
-                          'tabular-nums inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border text-sm font-bold',
-                          isSelected
-                            ? 'border-[var(--forest)] bg-[var(--forest)] text-[var(--on-forest)]'
-                            : 'border-[var(--line-strong)] bg-[var(--paper)] text-[var(--ink)]',
-                        ].join(' ')}
-                      >
-                        {letter}
-                      </span>
-                      <span className="min-w-0 text-base text-[var(--ink)]">
-                        <InlineNodesRenderer nodes={opt.content} keyPrefix={`mcq-${opt.id}`} />
-                      </span>
-                    </span>
-
-                    {answeredRecord && (isRightKey || isSelected) && (
-                      <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold">
-                        {isRightKey ? (
-                          <>
-                            <CheckCircle2
-                              size={16}
-                              strokeWidth={2}
-                              aria-hidden="true"
-                              className="text-[var(--ok)]"
-                            />
-                            <span className="text-[var(--ok)]">
-                              {isSelected
-                                ? APP_COPY.session.selectedBadge
-                                : APP_COPY.session.correctBadge}
-                            </span>
-                          </>
-                        ) : (
-                          <>
-                            <XCircle
-                              size={16}
-                              strokeWidth={2}
-                              aria-hidden="true"
-                              className="text-[var(--bad)]"
-                            />
-                            <span className="text-[var(--bad)]">
-                              {APP_COPY.session.selectedBadge}
-                            </span>
-                          </>
-                        )}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.section
+            key={currentQuestion.id}
+            aria-label={`Soal ${currentIndex + 1}`}
+            initial={shouldReduceMotion ? false : { opacity: 0, x: 14 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={shouldReduceMotion ? undefined : { opacity: 0, x: -14 }}
+            transition={{ type: 'tween', duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+            className="space-y-5 rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-5 shadow-[var(--shadow-sm)] sm:p-7"
+          >
+            <div className="text-[var(--ink)]">
+              <ContentRenderer document={currentQuestion.stem} />
             </div>
-          )}
 
-          {/* Pilihan Ganda Kompleks (mcq_complex) */}
-          {currentQuestion.type === 'mcq_complex' && (
-            <div className="space-y-2.5">
-              <p className="text-sm font-semibold text-[var(--forest)]">
-                {APP_COPY.session.mcqComplexHint}
-              </p>
-
-              <div
-                role="group"
-                aria-label={APP_COPY.session.mcqComplexHint}
-                className="space-y-2.5"
-              >
-                {currentQuestion.options.map((opt) => {
-                  const isSelected = displayedComplex.includes(opt.id);
+            {/* Pilihan Ganda (mcq) */}
+            {currentQuestion.type === 'mcq' && (
+              <div role="radiogroup" aria-label="Pilihan jawaban" className="space-y-2.5">
+                {currentQuestion.options.map((opt, idx) => {
+                  const isSelected = displayedMcq === opt.id;
                   const isRightKey = answeredRecord?.correctOptionIds.includes(opt.id) ?? false;
+                  const letter = OPTION_LETTERS[idx] ?? String(idx + 1);
 
                   let borderStyle =
                     'border-[var(--line-strong)] bg-[var(--surface)] hover:bg-[var(--paper)]';
@@ -529,34 +441,42 @@ export function QuizSessionRunner({ initialSession }: { initialSession: SafeSess
                     <button
                       key={opt.id}
                       type="button"
-                      role="checkbox"
+                      role="radio"
                       aria-checked={isSelected}
                       disabled={isLocked}
-                      onClick={() => toggleComplexOption(opt.id)}
+                      onClick={() => setSelectedMcq(opt.id)}
                       className={[
-                        'flex min-h-[56px] w-full items-center justify-between gap-3 rounded-[12px] border px-4 py-3 text-left transition-colors duration-120',
+                        'flex min-h-[56px] w-full items-center justify-between gap-3 rounded-[12px] border px-4 py-3 text-left transition-[transform,colors] duration-120 active:scale-[0.99]',
                         borderStyle,
                       ].join(' ')}
                     >
                       <span className="flex min-w-0 items-center gap-3">
                         <span
-                          aria-hidden="true"
                           className={[
-                            'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] border',
+                            'tabular-nums inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border text-sm font-bold',
                             isSelected
                               ? 'border-[var(--forest)] bg-[var(--forest)] text-[var(--on-forest)]'
-                              : 'border-[var(--line-strong)] bg-[var(--surface)]',
+                              : 'border-[var(--line-strong)] bg-[var(--paper)] text-[var(--ink)]',
                           ].join(' ')}
                         >
-                          {isSelected && <Check size={15} strokeWidth={2.5} />}
+                          {letter}
                         </span>
                         <span className="min-w-0 text-base text-[var(--ink)]">
-                          <InlineNodesRenderer nodes={opt.content} keyPrefix={`mcqx-${opt.id}`} />
+                          <InlineNodesRenderer nodes={opt.content} keyPrefix={`mcq-${opt.id}`} />
                         </span>
                       </span>
 
                       {answeredRecord && (isRightKey || isSelected) && (
-                        <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold">
+                        <motion.span
+                          initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.82 }}
+                          animate={
+                            shouldReduceMotion
+                              ? { opacity: 1 }
+                              : { opacity: 1, scale: [0.82, 1.08, 1] }
+                          }
+                          transition={{ type: 'tween', duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                          className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold"
+                        >
                           {isRightKey ? (
                             <>
                               <CheckCircle2
@@ -584,178 +504,287 @@ export function QuizSessionRunner({ initialSession }: { initialSession: SafeSess
                               </span>
                             </>
                           )}
-                        </span>
+                        </motion.span>
                       )}
                     </button>
                   );
                 })}
               </div>
-            </div>
-          )}
+            )}
 
-          {/* Isian Singkat Multi-Kotak Berurutan (short_answer) */}
-          {currentQuestion.type === 'short_answer' && (
-            <div className="space-y-4">
-              {currentQuestion.fields.length > 0 &&
-                currentQuestion.fields.some((f) => f.answerType !== 'text') &&
-                !isLocked && (
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-[var(--ink-muted)]">
-                      Isi setiap kotak secara berurutan.
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setUseSystemKeyboard((prev) => !prev);
-                        if (activeFieldIdx === null) setActiveFieldIdx(0);
-                      }}
-                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border border-[var(--line-strong)] bg-[var(--paper)] px-3 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--forest-soft)]"
-                    >
-                      {useSystemKeyboard ? (
-                        <>
-                          <Calculator size={15} strokeWidth={1.75} aria-hidden="true" />
-                          <span>{APP_COPY.session.keypad.toggleMathKeypad}</span>
-                        </>
-                      ) : (
-                        <>
-                          <Keyboard size={15} strokeWidth={1.75} aria-hidden="true" />
-                          <span>{APP_COPY.session.keypad.toggleSystemKeyboard}</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-                )}
+            {/* Pilihan Ganda Kompleks (mcq_complex) */}
+            {currentQuestion.type === 'mcq_complex' && (
+              <div className="space-y-2.5">
+                <p className="text-sm font-semibold text-[var(--forest)]">
+                  {APP_COPY.session.mcqComplexHint}
+                </p>
 
-              <div className="space-y-3">
-                {currentQuestion.fields.map((field, idx) => {
-                  const val = displayedShortValues[idx] ?? '';
-                  const fieldGrade = answeredRecord?.fieldResults?.[idx];
-                  const showPreview = shouldShowMathPreview(val, field.answerType);
-                  const inputId = `short-field-${currentQuestion.id}-${idx}`;
-                  const usesKeypad = !useSystemKeyboard && field.answerType !== 'text';
+                <div
+                  role="group"
+                  aria-label={APP_COPY.session.mcqComplexHint}
+                  className="space-y-2.5"
+                >
+                  {currentQuestion.options.map((opt) => {
+                    const isSelected = displayedComplex.includes(opt.id);
+                    const isRightKey = answeredRecord?.correctOptionIds.includes(opt.id) ?? false;
 
-                  return (
-                    <div key={`${field.label}-${idx}`} className="space-y-1.5">
-                      <label
-                        htmlFor={inputId}
-                        className="block text-sm font-semibold text-[var(--ink)]"
+                    let borderStyle =
+                      'border-[var(--line-strong)] bg-[var(--surface)] hover:bg-[var(--paper)]';
+                    if (answeredRecord) {
+                      if (isRightKey) {
+                        borderStyle = 'border-2 border-[var(--ok)] bg-[var(--ok-soft)]';
+                      } else if (isSelected && !isRightKey) {
+                        borderStyle = 'border-2 border-[var(--bad)] bg-[var(--bad-soft)]';
+                      } else {
+                        borderStyle = 'border-[var(--line)] bg-[var(--paper)] opacity-75';
+                      }
+                    } else if (isSelected) {
+                      borderStyle = 'border-2 border-[var(--forest)] bg-[var(--forest-soft)]';
+                    }
+
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        role="checkbox"
+                        aria-checked={isSelected}
+                        disabled={isLocked}
+                        onClick={() => toggleComplexOption(opt.id)}
+                        className={[
+                          'flex min-h-[56px] w-full items-center justify-between gap-3 rounded-[12px] border px-4 py-3 text-left transition-[transform,colors] duration-120 active:scale-[0.99]',
+                          borderStyle,
+                        ].join(' ')}
                       >
-                        {field.label}
-                      </label>
-
-                      <div className="flex items-center gap-2">
-                        <input
-                          ref={(el) => {
-                            shortInputRefs.current[idx] = el;
-                          }}
-                          id={inputId}
-                          type="text"
-                          inputMode={usesKeypad ? 'none' : 'text'}
-                          autoComplete="off"
-                          autoCapitalize="none"
-                          spellCheck={false}
-                          disabled={isLocked}
-                          value={val}
-                          onFocus={() => handleFocusShortField(idx)}
-                          onClick={(e) => {
-                            cursorPosRef.current = e.currentTarget.selectionStart ?? val.length;
-                            if (activeFieldIdx !== idx) handleFocusShortField(idx);
-                          }}
-                          onKeyUp={(e) => {
-                            cursorPosRef.current = e.currentTarget.selectionStart ?? val.length;
-                          }}
-                          onChange={(e) => {
-                            const nextVal = e.target.value;
-                            cursorPosRef.current = e.target.selectionStart ?? nextVal.length;
-                            updateShortValueAt(idx, nextVal);
-                          }}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              if (idx < currentQuestion.fields.length - 1) {
-                                shortInputRefs.current[idx + 1]?.focus();
-                              } else if (canSubmit) {
-                                handleCheck();
-                              }
-                            }
-                          }}
-                          className={[
-                            'min-h-[48px] w-full rounded-[12px] border bg-[var(--surface)] px-3.5 py-2.5 text-base text-[var(--ink)] tabular-nums',
-                            fieldGrade
-                              ? fieldGrade.isCorrect
-                                ? 'border-2 border-[var(--ok)] bg-[var(--ok-soft)]'
-                                : 'border-2 border-[var(--bad)] bg-[var(--bad-soft)]'
-                              : activeFieldIdx === idx
-                                ? 'border-2 border-[var(--forest)]'
-                                : 'border-[var(--line-strong)]',
-                          ].join(' ')}
-                        />
-
-                        {fieldGrade && (
+                        <span className="flex min-w-0 items-center gap-3">
                           <span
-                            className="shrink-0"
-                            aria-label={fieldGrade.isCorrect ? 'Benar' : 'Belum tepat'}
+                            aria-hidden="true"
+                            className={[
+                              'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] border',
+                              isSelected
+                                ? 'border-[var(--forest)] bg-[var(--forest)] text-[var(--on-forest)]'
+                                : 'border-[var(--line-strong)] bg-[var(--surface)]',
+                            ].join(' ')}
                           >
-                            {fieldGrade.isCorrect ? (
-                              <CheckCircle2
-                                size={22}
-                                strokeWidth={2}
-                                aria-hidden="true"
-                                className="text-[var(--ok)]"
-                              />
-                            ) : (
-                              <XCircle
-                                size={22}
-                                strokeWidth={2}
-                                aria-hidden="true"
-                                className="text-[var(--bad)]"
-                              />
-                            )}
+                            {isSelected && <Check size={15} strokeWidth={2.5} />}
                           </span>
+                          <span className="min-w-0 text-base text-[var(--ink)]">
+                            <InlineNodesRenderer nodes={opt.content} keyPrefix={`mcqx-${opt.id}`} />
+                          </span>
+                        </span>
+
+                        {answeredRecord && (isRightKey || isSelected) && (
+                          <motion.span
+                            initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.82 }}
+                            animate={
+                              shouldReduceMotion
+                                ? { opacity: 1 }
+                                : { opacity: 1, scale: [0.82, 1.08, 1] }
+                            }
+                            transition={{ type: 'tween', duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                            className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold"
+                          >
+                            {isRightKey ? (
+                              <>
+                                <CheckCircle2
+                                  size={16}
+                                  strokeWidth={2}
+                                  aria-hidden="true"
+                                  className="text-[var(--ok)]"
+                                />
+                                <span className="text-[var(--ok)]">
+                                  {isSelected
+                                    ? APP_COPY.session.selectedBadge
+                                    : APP_COPY.session.correctBadge}
+                                </span>
+                              </>
+                            ) : (
+                              <>
+                                <XCircle
+                                  size={16}
+                                  strokeWidth={2}
+                                  aria-hidden="true"
+                                  className="text-[var(--bad)]"
+                                />
+                                <span className="text-[var(--bad)]">
+                                  {APP_COPY.session.selectedBadge}
+                                </span>
+                              </>
+                            )}
+                          </motion.span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Isian Singkat Multi-Kotak Berurutan (short_answer) */}
+            {currentQuestion.type === 'short_answer' && (
+              <div className="space-y-4">
+                {currentQuestion.fields.length > 0 &&
+                  currentQuestion.fields.some((f) => f.answerType !== 'text') &&
+                  !isLocked && (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-[var(--ink-muted)]">
+                        Isi setiap kotak secara berurutan.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUseSystemKeyboard((prev) => !prev);
+                          if (activeFieldIdx === null) setActiveFieldIdx(0);
+                        }}
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border border-[var(--line-strong)] bg-[var(--paper)] px-3 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--forest-soft)]"
+                      >
+                        {useSystemKeyboard ? (
+                          <>
+                            <Calculator size={15} strokeWidth={1.75} aria-hidden="true" />
+                            <span>{APP_COPY.session.keypad.toggleMathKeypad}</span>
+                          </>
+                        ) : (
+                          <>
+                            <Keyboard size={15} strokeWidth={1.75} aria-hidden="true" />
+                            <span>{APP_COPY.session.keypad.toggleSystemKeyboard}</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  )}
+
+                <div className="space-y-3">
+                  {currentQuestion.fields.map((field, idx) => {
+                    const val = displayedShortValues[idx] ?? '';
+                    const fieldGrade = answeredRecord?.fieldResults?.[idx];
+                    const showPreview = shouldShowMathPreview(val, field.answerType);
+                    const inputId = `short-field-${currentQuestion.id}-${idx}`;
+                    const usesKeypad = !useSystemKeyboard && field.answerType !== 'text';
+
+                    return (
+                      <div key={`${field.label}-${idx}`} className="space-y-1.5">
+                        <label
+                          htmlFor={inputId}
+                          className="block text-sm font-semibold text-[var(--ink)]"
+                        >
+                          {field.label}
+                        </label>
+
+                        <div className="flex items-center gap-2">
+                          <input
+                            ref={(el) => {
+                              shortInputRefs.current[idx] = el;
+                            }}
+                            id={inputId}
+                            type="text"
+                            inputMode={usesKeypad ? 'none' : 'text'}
+                            autoComplete="off"
+                            autoCapitalize="none"
+                            spellCheck={false}
+                            disabled={isLocked}
+                            value={val}
+                            onFocus={() => handleFocusShortField(idx)}
+                            onClick={(e) => {
+                              cursorPosRef.current = e.currentTarget.selectionStart ?? val.length;
+                              if (activeFieldIdx !== idx) handleFocusShortField(idx);
+                            }}
+                            onKeyUp={(e) => {
+                              cursorPosRef.current = e.currentTarget.selectionStart ?? val.length;
+                            }}
+                            onChange={(e) => {
+                              const nextVal = e.target.value;
+                              cursorPosRef.current = e.target.selectionStart ?? nextVal.length;
+                              updateShortValueAt(idx, nextVal);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                if (idx < currentQuestion.fields.length - 1) {
+                                  shortInputRefs.current[idx + 1]?.focus();
+                                } else if (canSubmit) {
+                                  handleCheck();
+                                }
+                              }
+                            }}
+                            className={[
+                              'min-h-[48px] w-full rounded-[12px] border bg-[var(--surface)] px-3.5 py-2.5 text-base text-[var(--ink)] tabular-nums',
+                              fieldGrade
+                                ? fieldGrade.isCorrect
+                                  ? 'border-2 border-[var(--ok)] bg-[var(--ok-soft)]'
+                                  : 'border-2 border-[var(--bad)] bg-[var(--bad-soft)]'
+                                : activeFieldIdx === idx
+                                  ? 'border-2 border-[var(--forest)]'
+                                  : 'border-[var(--line-strong)]',
+                            ].join(' ')}
+                          />
+
+                          {fieldGrade && (
+                            <span
+                              className="shrink-0"
+                              aria-label={fieldGrade.isCorrect ? 'Benar' : 'Belum tepat'}
+                            >
+                              {fieldGrade.isCorrect ? (
+                                <CheckCircle2
+                                  size={22}
+                                  strokeWidth={2}
+                                  aria-hidden="true"
+                                  className="text-[var(--ok)]"
+                                />
+                              ) : (
+                                <XCircle
+                                  size={22}
+                                  strokeWidth={2}
+                                  aria-hidden="true"
+                                  className="text-[var(--bad)]"
+                                />
+                              )}
+                            </span>
+                          )}
+                        </div>
+
+                        {showPreview && (
+                          <div className="flex items-center gap-2 rounded-[10px] border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm">
+                            <span className="shrink-0 text-xs font-medium text-[var(--ink-muted)]">
+                              {APP_COPY.session.keypad.previewLabel}:
+                            </span>
+                            <MathFormula latex={canonicalToLatex(val)} displayMode={false} />
+                          </div>
                         )}
                       </div>
-
-                      {showPreview && (
-                        <div className="flex items-center gap-2 rounded-[10px] border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-sm">
-                          <span className="shrink-0 text-xs font-medium text-[var(--ink-muted)]">
-                            {APP_COPY.session.keypad.previewLabel}:
-                          </span>
-                          <MathFormula latex={canonicalToLatex(val)} displayMode={false} />
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {/* Uraian Mastery (essay) */}
-          {currentQuestion.type === 'essay' && (
-            <div className="space-y-2">
-              <label
-                htmlFor={`essay-${currentQuestion.id}`}
-                className="block text-sm font-semibold text-[var(--ink)]"
-              >
-                Jawaban uraian
-              </label>
-              <textarea
-                id={`essay-${currentQuestion.id}`}
-                rows={5}
-                maxLength={2000}
-                disabled={isLocked}
-                value={displayedEssay}
-                onChange={(e) => setEssayText(e.target.value)}
-                placeholder={APP_COPY.session.essayPlaceholder}
-                className="min-h-[140px] w-full rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 py-3 text-base leading-[1.55] text-[var(--ink)] disabled:bg-[var(--paper)]"
-              />
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ink-muted)]">
-                <span>{APP_COPY.session.essayNote}</span>
-                <span className="tabular-nums">{displayedEssay.trim().length} / 2000 karakter</span>
+            {/* Uraian Mastery (essay) */}
+            {currentQuestion.type === 'essay' && (
+              <div className="space-y-2">
+                <label
+                  htmlFor={`essay-${currentQuestion.id}`}
+                  className="block text-sm font-semibold text-[var(--ink)]"
+                >
+                  Jawaban uraian
+                </label>
+                <textarea
+                  id={`essay-${currentQuestion.id}`}
+                  rows={5}
+                  maxLength={2000}
+                  disabled={isLocked}
+                  value={displayedEssay}
+                  onChange={(e) => setEssayText(e.target.value)}
+                  placeholder={APP_COPY.session.essayPlaceholder}
+                  className="min-h-[140px] w-full rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 py-3 text-base leading-[1.55] text-[var(--ink)] disabled:bg-[var(--paper)]"
+                />
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ink-muted)]">
+                  <span>{APP_COPY.session.essayNote}</span>
+                  <span className="tabular-nums">
+                    {displayedEssay.trim().length} / 2000 karakter
+                  </span>
+                </div>
               </div>
-            </div>
-          )}
-        </section>
+            )}
+          </motion.section>
+        </AnimatePresence>
       </main>
 
       {/* Keypad Rumus Visual Kustom (< 5 KB) */}
@@ -824,7 +853,7 @@ export function QuizSessionRunner({ initialSession }: { initialSession: SafeSess
         destructive={false}
         onConfirm={() => {
           setShowExitConfirm(false);
-          router.push(`/belajar/${session.unitCode}`);
+          router.push(`/belajar?bab=${encodeURIComponent(session.unitCode)}`);
         }}
         onCancel={() => setShowExitConfirm(false)}
       />

@@ -12,9 +12,9 @@
 
 ## Fitur Utama Rilis 1
 
-- **Siswa (`/belajar`, `/kemajuan`, `/profil`):** peta belajar kurva interaktif dengan penanda prasyarat lunak dan rekomendasi guru, 4 level penguasaan (`Foundation`, `Application`, `Advanced`, `Mastery`), sesi kuis dengan umpan balik langsung tanpa maju otomatis, keypad rumus visual kanonik ringan (`< 5 KB`), XP idempoten, hari belajar (`Asia/Makassar`), serta 4 widget eksplorasi interaktif untuk Eksponen dan Logaritma.
-- **Guru (`/guru`, `/guru/siswa`, `/guru/konten`, `/guru/impor`, `/guru/pengaturan`):** kode kelas 8 karakter yang dapat ditutup atau diganti, pemantauan progres dan topik lemah siswa, penilaian uraian rubrik 1–3, rekomendasi unit, catatan pribadi terisolasi, laporan belajar PDF A4, editor blok visual TipTap + MathLive tanpa mengetik LaTeX mentah, unggah gambar tervalidasi, serta impor/ekspor dua langkah (`Nala-MD`, CSV, XLSX).
-- **Publik & Pengelola Utama (`/`, `/unit`, `/unit/[code]`, `/kebijakan-privasi`, `/admin/guru`, `/admin/sistem`):** katalog dan materi terbuka tanpa kebocoran soal/kunci, kebijakan privasi ramah siswa di bawah 18 tahun, manajemen guru/siswa (`D-06`, `D-11`), pengaturan sistem `app_settings`, serta pemantau `heartbeat` database.
+- **Siswa (`/belajar`, `/kemajuan`, `/profil`):** peta belajar kurva S bertitik interaktif + `SideDrawer` detail bab dengan penanda prasyarat lunak dan rekomendasi guru, 4 level penguasaan (`Level 1: Dasar` hingga `Level 4: Mahir`), sesi fokus kuis dengan umpan balik langsung tanpa maju otomatis, keypad rumus visual kanonik ringan (`< 5 KB`), XP idempoten, hari belajar (`Asia/Makassar`), serta 4 widget eksplorasi interaktif untuk Eksponen dan Logaritma.
+- **Guru (`/guru`, `/guru/siswa`, `/guru/konten`, `/guru/pengaturan`):** beranda ringkasan 7 hari & antrean uraian, tabel CRUD siswa dengan `SideDrawer` detail siswa, kode kelas 8 karakter, penilaian uraian rubrik 1–3, rekomendasi bab, catatan pribadi terisolasi, pratinjau & unduh laporan belajar PDF A4, editor blok visual TipTap + MathLive tanpa mengetik LaTeX mentah, unggah gambar tervalidasi, serta impor/ekspor Excel (`.xlsx`) berbahasa Indonesia dengan AI Kit Wawancara Interaktif.
+- **Publik & Pengelola Utama (`/`, `/unit/[code]`, `/kebijakan-privasi`, `/admin`, `/admin/guru`, `/admin/siswa`, `/admin/konten`, `/admin/sistem`):** katalog bab interaktif tanpa kebocoran soal/kunci, halaman masuk & daftar terpadu (`/masuk`, `/gabung`), kebijakan privasi ramah siswa di bawah 18 tahun, beranda statistik lintas kelas (`/admin`), manajemen guru & siswa lintas kelas (`D-06`, `D-11`), pantauan pembuat/pemeriksa bab & moderasi darurat (`/admin/konten`), pengaturan sistem `app_settings`, serta pemantau `heartbeat` database.
 
 ## Prinsip Arsitektur & Keamanan
 
@@ -24,14 +24,14 @@
 
 ## Stack Teknologi
 
-| Lapisan                 | Pilihan Ter-pin                                                                                   |
-| ----------------------- | ------------------------------------------------------------------------------------------------- |
-| Framework & Runtime     | Next.js `16.4.6` (App Router, Proxy Node.js, TypeScript strict), React `19.3.1`, Node.js `24 LTS` |
-| Database, Auth, Storage | Supabase (`@supabase/ssr`, Postgres + RLS, Supabase Storage via `StorageProvider`)                |
-| UI & Matematika         | Tailwind CSS v4, Lucide React, KaTeX (`{}^{b}\log(x)`), keypad siswa kustom, TipTap + MathLive    |
-| Laporan PDF             | `@react-pdf/renderer` (generasi server-side A4 portrait dengan font tersemat)                     |
-| Pengujian & Keamanan    | Vitest, Playwright (Chromium), ESLint, Prettier, GitHub Actions CI, secret scan, & backup AES-GCM |
-| Hosting                 | Vercel (Hobby, Git-push deploy otomatis dari `main`)                                              |
+| Lapisan                 | Pilihan Ter-pin                                                                                                 |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Framework & Runtime     | Next.js `16.4.6` (App Router, Proxy Node.js, TypeScript strict), React `19.3.1`, Node.js `24 LTS`               |
+| Database, Auth, Storage | Supabase (`@supabase/ssr`, Postgres + RLS, Supabase Storage via `StorageProvider`)                              |
+| UI & Matematika         | Tailwind CSS v4, Framer Motion, Bricolage Grotesque & Plus Jakarta Sans, Lucide React, KaTeX, TipTap + MathLive |
+| Laporan & Ekspor/Impor  | `@react-pdf/renderer` (PDF A4 server-side dengan font tersemat) & `exceljs` (`.xlsx` + pratinjau inline)        |
+| Pengujian & Keamanan    | Vitest, Playwright (Chromium), ESLint, Prettier, GitHub Actions CI, secret scan, & backup AES-GCM               |
+| Hosting                 | Vercel (Hobby, Git-push deploy otomatis dari `main`)                                                            |
 
 ## Memulai Secara Lokal
 
@@ -89,16 +89,17 @@
 ## Struktur Direktori
 
 ```text
-app/                 Rute App Router, font self-hosted, halaman publik/siswa/guru/admin, & API
-components/          Komponen UI aksesibel WCAG 2.2 AA, ikon level, keypad/editor, 4 widget EkspoLog
-lib/                 Klien Supabase SSR, admin server-only, grading, konten, PDF, StorageProvider
+app/                 Rute App Router, font self/next-font, halaman publik/siswa/guru/admin, & API
+components/          Brand kit & maskot Nala, UI primitif (DataTable, SideDrawer, Modal, Toast), keypad/editor, 4 widget EkspoLog
+lib/                 Klien Supabase SSR, admin server-only, grading, konten, PDF, Excel, StorageProvider
 db/                  Migrasi SQL, tes RLS terisolasi, dan panduan database (db/README.md)
-docs/                Kit Petunjuk AI format Nala-MD untuk guru (docs/ai-kit/)
+docs/                Standar UI/UX v2 (docs/ui-ux-v2-standards.md) & Kit Petunjuk AI (docs/ai-kit/)
 scripts/             Pemindai rahasia CI, runner RLS, migrator konten lama, & utilitas cadangan AES-GCM
 e2e/                 Pengujian end-to-end Playwright (mode terang/gelap pada lebar 360–1280px)
 ```
 
 ## Dokumentasi
 
+- Standar UI/UX v2: [`docs/ui-ux-v2-standards.md`](docs/ui-ux-v2-standards.md)
 - Kit Petunjuk AI (`Nala-MD`): [`docs/ai-kit/`](docs/ai-kit)
 - Panduan Database, Migrasi, & RLS: [`db/README.md`](db/README.md)

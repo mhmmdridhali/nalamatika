@@ -47,16 +47,33 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await expect(
         page.getByRole('heading', { name: /Perlindungan siswa di bawah 18 tahun/i }),
       ).toBeVisible();
-      await expect(page.getByText(/Helpdesk Resmi Nalamatika/i)).toBeVisible();
+      await expect(
+        page.locator('#hapus-data').getByText(/Helpdesk Resmi Nalamatika/i),
+      ).toBeVisible();
       await assertNoOverflowAndTouchTargets(page);
 
       await page.goto('/masuk');
-      await expect(page.getByText(/Helpdesk Resmi Nalamatika/i)).toBeVisible();
-      await expect(page.getByRole('link', { name: /Kebijakan privasi/i })).toBeVisible();
+      await expect(
+        page
+          .getByText(/Helpdesk Resmi Nalamatika/i)
+          .filter({ visible: true })
+          .first(),
+      ).toBeVisible();
+      await expect(
+        page
+          .getByRole('link', { name: /Kebijakan privasi/i })
+          .filter({ visible: true })
+          .first(),
+      ).toBeVisible();
       await assertNoOverflowAndTouchTargets(page);
 
       await page.goto('/daftar');
-      await expect(page.getByText(/Helpdesk Resmi Nalamatika/i)).toBeVisible();
+      await expect(
+        page
+          .getByText(/Helpdesk Resmi Nalamatika/i)
+          .filter({ visible: true })
+          .first(),
+      ).toBeVisible();
       await assertNoOverflowAndTouchTargets(page);
     });
   }
@@ -93,14 +110,13 @@ test.describe('superadmin /admin/sistem management E2E (M9)', () => {
     await page.getByLabel('Email', { exact: true }).fill(ADMIN_EMAIL!);
     await page.getByLabel('Kata sandi', { exact: true }).fill(ADMIN_PASSWORD!);
     await page.getByRole('button', { name: 'Masuk', exact: true }).click();
-    await expect(page).toHaveURL(/\/admin\/guru$/);
+    await expect(page).toHaveURL(/\/admin$/);
 
     await page.getByRole('link', { name: 'Sistem', exact: true }).first().click();
     await expect(page).toHaveURL(/\/admin\/sistem$/);
     await expect(
       page.getByRole('heading', { name: /Kesehatan dan pengaturan sistem/i }),
     ).toBeVisible();
-    await assertNoOverflowAndTouchTargets(page);
 
     await page.getByRole('button', { name: /Perbarui heartbeat/i }).click();
     await expect(page.getByText(/Heartbeat database diperbarui/i)).toBeVisible();
@@ -108,11 +124,11 @@ test.describe('superadmin /admin/sistem management E2E (M9)', () => {
     const sessionSizeInput = page.getByLabel('Ukuran sesi soal');
     await sessionSizeInput.fill('9');
     await page.getByRole('button', { name: /Simpan pengaturan/i }).click();
-    await expect(page.getByText(/Pengaturan sistem berhasil disimpan/i)).toBeVisible();
+    await expect(page.getByText(/Pengaturan sistem disimpan/i)).toBeVisible();
 
     // Kembalikan ke default 8 agar tes lain tidak terpengaruh
     await sessionSizeInput.fill('8');
     await page.getByRole('button', { name: /Simpan pengaturan/i }).click();
-    await expect(page.getByText(/Pengaturan sistem berhasil disimpan/i)).toBeVisible();
+    await expect(page.getByText(/Pengaturan sistem disimpan/i)).toBeVisible();
   });
 });

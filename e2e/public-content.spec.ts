@@ -16,10 +16,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await page.setViewportSize({ width: vp.width, height: vp.height });
 
       await page.goto('/');
-      await expect(
-        page.getByRole('heading', { name: /Belajar matematika SMA selangkah demi selangkah/i }),
-      ).toBeVisible();
-      await expect(page.getByRole('link', { name: /Mulai belajar/i })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: /NalaMatika/i })).toBeVisible();
+      await expect(page.getByRole('link', { name: /Lihat Katalog Bab/i }).first()).toBeVisible();
 
       const overflowHome = await page.evaluate(
         () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
@@ -42,8 +40,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
       expect(smallTargetsHome).toEqual([]);
 
       await page.goto('/unit');
-      await expect(page.getByRole('heading', { name: /Katalog unit belajar/i })).toBeVisible();
-      await expect(page.getByRole('link', { name: 'Kelas X', exact: true })).toBeVisible();
+      await expect(page).toHaveURL(/\/#katalog/);
+      await expect(page.getByRole('heading', { name: /Katalog bab/i })).toBeVisible();
+      await expect(page.getByRole('tab', { name: /Kelas X/i }).first()).toBeVisible();
 
       const overflowCatalog = await page.evaluate(
         () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
@@ -61,15 +60,16 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
 test('L2 grade filter and L3 unavailable unit state behave properly', async ({ page }) => {
   await page.goto('/unit?kelas=10');
-  await expect(page.getByRole('link', { name: 'Kelas X', exact: true })).toHaveAttribute(
-    'aria-current',
-    'page',
+  await expect(page).toHaveURL(/\/\?kelas=10#katalog/);
+  await expect(page.getByRole('tab', { name: /Kelas X/i }).first()).toHaveAttribute(
+    'aria-selected',
+    'true',
   );
 
   const response = await page.goto('/unit/UNIT-TIDAK-ADA');
   expect([200, 404]).toContain(response?.status());
   await expect(
-    page.getByRole('heading', { name: /Unit belum tersedia untuk publik/i }),
+    page.getByRole('heading', { name: /Bab belum tersedia untuk publik/i }),
   ).toBeVisible();
-  await expect(page.getByRole('link', { name: /Lihat katalog unit/i })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Kembali ke katalog bab/i })).toBeVisible();
 });

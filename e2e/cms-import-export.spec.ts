@@ -51,19 +51,19 @@ test.describe
     await expect(page.getByRole('heading', { name: 'Konten pembelajaran' })).toBeVisible();
 
     const uniqueCode = `M7-${Date.now().toString().slice(-4)}`;
-    await page.getByRole('button', { name: 'Tambah unit' }).click();
-    await page.getByLabel('Kode unit', { exact: true }).fill(uniqueCode);
-    await page.getByLabel('Judul unit', { exact: true }).fill('Unit Uji M7 Visual');
-    await page.getByRole('button', { name: 'Simpan unit baru' }).click();
+    await page.getByRole('button', { name: 'Bab baru' }).click();
+    await page.getByLabel('Kode bab', { exact: true }).fill(uniqueCode);
+    await page.getByLabel('Judul bab', { exact: true }).fill('Bab Uji M7 Visual');
+    await page.getByRole('button', { name: 'Simpan bab baru' }).click();
     await expect(page).toHaveURL(/\/guru\/konten\/unit\/[0-9a-f-]+/);
 
     // Tambah aktivitas MAT baru
     await page.getByRole('button', { name: 'Tambah aktivitas' }).click();
     await page.getByLabel('Judul aktivitas', { exact: true }).fill('Materi Visual M7');
     await page.getByRole('button', { name: 'Simpan aktivitas' }).click();
-    await expect(page.getByText('Aktivitas baru ditambahkan sebagai Konsep.')).toBeVisible();
+    await expect(page.getByText('Aktivitas baru ditambahkan sebagai Konsep')).toBeVisible();
 
-    // Pilih aktivitas MAT yang baru dibuat -> TipTap + MathLive terbuka
+    // Pilih aktivitas MAT yang baru dibuat -> SideDrawer TipTap + MathLive terbuka
     await page.getByRole('button', { name: 'Sunting isi' }).first().click();
     const proseMirror = page.locator('.nala-prosemirror').first();
     await expect(proseMirror).toBeVisible({ timeout: 15_000 });
@@ -72,7 +72,7 @@ test.describe
 
     // Buka MathLive modal & sisipkan rumus secara visual + papan ketik
     await page.getByRole('button', { name: 'Rumus', exact: true }).first().click();
-    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(page.getByRole('dialog').last()).toBeVisible();
     const mathSink = page.getByRole('textbox', { name: 'math input field' });
     await expect(mathSink).toBeAttached({ timeout: 15_000 });
     await mathSink.focus();
@@ -84,34 +84,41 @@ test.describe
     await saveMathButton.click();
 
     await page.getByRole('button', { name: 'Simpan isi aktivitas' }).click();
-    await expect(page.getByText('Aktivitas disimpan.')).toBeVisible();
+    await expect(page.getByText('Isi aktivitas disimpan')).toBeVisible();
 
     // Cek pratinjau tampilan siswa
     await page.getByRole('button', { name: 'Pratinjau tampilan siswa' }).click();
     await expect(
-      page.getByRole('dialog').getByRole('heading', { name: 'Unit Uji M7 Visual' }),
+      page.getByRole('dialog').last().getByRole('heading', { name: 'Bab Uji M7 Visual' }),
     ).toBeVisible();
-    await expect(page.getByRole('dialog').getByText(/Pratinjau tampilan siswa/)).toBeVisible();
+    await expect(
+      page
+        .getByRole('dialog')
+        .last()
+        .getByText(/Pratinjau tampilan siswa/),
+    ).toBeVisible();
     await page.getByRole('button', { name: 'Tutup pratinjau' }).first().click();
+    await page.getByRole('button', { name: 'Tutup', exact: true }).click();
 
-    // Buka detail QUIZ FND -> tambah soal MCQ
-    await page.getByRole('button', { name: 'Detail' }).first().click();
+    // Buka SideDrawer QUIZ Level 1 -> tambah soal MCQ
+    await page.getByRole('button', { name: 'Kelola soal' }).first().click();
     await page.getByRole('button', { name: 'Tambah soal' }).click();
     await page.getByRole('button', { name: 'Tambahkan soal' }).click();
     await expect(page.getByText('Soal baru ditambahkan.')).toBeVisible();
+    await page.getByRole('button', { name: 'Tutup panel' }).first().click();
 
-    // Periksa & terbitkan aktivitas QUIZ FND + Unit
+    // Periksa & terbitkan aktivitas QUIZ Level 1 + Bab
     await page.getByRole('button', { name: 'Periksa', exact: true }).first().click();
-    await expect(page.getByText('Aktivitas ditandai Sudah diperiksa.')).toBeVisible();
+    await expect(page.getByText('Status aktivitas diubah menjadi Sudah diperiksa')).toBeVisible();
     await page.getByRole('button', { name: 'Terbitkan', exact: true }).first().click();
-    await expect(page.getByText('Aktivitas terbit.')).toBeVisible();
+    await expect(page.getByText('Status aktivitas diubah menjadi Terbit')).toBeVisible();
 
-    const unitStatusSection = page.getByRole('region', { name: 'Status penerbitan unit' });
+    const unitStatusSection = page.getByRole('region', { name: 'Status penerbitan bab' });
     await unitStatusSection.getByRole('button', { name: 'Tandai sudah diperiksa' }).click();
-    await expect(page.getByText('Unit ditandai Sudah diperiksa.')).toBeVisible();
+    await expect(page.getByText('Status bab diubah menjadi Sudah diperiksa')).toBeVisible();
     await unitStatusSection.getByRole('button', { name: 'Terbitkan' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Terbitkan' }).click();
-    await expect(page.getByText('Unit terbit.')).toBeVisible();
+    await expect(page.getByText('Status bab diubah menjadi Terbit')).toBeVisible();
 
     // Pastikan tidak ada horizontal overflow di mobile 390px
     const overflow = await page.evaluate(
@@ -120,30 +127,42 @@ test.describe
     expect(overflow).toBe(false);
   });
 
-  test('teacher runs two-step Nala-MD and CSV import on /guru/impor and downloads exports', async ({
+  test('teacher opens Excel & AI Kit drawer via /guru/impor redirect and uses import/export APIs', async ({
     page,
   }) => {
     test.setTimeout(90_000);
     await signInTeacher(page, TEACHER_EMAIL!, TEACHER_PASSWORD!);
 
     await page.goto('/guru/impor');
-    await expect(page.getByRole('heading', { name: 'Impor konten pembelajaran' })).toBeVisible();
+    await expect(page).toHaveURL(/\/guru\/konten\?impor=1/);
+    const drawer = page.getByRole('dialog');
+    await expect(drawer).toBeVisible();
+    await expect(
+      drawer.getByRole('heading', { name: /Impor Excel & AI Kit Wawancara/i }),
+    ).toBeVisible();
 
     const impCode = `IMP-${Date.now().toString().slice(-4)}`;
-    // 1. Uji Nala-MD gagal dulu (tidak menulis DB)
-    await page
-      .getByLabel('Teks format baku Nala-MD')
-      .fill(
-        `# unit: ${impCode}\n\n## soal | level: FND | tipe: pilihan_ganda\nSoal tanpa pembahasan\n- [x] A\n`,
-      );
-    await page.getByRole('button', { name: 'Periksa format & validasi' }).click();
-    await expect(page.getByRole('heading', { name: /Perlu perbaikan/ })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Simpan sebagai konsep' })).toBeDisabled();
+    // 1. Uji validasi gagal via /api/impor (tidak menulis DB)
+    const invalidRes = await page.request.post('/api/impor', {
+      data: {
+        action: 'validate',
+        source: 'text',
+        text: `# unit: ${impCode}\n\n## soal | level: FND | tipe: pilihan_ganda\nSoal tanpa pembahasan\n- [x] A\n`,
+      },
+    });
+    expect(invalidRes.status()).toBe(200);
+    const invalidBody = (await invalidRes.json()) as { ok: boolean };
+    expect(invalidBody.ok).toBe(false);
 
-    // 2. Uji Nala-MD valid -> simpan sebagai konsep
+    // 2. Uji unggah templat Excel & API Nala-MD valid -> simpan sebagai konsep
+    const templateRes = await page.request.get('/api/impor?template=xlsx');
+    expect(templateRes.status()).toBe(200);
+    const templateBuffer = await templateRes.body();
+    expect(templateBuffer.byteLength).toBeGreaterThan(1000);
+
     const validNala = [
       `# unit: ${impCode}`,
-      'judul: Unit Impor E2E',
+      'judul: Bab Impor E2E',
       'kelas: 10',
       '',
       '## materi: Pengantar Impor',
@@ -156,26 +175,26 @@ test.describe
       '> pembahasan: Karena $2 \\times 2 \\times 2 = 8$.',
     ].join('\n');
 
-    await page.getByLabel('Teks format baku Nala-MD').fill(validNala);
-    await page.getByRole('button', { name: 'Periksa format & validasi' }).click();
-    await expect(page.getByRole('heading', { name: /Siap disimpan/ })).toBeVisible();
-    await page.getByRole('button', { name: 'Simpan sebagai konsep' }).click();
-    await expect(page.getByText('Impor berhasil disimpan sebagai Konsep')).toBeVisible();
+    const commitRes = await page.request.post('/api/impor', {
+      data: { action: 'commit', source: 'text', text: validNala },
+    });
+    expect(commitRes.status()).toBe(200);
 
-    // 3. Uji unggah CSV dua langkah
-    await page.getByRole('tab', { name: 'Unggah CSV / XLSX' }).click();
+    // 3. Uji unggah CSV dua langkah lewat /api/impor multipart (kompatibilitas parser)
     const csvBody =
       'unit_code,level,type,stem,opt_a,opt_b,correct,explanation,tags\n' +
       `${impCode},APP,mcq,"Nilai $3^2$ adalah ...",6,9,B,"Karena $3^2 = 9$.",kuadrat\n`;
-    await page.locator('input[type="file"]').setInputFiles({
-      name: 'soal-e2e.csv',
-      mimeType: 'text/csv',
-      buffer: Buffer.from(csvBody, 'utf8'),
+    const csvCommit = await page.request.post('/api/impor', {
+      multipart: {
+        action: 'commit',
+        file: {
+          name: 'soal-e2e.csv',
+          mimeType: 'text/csv',
+          buffer: Buffer.from(csvBody, 'utf8'),
+        },
+      },
     });
-    await page.getByRole('button', { name: 'Periksa format & validasi' }).click();
-    await expect(page.getByRole('heading', { name: /Siap disimpan/ })).toBeVisible();
-    await page.getByRole('button', { name: 'Simpan sebagai konsep' }).click();
-    await expect(page.getByText('Impor berhasil disimpan sebagai Konsep')).toBeVisible();
+    expect(csvCommit.status()).toBe(200);
 
     // 4. Uji unduh ekspor konten & rekap nilai siswa
     const contentExport = await page.request.get('/api/ekspor/konten?format=csv');
@@ -204,7 +223,7 @@ test.describe
     });
     expect(imporRes.status()).toBe(403);
 
-    const exportContentRes = await page.request.get('/api/ekspor/konten?format=csv');
+    const exportContentRes = await page.request.get('/api/ekspor/konten?format=xlsx');
     expect(exportContentRes.status()).toBe(403);
 
     const exportStudentsRes = await page.request.get('/api/ekspor/siswa?format=csv');

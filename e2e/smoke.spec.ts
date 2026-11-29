@@ -12,12 +12,11 @@ for (const vp of VIEWPORTS) {
     await page.setViewportSize({ width: vp.width, height: vp.height });
     await page.goto('/');
 
-    await expect(
-      page.getByRole('heading', { name: /Belajar matematika SMA selangkah demi selangkah/i }),
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: /NalaMatika/i })).toBeVisible();
+    await expect(page.getByText(/Bernalar dengan Matematika/i).first()).toBeVisible();
 
-    await expect(page.getByRole('heading', { name: 'Foundation' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Mastery' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: /Level 1 · Dasar/i })).toBeVisible();
+    await expect(page.getByRole('tab', { name: /Level 4 · Mahir/i })).toBeVisible();
 
     const overflow = await page.evaluate(() => {
       return document.documentElement.scrollWidth > document.documentElement.clientWidth;

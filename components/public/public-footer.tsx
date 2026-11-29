@@ -30,15 +30,15 @@ export function PublicFooter({ hasMobileDock = true }: PublicFooterProps) {
             </p>
           </div>
 
-          <div className="space-y-2.5 md:col-span-3">
+          <div className="space-y-2 md:col-span-3">
             <h2 className="font-display text-sm font-bold tracking-wide text-[var(--ink)] uppercase">
               Belajar
             </h2>
-            <ul className="space-y-1 text-sm text-[var(--ink-muted)]">
+            <ul className="space-y-0 text-sm text-[var(--ink-muted)]">
               <li>
                 <Link
                   href="/#katalog"
-                  className="inline-flex min-h-[38px] items-center hover:text-[var(--forest)]"
+                  className="inline-flex min-h-[44px] items-center hover:text-[var(--forest)]"
                 >
                   Katalog Bab
                 </Link>
@@ -46,7 +46,7 @@ export function PublicFooter({ hasMobileDock = true }: PublicFooterProps) {
               <li>
                 <Link
                   href="/?kelas=10#katalog"
-                  className="inline-flex min-h-[38px] items-center hover:text-[var(--forest)]"
+                  className="inline-flex min-h-[44px] items-center hover:text-[var(--forest)]"
                 >
                   Kelas X
                 </Link>
@@ -54,7 +54,7 @@ export function PublicFooter({ hasMobileDock = true }: PublicFooterProps) {
               <li>
                 <Link
                   href="/?kelas=11#katalog"
-                  className="inline-flex min-h-[38px] items-center hover:text-[var(--forest)]"
+                  className="inline-flex min-h-[44px] items-center hover:text-[var(--forest)]"
                 >
                   Kelas XI
                 </Link>
@@ -62,7 +62,7 @@ export function PublicFooter({ hasMobileDock = true }: PublicFooterProps) {
               <li>
                 <Link
                   href="/?kelas=12#katalog"
-                  className="inline-flex min-h-[38px] items-center hover:text-[var(--forest)]"
+                  className="inline-flex min-h-[44px] items-center hover:text-[var(--forest)]"
                 >
                   Kelas XII
                 </Link>
@@ -70,15 +70,15 @@ export function PublicFooter({ hasMobileDock = true }: PublicFooterProps) {
             </ul>
           </div>
 
-          <div className="space-y-2.5 md:col-span-4">
+          <div className="space-y-2 md:col-span-4">
             <h2 className="font-display text-sm font-bold tracking-wide text-[var(--ink)] uppercase">
               Akun &amp; Info
             </h2>
-            <ul className="space-y-1 text-sm text-[var(--ink-muted)]">
+            <ul className="space-y-0 text-sm text-[var(--ink-muted)]">
               <li>
                 <Link
                   href="/masuk"
-                  className="inline-flex min-h-[38px] items-center hover:text-[var(--forest)]"
+                  className="inline-flex min-h-[44px] items-center hover:text-[var(--forest)]"
                 >
                   Masuk
                 </Link>
@@ -86,7 +86,7 @@ export function PublicFooter({ hasMobileDock = true }: PublicFooterProps) {
               <li>
                 <Link
                   href="/masuk?mode=daftar"
-                  className="inline-flex min-h-[38px] items-center hover:text-[var(--forest)]"
+                  className="inline-flex min-h-[44px] items-center hover:text-[var(--forest)]"
                 >
                   Daftar Akun Siswa
                 </Link>
@@ -94,7 +94,7 @@ export function PublicFooter({ hasMobileDock = true }: PublicFooterProps) {
               <li>
                 <Link
                   href="/kebijakan-privasi"
-                  className="inline-flex min-h-[38px] items-center hover:text-[var(--forest)]"
+                  className="inline-flex min-h-[44px] items-center hover:text-[var(--forest)]"
                 >
                   Kebijakan Privasi
                 </Link>

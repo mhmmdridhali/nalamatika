@@ -306,14 +306,14 @@ export function AuthForm({ initialMode, safeNext, initialErrorCode }: AuthFormPr
               <button
                 type="button"
                 onClick={() => switchMode('reset')}
-                className="inline-flex min-h-[40px] items-center text-sm font-semibold text-[var(--forest)] underline-offset-4 hover:underline"
+                className="inline-flex min-h-[44px] items-center text-sm font-semibold text-[var(--forest)] underline-offset-4 hover:underline"
               >
                 {APP_COPY.auth.forgotPassword}
               </button>
               <button
                 type="button"
                 onClick={() => switchMode('signup')}
-                className="inline-flex min-h-[40px] items-center text-sm font-medium text-[var(--ink-muted)] underline-offset-4 hover:text-[var(--ink)] hover:underline"
+                className="inline-flex min-h-[44px] items-center text-sm font-medium text-[var(--ink-muted)] underline-offset-4 hover:text-[var(--ink)] hover:underline"
               >
                 Belum punya akun?
               </button>
@@ -462,7 +462,7 @@ export function AuthForm({ initialMode, safeNext, initialErrorCode }: AuthFormPr
           <p>{APP_COPY.auth.teacherRegistrationNotice}</p>
           <Link
             href="/kebijakan-privasi"
-            className="inline-flex font-semibold text-[var(--forest)] underline-offset-4 hover:underline"
+            className="inline-flex min-h-[44px] items-center font-semibold text-[var(--forest)] underline-offset-4 hover:underline"
           >
             {APP_COPY.auth.privacyLinkLabel}
           </Link>
@@ -508,7 +508,7 @@ export function AuthForm({ initialMode, safeNext, initialErrorCode }: AuthFormPr
             <p>{APP_COPY.auth.teacherRegistrationNotice}</p>
             <Link
               href="/kebijakan-privasi"
-              className="inline-flex min-h-[28px] items-center font-semibold text-[var(--forest)] underline-offset-4 hover:underline"
+              className="inline-flex min-h-[44px] items-center font-semibold text-[var(--forest)] underline-offset-4 hover:underline"
             >
               {APP_COPY.auth.privacyLinkLabel}
             </Link>

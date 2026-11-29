@@ -20,6 +20,7 @@ export default function PublicUnitNotFound() {
           <SpeechBubble
             tail="left"
             title={APP_COPY.publicCatalog.unitNotFoundTitle}
+            titleAs="h1"
             className="max-w-md"
           >
             <p className="text-[var(--ink-muted)]">

@@ -174,7 +174,7 @@ export function CelebrationSheet({
           )}
           {nextMeta && (
             <span className="inline-flex items-center rounded-full border border-[var(--forest)] bg-[var(--forest-soft)] px-3.5 py-1.5 text-xs font-semibold text-[var(--forest)]">
-              Level {nextMeta.title} sekarang terbuka
+              {nextMeta.fullLabel} sekarang terbuka
             </span>
           )}
         </div>

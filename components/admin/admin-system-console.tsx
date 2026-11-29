@@ -371,6 +371,7 @@ export function AdminSystemConsole({
                 disabled={isPending}
                 onClick={handlePingHeartbeat}
                 title={APP_COPY.adminSystem.pingHeartbeatButton}
+                aria-label={APP_COPY.adminSystem.pingHeartbeatButton}
                 className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[9px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--forest-soft)] disabled:opacity-50"
               >
                 {isPending ? (

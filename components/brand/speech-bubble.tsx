@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 
 export interface SpeechBubbleProps {
   title?: string;
+  titleAs?: 'p' | 'h1' | 'h2' | 'h3';
   tail?: 'left' | 'top' | 'bottom' | 'none';
   tone?: 'surface' | 'soft' | 'gold';
   children: ReactNode;
@@ -19,6 +20,7 @@ const TONE_CLASSES = {
  */
 export function SpeechBubble({
   title,
+  titleAs: TitleTag = 'p',
   tail = 'left',
   tone = 'surface',
   children,
@@ -53,7 +55,11 @@ export function SpeechBubble({
         />
       )}
 
-      {title && <p className="font-display mb-1 text-base font-bold text-[var(--ink)]">{title}</p>}
+      {title && (
+        <TitleTag className="font-display mb-1 text-base font-bold text-[var(--ink)]">
+          {title}
+        </TitleTag>
+      )}
       <div className="relative z-[1]">{children}</div>
     </div>
   );

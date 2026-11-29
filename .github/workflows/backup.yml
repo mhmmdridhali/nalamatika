@@ -49,8 +49,6 @@ jobs:
             --schema=private \
             --no-owner \
             --no-privileges \
-            --clean \
-            --if-exists \
             -f "$PLAIN_FILE"
           node scripts/backup/crypto-backup.mjs encrypt "$PLAIN_FILE" "$ENC_FILE"
           rm -f "$PLAIN_FILE"

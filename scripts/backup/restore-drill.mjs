@@ -55,14 +55,7 @@ function findSupabaseDbContainer() {
 }
 
 function runPgDump({ containerName, dbUrl }) {
-  const dumpArgs = [
-    '--schema=public',
-    '--schema=private',
-    '--no-owner',
-    '--no-privileges',
-    '--clean',
-    '--if-exists',
-  ];
+  const dumpArgs = ['--schema=public', '--schema=private', '--no-owner', '--no-privileges'];
 
   if (containerName) {
     return execFileSync(

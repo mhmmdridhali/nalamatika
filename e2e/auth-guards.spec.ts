@@ -61,7 +61,11 @@ test('protected routes redirect unauthenticated guests to /masuk with internal n
     '/belajar',
     '/guru/konten',
     '/guru/pengaturan',
+    '/admin',
     '/admin/guru',
+    '/admin/siswa',
+    '/admin/konten',
+    '/admin/sistem',
   ]) {
     await page.goto(protectedPath);
     await expect(page).toHaveURL(new RegExp(`/masuk\\?next=${encodeURIComponent(protectedPath)}`));

@@ -70,7 +70,7 @@ describe('Mastery threshold & level unlock rules (M5, FR-MST-1..3, D-01, D-03)',
 
     const appLocked = evaluateLevelAccess({ level: 'APP', progressByLevel, unlockedLevels });
     expect(appLocked.unlocked).toBe(false);
-    expect(appLocked.lockReason).toBe('Selesaikan Foundation dulu');
+    expect(appLocked.lockReason).toBe('Selesaikan Level 1: Dasar dulu');
 
     const advTeacher = evaluateLevelAccess({ level: 'ADV', progressByLevel, unlockedLevels });
     expect(advTeacher.unlocked).toBe(true);
@@ -79,7 +79,7 @@ describe('Mastery threshold & level unlock rules (M5, FR-MST-1..3, D-01, D-03)',
 
     const mstLocked = evaluateLevelAccess({ level: 'MST', progressByLevel, unlockedLevels });
     expect(mstLocked.unlocked).toBe(false);
-    expect(mstLocked.lockReason).toBe('Selesaikan Advanced dulu');
+    expect(mstLocked.lockReason).toBe('Selesaikan Level 3: Lanjutan dulu');
 
     const indicators = buildUnitLevelIndicators({
       progressRows: [

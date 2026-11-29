@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { z } from 'zod';
 import { AppShell } from '@/components/layout/app-shell';
 import { StudentDetailView, type DetailTabKey } from '@/components/teacher/student-detail-view';
@@ -22,7 +22,7 @@ export default async function GuruSiswaDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ tab?: string }>;
+  searchParams: Promise<{ tab?: string; full?: string }>;
 }) {
   const profile = await requireRole(['teacher', 'superadmin'], '/guru/siswa');
   const { id } = await params;
@@ -30,6 +30,13 @@ export default async function GuruSiswaDetailPage({
 
   if (!uuidSchema.safeParse(id).success) {
     notFound();
+  }
+
+  // Alur utama detail siswa berada di SideDrawer `/guru/siswa?detail=[id]`.
+  // Tautan "?full=1" tetap diizinkan bila guru ingin membuka tampilan halaman penuh.
+  if (resolvedSearch.full !== '1') {
+    const tabParam = resolvedSearch.tab ? `&tab=${encodeURIComponent(resolvedSearch.tab)}` : '';
+    redirect(`/guru/siswa?detail=${encodeURIComponent(id)}${tabParam}`);
   }
 
   const adminClient = createSupabaseAdminClient();
@@ -57,7 +64,7 @@ export default async function GuruSiswaDetailPage({
           </StatusBanner>
           <Link
             href="/guru/siswa"
-            className="inline-flex min-h-[44px] items-center rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-4 py-2 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--paper)]"
+            className="inline-flex min-h-[44px] items-center rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-4 py-2 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--surface-soft)]"
           >
             Kembali ke daftar siswa
           </Link>

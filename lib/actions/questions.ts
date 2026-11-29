@@ -7,11 +7,14 @@ import { contentDocumentSchema, inlineNodeSchema } from '@/lib/content/schema';
 import { answerSpecSchema } from '@/lib/grading/types';
 import { createSupabaseAdminClient } from '@/lib/server/admin-client';
 import { getAuthenticatedActorOrError } from '@/lib/server/auth';
+import type { BulkTransitionResult } from '@/lib/server/content-service';
 import {
+  bulkTransitionQuestions,
   createQuestion,
   deleteQuestion,
   duplicateQuestion,
   reorderQuestion,
+  reorderQuestionsByIds,
   transitionQuestionStatus,
   updateQuestion,
 } from '@/lib/server/question-service';
@@ -164,6 +167,64 @@ export async function deleteQuestionAction(
 
   const adminClient = createSupabaseAdminClient();
   const res = await deleteQuestion(adminClient, actor.profile, parsed.data.id);
+  if (res.ok) revalidateUnitEditor(unitId);
+  return res;
+}
+
+const orderedIdsSchema = z.array(z.string().uuid('ID tidak valid.')).min(1).max(300);
+const bulkStatusSchema = z.object({
+  ids: z.array(z.string().uuid('ID tidak valid.')).min(1).max(200),
+  nextStatus: z.enum(['draft', 'verified', 'published']),
+});
+
+export async function reorderQuestionsByIdsAction(
+  unitId: string,
+  activityId: string,
+  orderedIds: string[],
+): Promise<{ ok: boolean; error?: string }> {
+  const actor = await getAuthenticatedActorOrError(['teacher', 'superadmin']);
+  if (!actor.ok) return { ok: false, error: actor.error };
+
+  const actCheck = uuidSchema.safeParse({ id: activityId });
+  const idsCheck = orderedIdsSchema.safeParse(orderedIds);
+  if (!actCheck.success || !idsCheck.success) {
+    return { ok: false, error: APP_COPY.errors.validation };
+  }
+
+  const adminClient = createSupabaseAdminClient();
+  const res = await reorderQuestionsByIds(
+    adminClient,
+    actor.profile,
+    actCheck.data.id,
+    idsCheck.data,
+  );
+  if (res.ok) revalidateUnitEditor(unitId);
+  return res;
+}
+
+export async function bulkTransitionQuestionsAction(
+  unitId: string,
+  activityId: string,
+  questionIds: string[],
+  nextStatus: 'draft' | 'verified' | 'published',
+): Promise<BulkTransitionResult> {
+  const actor = await getAuthenticatedActorOrError(['teacher', 'superadmin']);
+  if (!actor.ok) return { ok: false, error: actor.error };
+
+  const actCheck = uuidSchema.safeParse({ id: activityId });
+  const parsed = bulkStatusSchema.safeParse({ ids: questionIds, nextStatus });
+  if (!actCheck.success || !parsed.success) {
+    return { ok: false, error: APP_COPY.errors.validation };
+  }
+
+  const adminClient = createSupabaseAdminClient();
+  const res = await bulkTransitionQuestions(
+    adminClient,
+    actor.profile,
+    actCheck.data.id,
+    parsed.data.ids,
+    parsed.data.nextStatus,
+  );
   if (res.ok) revalidateUnitEditor(unitId);
   return res;
 }

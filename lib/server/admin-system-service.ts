@@ -104,7 +104,7 @@ function summarizeImportJob(summary: Json): string {
   }
   const rec = summary as Record<string, unknown>;
   const parts: string[] = [];
-  if (typeof rec.unitsCreated === 'number') parts.push(`${rec.unitsCreated} unit baru`);
+  if (typeof rec.unitsCreated === 'number') parts.push(`${rec.unitsCreated} bab baru`);
   if (typeof rec.activitiesCreated === 'number') {
     parts.push(`${rec.activitiesCreated} aktivitas`);
   }
@@ -152,12 +152,12 @@ export async function getAdminSystemDashboardData({
       .from('import_jobs')
       .select('id, source, status, summary, errors, created_at')
       .order('created_at', { ascending: false })
-      .limit(10),
+      .limit(50),
     adminClient
       .from('audit_log')
       .select('id, action, entity, entity_id, created_at')
       .order('created_at', { ascending: false })
-      .limit(10),
+      .limit(50),
   ]);
 
   const settingsMap = new Map<string, Json>();

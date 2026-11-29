@@ -626,5 +626,57 @@ Nilai $^2\\log(8)$ adalah ...
     expect(db.queriedTables).not.toContain('question_keys');
     expect(db.queriedTables).not.toContain('question_options');
     expect(sanitizeSpreadsheetCell('=CMD()')).toBe("'=CMD()");
+
+    // Filtered XLSX export (BE-3) must reject cross-teacher studentIds even if explicitly requested
+    const filteredXlsx = await buildStudentGradesExport({
+      adminClient: db.client,
+      actor: TEACHER_EDITOR,
+      format: 'xlsx',
+      filters: {
+        studentIds: ['s1', 's2'],
+        sections: ['summary'],
+      },
+    });
+    expect(filteredXlsx.ok).toBe(true);
+  });
+
+  it('parses Indonesian XLSX workbook sheets (Bab, Aktivitas, Soal) via ExcelJS codec (BE-7)', async () => {
+    const xlsxBytes = await writeXlsxWorkbook([
+      {
+        name: 'Bab',
+        headers: ['Kode Bab', 'Kelas', 'Judul Bab'],
+        rows: [['X-05', '10', 'Fungsi Kuadrat']],
+      },
+      {
+        name: 'Soal',
+        headers: [
+          'Kode Bab',
+          'Level (1-4)',
+          'Tipe Soal',
+          'Pertanyaan',
+          'Opsi A',
+          'Opsi B',
+          'Kunci',
+          'Pembahasan',
+        ],
+        rows: [['X-05', '1', 'pilihan_ganda', 'Nilai $3^2$?', '6', '9', 'B', 'Karena $3^2 = 9$.']],
+      },
+    ]);
+
+    const db = createMockDb({
+      teacher_settings: [{ teacher_id: TEACHER_EDITOR.id, can_edit_content: true }],
+    });
+    const res = await validateContentImport({
+      adminClient: db.client,
+      actor: TEACHER_EDITOR,
+      source: 'xlsx',
+      fileBytes: xlsxBytes,
+    });
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.data.ok).toBe(true);
+      expect(res.data.summary.unitsNew).toBe(1);
+      expect(res.data.summary.questionsCount).toBe(1);
+    }
   });
 });

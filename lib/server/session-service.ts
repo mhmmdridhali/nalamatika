@@ -367,7 +367,7 @@ export async function startOrResumeQuizSession(
   if (!access.unlocked) {
     return {
       ok: false,
-      error: `Level ${MASTERY_LEVEL_META[activity.level].title} masih terkunci. ${access.lockReason ?? 'Selesaikan level sebelumnya dulu'}.`,
+      error: `${MASTERY_LEVEL_META[activity.level].fullLabel} masih terkunci. ${access.lockReason ?? 'Selesaikan level sebelumnya dulu'}.`,
     };
   }
 

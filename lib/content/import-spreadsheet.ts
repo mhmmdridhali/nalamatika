@@ -90,16 +90,235 @@ const VALID_LEVELS = new Set(['FND', 'APP', 'ADV', 'MST']);
 const VALID_TRACKS = new Set(['REG', 'LANJUT', 'TKA', 'UTBK']);
 const VALID_ACT_KINDS = new Set(['MAT', 'EX', 'REF', 'VID']);
 
+const UNIT_HEADER_ALIASES: Record<string, string> = {
+  code: 'code',
+  kode: 'code',
+  kode_bab: 'code',
+  kode_unit: 'code',
+  unit_code: 'unit_code',
+  grade: 'grade',
+  kelas: 'grade',
+  track: 'track',
+  jalur: 'track',
+  title: 'title',
+  judul: 'title',
+  judul_bab: 'title',
+  judul_unit: 'title',
+  summary: 'summary',
+  ringkasan: 'summary',
+  learning_objectives: 'learning_objectives',
+  tujuan_pembelajaran: 'learning_objectives',
+  tujuan: 'learning_objectives',
+  est_minutes: 'est_minutes',
+  estimasi_menit: 'est_minutes',
+  estimasi_waktu: 'est_minutes',
+  menit: 'est_minutes',
+  is_public: 'is_public',
+  terbuka_publik: 'is_public',
+  publik: 'is_public',
+  akses_publik: 'is_public',
+  year_label: 'year_label',
+  tahun: 'year_label',
+  label_tahun: 'year_label',
+};
+
+const ACTIVITY_HEADER_ALIASES: Record<string, string> = {
+  unit_code: 'unit_code',
+  kode_bab: 'unit_code',
+  kode_unit: 'unit_code',
+  kode: 'unit_code',
+  kind: 'kind',
+  jenis: 'kind',
+  jenis_aktivitas: 'kind',
+  title: 'title',
+  judul: 'title',
+  judul_aktivitas: 'title',
+  subunit_code: 'subunit_code',
+  kode_subtopik: 'subunit_code',
+  kode_subbab: 'subunit_code',
+  subbab: 'subunit_code',
+  est_minutes: 'est_minutes',
+  estimasi_menit: 'est_minutes',
+  estimasi_waktu: 'est_minutes',
+  menit: 'est_minutes',
+  content_md: 'content_md',
+  content: 'content',
+  isi_materi: 'content_md',
+  isi_konten: 'content_md',
+  konten: 'content_md',
+  materi: 'content_md',
+  video_url: 'video_url',
+  url_video: 'video_url',
+  tautan_video: 'video_url',
+  link_video: 'video_url',
+};
+
+const QUESTION_HEADER_ALIASES: Record<string, string> = {
+  unit_code: 'unit_code',
+  kode_bab: 'unit_code',
+  kode_unit: 'unit_code',
+  kode: 'unit_code',
+  level: 'level',
+  level_1_4: 'level',
+  tingkat: 'level',
+  tingkat_level: 'level',
+  type: 'type',
+  tipe: 'type',
+  tipe_soal: 'type',
+  jenis_soal: 'type',
+  stem: 'stem',
+  pertanyaan: 'stem',
+  soal: 'stem',
+  teks_soal: 'stem',
+  opt_a: 'opt_a',
+  opsi_a: 'opt_a',
+  pilihan_a: 'opt_a',
+  opt_b: 'opt_b',
+  opsi_b: 'opt_b',
+  pilihan_b: 'opt_b',
+  opt_c: 'opt_c',
+  opsi_c: 'opt_c',
+  pilihan_c: 'opt_c',
+  opt_d: 'opt_d',
+  opsi_d: 'opt_d',
+  pilihan_d: 'opt_d',
+  opt_e: 'opt_e',
+  opsi_e: 'opt_e',
+  pilihan_e: 'opt_e',
+  opt_f: 'opt_f',
+  opsi_f: 'opt_f',
+  pilihan_f: 'opt_f',
+  correct: 'correct',
+  kunci: 'correct',
+  kunci_jawaban: 'correct',
+  jawaban_benar: 'correct',
+  fields: 'fields',
+  jawaban_isian: 'fields',
+  kotak_isian: 'fields',
+  kunci_isian: 'fields',
+  explanation: 'explanation',
+  pembahasan: 'explanation',
+  penjelasan: 'explanation',
+  tags: 'tags',
+  tag: 'tags',
+  tag_topik: 'tags',
+  topik: 'tags',
+  partial_credit: 'partial_credit',
+  nilai_sebagian: 'partial_credit',
+  skor_parsial: 'partial_credit',
+  shuffle_options: 'shuffle_options',
+  acak_opsi: 'shuffle_options',
+  max_points: 'max_points',
+  poin_maks: 'max_points',
+  poin: 'max_points',
+  rubric_1: 'rubric_1',
+  rubrik_1: 'rubric_1',
+  rubric_2: 'rubric_2',
+  rubrik_2: 'rubric_2',
+  rubric_3: 'rubric_3',
+  rubrik_3: 'rubric_3',
+  hint: 'hint',
+  petunjuk: 'hint',
+};
+
+function normalizeHeaderKey(rawKey: string): string {
+  return rawKey
+    .trim()
+    .toLowerCase()
+    .replace(/[()/-]+/g, ' ')
+    .replace(/[^a-z0-9_]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+}
+
+function normalizeRowData(
+  raw: Record<string, string>,
+  aliases: Record<string, string>,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    const cleanKey = normalizeHeaderKey(k);
+    const canonical = aliases[cleanKey] ?? cleanKey;
+    if (out[canonical] === undefined || (!out[canonical] && v)) {
+      out[canonical] = v;
+    }
+    if (out[cleanKey] === undefined) {
+      out[cleanKey] = v;
+    }
+  }
+  return out;
+}
+
 const QUESTION_TYPE_ALIAS: Record<string, 'mcq' | 'mcq_complex' | 'short_answer' | 'essay'> = {
   mcq: 'mcq',
+  pg: 'mcq',
   pilihan_ganda: 'mcq',
   mcq_complex: 'mcq_complex',
+  pg_kompleks: 'mcq_complex',
   pilihan_ganda_kompleks: 'mcq_complex',
   short_answer: 'short_answer',
   isian: 'short_answer',
+  isian_singkat: 'short_answer',
   essay: 'essay',
   uraian: 'essay',
 };
+
+function parseLevelValue(raw: string): 'FND' | 'APP' | 'ADV' | 'MST' | null {
+  const norm = raw.trim().toUpperCase().replace(/\s+/g, ' ');
+  if (VALID_LEVELS.has(norm)) {
+    return norm as 'FND' | 'APP' | 'ADV' | 'MST';
+  }
+  if (
+    norm === '1' ||
+    norm === 'LV 1' ||
+    norm === 'LV. 1' ||
+    norm === 'LEVEL 1' ||
+    norm === 'DASAR' ||
+    norm.startsWith('LEVEL 1')
+  ) {
+    return 'FND';
+  }
+  if (
+    norm === '2' ||
+    norm === 'LV 2' ||
+    norm === 'LV. 2' ||
+    norm === 'LEVEL 2' ||
+    norm === 'PENERAPAN' ||
+    norm.startsWith('LEVEL 2')
+  ) {
+    return 'APP';
+  }
+  if (
+    norm === '3' ||
+    norm === 'LV 3' ||
+    norm === 'LV. 3' ||
+    norm === 'LEVEL 3' ||
+    norm === 'LANJUTAN' ||
+    norm.startsWith('LEVEL 3')
+  ) {
+    return 'ADV';
+  }
+  if (
+    norm === '4' ||
+    norm === 'LV 4' ||
+    norm === 'LV. 4' ||
+    norm === 'LEVEL 4' ||
+    norm === 'MAHIR' ||
+    norm.startsWith('LEVEL 4')
+  ) {
+    return 'MST';
+  }
+  return null;
+}
+
+function parseActivityKindValue(raw: string): string {
+  const norm = raw.trim().toUpperCase();
+  if (VALID_ACT_KINDS.has(norm)) return norm;
+  if (norm === 'MATERI') return 'MAT';
+  if (norm === 'CONTOH' || norm === 'CONTOH TERBIMBING') return 'EX';
+  if (norm === 'REFLEKSI') return 'REF';
+  if (norm === 'VIDEO' || norm === 'TAUTAN VIDEO') return 'VID';
+  return norm;
+}
 
 const FIELD_TYPE_ALIAS: Record<string, 'number' | 'text' | 'expression'> = {
   number: 'number',
@@ -248,8 +467,12 @@ export function parseSpreadsheetTables(input: {
 
   let reportSeq = 1;
 
-  // 1. Parse units sheet
-  for (const row of unitsRows) {
+  // 1. Parse units / Bab sheet
+  for (const rawRow of unitsRows) {
+    const row = {
+      rowNumber: rawRow.rowNumber,
+      data: normalizeRowData(rawRow.data, UNIT_HEADER_ALIASES),
+    };
     const msgs: string[] = [];
     const hints: string[] = [];
     let hasErr = false;
@@ -257,7 +480,7 @@ export function parseSpreadsheetTables(input: {
     const code = (row.data.code ?? row.data.unit_code ?? '').trim().toUpperCase();
     if (!/^[A-Z0-9-]{2,24}$/.test(code)) {
       hasErr = true;
-      const msg = `Sheet units baris ${row.rowNumber}: kode unit "${code}" tidak valid.`;
+      const msg = `Sheet Bab baris ${row.rowNumber}: kode bab "${code}" tidak valid.`;
       const hint = 'Gunakan 2–24 huruf kapital, angka, atau tanda hubung (mis. X-02).';
       issues.push({
         scope: 'unit',
@@ -273,7 +496,7 @@ export function parseSpreadsheetTables(input: {
     const grade = parseGradeValue(row.data.grade ?? '10');
     if (!grade) {
       hasErr = true;
-      const msg = `Sheet units baris ${row.rowNumber}: nilai grade "${row.data.grade ?? ''}" tidak valid.`;
+      const msg = `Sheet Bab baris ${row.rowNumber}: nilai kelas/grade "${row.data.grade ?? ''}" tidak valid (gunakan 10/11/12 atau X/XI/XII).`;
       issues.push({ scope: 'unit', rowOrBlock: row.rowNumber, severity: 'error', message: msg });
       msgs.push(msg);
     }
@@ -284,7 +507,7 @@ export function parseSpreadsheetTables(input: {
     const title = (row.data.title ?? '').trim();
     if (!title || title.length > 140 || containsRawHtmlOrScript(title)) {
       hasErr = true;
-      const msg = `Sheet units baris ${row.rowNumber}: judul unit wajib diisi (maks 140 karakter, bebas HTML).`;
+      const msg = `Sheet Bab baris ${row.rowNumber}: judul bab wajib diisi (maks 140 karakter, bebas HTML).`;
       issues.push({ scope: 'unit', rowOrBlock: row.rowNumber, severity: 'error', message: msg });
       msgs.push(msg);
     }
@@ -292,7 +515,7 @@ export function parseSpreadsheetTables(input: {
     const summary = (row.data.summary ?? '').trim();
     if (summary.length > 400 || containsRawHtmlOrScript(summary)) {
       hasErr = true;
-      const msg = `Sheet units baris ${row.rowNumber}: ringkasan terlalu panjang atau mengandung HTML.`;
+      const msg = `Sheet Bab baris ${row.rowNumber}: ringkasan terlalu panjang atau mengandung HTML.`;
       issues.push({ scope: 'unit', rowOrBlock: row.rowNumber, severity: 'error', message: msg });
       msgs.push(msg);
     }
@@ -329,15 +552,19 @@ export function parseSpreadsheetTables(input: {
     blockReports.push({
       index: reportSeq++,
       scope: 'unit',
-      label: `Unit baris ${row.rowNumber} · ${code || 'tanpa kode'}`,
+      label: `Bab baris ${row.rowNumber} · ${code || 'tanpa kode'}`,
       status: hasErr ? 'error' : 'ready',
-      messages: msgs.length > 0 ? msgs : ['Siap disimpan sebagai unit berstatus Konsep.'],
+      messages: msgs.length > 0 ? msgs : ['Siap disimpan sebagai bab berstatus Konsep.'],
       hints,
     });
   }
 
-  // 2. Parse activities sheet
-  for (const row of activitiesRows) {
+  // 2. Parse activities / Aktivitas sheet
+  for (const rawRow of activitiesRows) {
+    const row = {
+      rowNumber: rawRow.rowNumber,
+      data: normalizeRowData(rawRow.data, ACTIVITY_HEADER_ALIASES),
+    };
     const msgs: string[] = [];
     const hints: string[] = [];
     let hasErr = false;
@@ -345,7 +572,7 @@ export function parseSpreadsheetTables(input: {
     const unitCode = (row.data.unit_code ?? '').trim().toUpperCase();
     if (!/^[A-Z0-9-]{2,24}$/.test(unitCode)) {
       hasErr = true;
-      const msg = `Sheet activities baris ${row.rowNumber}: unit_code "${unitCode}" tidak valid.`;
+      const msg = `Sheet Aktivitas baris ${row.rowNumber}: kode bab "${unitCode}" tidak valid.`;
       issues.push({
         scope: 'activity',
         rowOrBlock: row.rowNumber,
@@ -355,10 +582,10 @@ export function parseSpreadsheetTables(input: {
       msgs.push(msg);
     }
 
-    const kindRaw = (row.data.kind ?? 'MAT').trim().toUpperCase();
+    const kindRaw = parseActivityKindValue(row.data.kind ?? 'MAT');
     if (!VALID_ACT_KINDS.has(kindRaw)) {
       hasErr = true;
-      const msg = `Sheet activities baris ${row.rowNumber}: kind "${kindRaw}" harus MAT, EX, REF, atau VID.`;
+      const msg = `Sheet Aktivitas baris ${row.rowNumber}: jenis "${kindRaw}" harus MAT (Materi), EX (Contoh), REF (Refleksi), atau VID (Video).`;
       issues.push({
         scope: 'activity',
         rowOrBlock: row.rowNumber,
@@ -371,7 +598,7 @@ export function parseSpreadsheetTables(input: {
     const title = (row.data.title ?? '').trim();
     if (!title || title.length > 160 || containsRawHtmlOrScript(title)) {
       hasErr = true;
-      const msg = `Sheet activities baris ${row.rowNumber}: judul aktivitas wajib diisi (maks 160 karakter, bebas HTML).`;
+      const msg = `Sheet Aktivitas baris ${row.rowNumber}: judul aktivitas wajib diisi (maks 160 karakter, bebas HTML).`;
       issues.push({
         scope: 'activity',
         rowOrBlock: row.rowNumber,
@@ -389,7 +616,7 @@ export function parseSpreadsheetTables(input: {
       const urlCheck = safeVideoUrlSchema.safeParse(rawUrl);
       if (!urlCheck.success) {
         hasErr = true;
-        const msg = `Sheet activities baris ${row.rowNumber}: URL video harus HTTPS yang valid.`;
+        const msg = `Sheet Aktivitas baris ${row.rowNumber}: URL video harus HTTPS yang valid.`;
         issues.push({
           scope: 'activity',
           rowOrBlock: row.rowNumber,
@@ -404,7 +631,7 @@ export function parseSpreadsheetTables(input: {
       const bodyRaw = (row.data.content_md ?? row.data.content ?? '').trim();
       if (!bodyRaw) {
         hasErr = true;
-        const msg = `Sheet activities baris ${row.rowNumber}: kolom content_md masih kosong.`;
+        const msg = `Sheet Aktivitas baris ${row.rowNumber}: kolom Isi Materi masih kosong.`;
         issues.push({
           scope: 'activity',
           rowOrBlock: row.rowNumber,
@@ -420,7 +647,7 @@ export function parseSpreadsheetTables(input: {
             scope: 'activity',
             rowOrBlock: row.rowNumber,
             severity: iss.severity,
-            message: `Sheet activities baris ${row.rowNumber}: ${iss.message}`,
+            message: `Sheet Aktivitas baris ${row.rowNumber}: ${iss.message}`,
             hint: iss.hint,
           });
           msgs.push(iss.message);
@@ -459,8 +686,12 @@ export function parseSpreadsheetTables(input: {
     });
   }
 
-  // 3. Parse questions sheet
-  for (const row of questionsRows) {
+  // 3. Parse questions / Soal sheet
+  for (const rawRow of questionsRows) {
+    const row = {
+      rowNumber: rawRow.rowNumber,
+      data: normalizeRowData(rawRow.data, QUESTION_HEADER_ALIASES),
+    };
     const msgs: string[] = [];
     const hints: string[] = [];
     let hasErr = false;
@@ -469,8 +700,8 @@ export function parseSpreadsheetTables(input: {
     const unitCode = (row.data.unit_code ?? '').trim().toUpperCase();
     if (!/^[A-Z0-9-]{2,24}$/.test(unitCode)) {
       hasErr = true;
-      const msg = `Baris ${row.rowNumber}: kode unit "${unitCode}" tidak valid.`;
-      const hint = 'Isi unit_code dengan 2–24 huruf kapital/angka/tanda hubung, mis. X-02.';
+      const msg = `Baris ${row.rowNumber}: kode bab "${unitCode}" tidak valid.`;
+      const hint = 'Isi Kode Bab dengan 2–24 huruf kapital/angka/tanda hubung, mis. X-02.';
       issues.push({
         scope: 'question',
         rowOrBlock: row.rowNumber,
@@ -482,11 +713,12 @@ export function parseSpreadsheetTables(input: {
       hints.push(hint);
     }
 
-    const levelRaw = (row.data.level ?? '').trim().toUpperCase();
-    if (!VALID_LEVELS.has(levelRaw)) {
+    const parsedLevel = parseLevelValue(row.data.level ?? '');
+    const levelRaw = parsedLevel ?? '';
+    if (!parsedLevel) {
       hasErr = true;
       const msg = `Baris ${row.rowNumber}: level "${row.data.level ?? ''}" tidak valid.`;
-      const hint = 'Gunakan salah satu: FND, APP, ADV, atau MST.';
+      const hint = 'Gunakan angka 1–4 atau nama Level (Dasar, Penerapan, Lanjutan, Mahir).';
       issues.push({
         scope: 'question',
         rowOrBlock: row.rowNumber,
@@ -498,12 +730,15 @@ export function parseSpreadsheetTables(input: {
       hints.push(hint);
     }
 
-    const typeWord = (row.data.type ?? '').trim().toLowerCase();
+    const typeWord = (row.data.type ?? '')
+      .trim()
+      .toLowerCase()
+      .replace(/[\s-]+/g, '_');
     const qType = QUESTION_TYPE_ALIAS[typeWord];
     if (!qType) {
       hasErr = true;
       const msg = `Baris ${row.rowNumber}: tipe soal "${row.data.type ?? ''}" tidak dikenali.`;
-      const hint = 'Gunakan mcq, mcq_complex, short_answer, atau essay.';
+      const hint = 'Gunakan pilihan_ganda, pg_kompleks, isian_singkat, atau uraian.';
       issues.push({
         scope: 'question',
         rowOrBlock: row.rowNumber,
@@ -730,7 +965,7 @@ export function parseSpreadsheetTables(input: {
       explanationDoc = parsedExp.document;
     } else if (qType && qType !== 'essay') {
       hasErr = true;
-      const msg = `Baris ${row.rowNumber}: soal non-uraian wajib mengisi kolom "explanation".`;
+      const msg = `Baris ${row.rowNumber}: soal non-uraian wajib mengisi kolom "Pembahasan" (explanation).`;
       issues.push({
         scope: 'question',
         rowOrBlock: row.rowNumber,

@@ -1,4 +1,8 @@
+'use client';
+
 import Link from 'next/link';
+import { useMemo, useState } from 'react';
+import { motion } from 'framer-motion';
 import { ArrowRight, CheckCircle2, Sparkles } from 'lucide-react';
 import { ContentRenderer } from '@/components/content/content-renderer';
 import { StudyDaysStrip, XpBadge } from '@/components/student/study-badges';
@@ -9,7 +13,26 @@ import { APP_COPY } from '@/lib/config/copy';
 import { MASTERY_LEVEL_META } from '@/lib/mastery/rules';
 import type { StudentProgressOverview } from '@/lib/server/progress-service';
 
+type GradeFilter = 'all' | 10 | 11 | 12;
+
+const GRADE_OPTIONS: ReadonlyArray<{ value: GradeFilter; label: string }> = [
+  { value: 'all', label: APP_COPY.student.gradeFilterAll },
+  { value: 10, label: 'X' },
+  { value: 11, label: 'XI' },
+  { value: 12, label: 'XII' },
+];
+
 export function StudentProgressView({ overview }: { overview: StudentProgressOverview }) {
+  const [gradeFilter, setGradeFilter] = useState<GradeFilter>('all');
+
+  const filteredUnits = useMemo(
+    () =>
+      gradeFilter === 'all'
+        ? overview.units
+        : overview.units.filter((unit) => unit.grade === gradeFilter),
+    [overview.units, gradeFilter],
+  );
+
   return (
     <div className="space-y-6">
       <header className="space-y-1.5">
@@ -19,167 +42,229 @@ export function StudentProgressView({ overview }: { overview: StudentProgressOve
         <p className="text-base text-[var(--ink-muted)]">{APP_COPY.progress.subtitle}</p>
       </header>
 
-      {/* Ringkasan poin & strip hari belajar 7 hari */}
-      <section
-        aria-labelledby="study-days-heading"
-        className="space-y-5 rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-5 sm:p-6"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id="study-days-heading" className="font-display text-xl font-bold text-[var(--ink)]">
-            {APP_COPY.progress.studyDaysHeading}
+      {/* Baris atas 2 kolom simetris: Hari belajar & Rekomendasi guru */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-stretch">
+        <section
+          aria-labelledby="study-days-heading"
+          className="flex flex-col justify-between gap-5 rounded-[20px] border border-[var(--line)] bg-[var(--surface)] p-5 shadow-[var(--shadow-sm)] sm:p-6 lg:col-span-7"
+        >
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2
+                id="study-days-heading"
+                className="font-display text-xl font-bold text-[var(--ink)]"
+              >
+                {APP_COPY.progress.studyDaysHeading}
+              </h2>
+              <XpBadge totalXp={overview.totalXp} />
+            </div>
+
+            <StudyDaysStrip streak={overview.streak} variant="full" />
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="rounded-[12px] border border-[var(--line)] bg-[var(--paper)] px-4 py-3">
+              <p className="text-xs font-medium text-[var(--ink-muted)]">
+                {APP_COPY.progress.totalXpLabel}
+              </p>
+              <p className="tabular-nums mt-0.5 font-display text-xl font-bold text-[var(--ink)]">
+                {overview.totalXp} poin
+              </p>
+            </div>
+            <div className="rounded-[12px] border border-[var(--line)] bg-[var(--paper)] px-4 py-3">
+              <p className="text-xs font-medium text-[var(--ink-muted)]">
+                {APP_COPY.progress.finishedSessionsLabel}
+              </p>
+              <p className="tabular-nums mt-0.5 font-display text-xl font-bold text-[var(--ink)]">
+                {overview.finishedSessionsCount} sesi
+              </p>
+            </div>
+            <div className="rounded-[12px] border border-[var(--line)] bg-[var(--paper)] px-4 py-3">
+              <p className="text-xs font-medium text-[var(--ink-muted)]">
+                {APP_COPY.progress.totalDaysLabel}
+              </p>
+              <p className="tabular-nums mt-0.5 font-display text-xl font-bold text-[var(--ink)]">
+                {overview.streak.totalStudyDays} hari
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section
+          aria-labelledby="recommendations-heading"
+          className="flex flex-col space-y-3 rounded-[20px] border border-[var(--line)] bg-[var(--surface)] p-5 shadow-[var(--shadow-sm)] sm:p-6 lg:col-span-5"
+        >
+          <h2
+            id="recommendations-heading"
+            className="font-display text-xl font-bold text-[var(--ink)]"
+          >
+            {APP_COPY.progress.recommendationsHeading}
           </h2>
-          <XpBadge totalXp={overview.totalXp} />
-        </div>
 
-        <StudyDaysStrip streak={overview.streak} variant="full" />
-
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="rounded-[12px] border border-[var(--line)] bg-[var(--paper)] px-4 py-3">
-            <p className="text-xs font-medium text-[var(--ink-muted)]">
-              {APP_COPY.progress.totalXpLabel}
+          {overview.activeRecommendations.length === 0 &&
+          overview.completedRecommendations.length === 0 ? (
+            <p className="text-sm text-[var(--ink-muted)]">
+              {APP_COPY.progress.recommendationsEmpty}
             </p>
-            <p className="tabular-nums mt-0.5 font-display text-xl font-bold text-[var(--ink)]">
-              {overview.totalXp} poin
-            </p>
-          </div>
-          <div className="rounded-[12px] border border-[var(--line)] bg-[var(--paper)] px-4 py-3">
-            <p className="text-xs font-medium text-[var(--ink-muted)]">
-              {APP_COPY.progress.finishedSessionsLabel}
-            </p>
-            <p className="tabular-nums mt-0.5 font-display text-xl font-bold text-[var(--ink)]">
-              {overview.finishedSessionsCount} sesi
-            </p>
-          </div>
-          <div className="rounded-[12px] border border-[var(--line)] bg-[var(--paper)] px-4 py-3">
-            <p className="text-xs font-medium text-[var(--ink-muted)]">
-              {APP_COPY.progress.totalDaysLabel}
-            </p>
-            <p className="tabular-nums mt-0.5 font-display text-xl font-bold text-[var(--ink)]">
-              {overview.streak.totalStudyDays} hari
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* Rekomendasi guru */}
-      <section
-        aria-labelledby="recommendations-heading"
-        className="space-y-3 rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-5 sm:p-6"
-      >
-        <h2
-          id="recommendations-heading"
-          className="font-display text-xl font-bold text-[var(--ink)]"
-        >
-          {APP_COPY.progress.recommendationsHeading}
-        </h2>
-
-        {overview.activeRecommendations.length === 0 &&
-        overview.completedRecommendations.length === 0 ? (
-          <p className="text-sm text-[var(--ink-muted)]">
-            {APP_COPY.progress.recommendationsEmpty}
-          </p>
-        ) : (
-          <div className="space-y-2.5">
-            {overview.activeRecommendations.map((rec) => (
-              <div
-                key={rec.id}
-                className="flex flex-col gap-3 rounded-[14px] border border-[var(--berry)] bg-[var(--berry-soft)] p-4 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div className="space-y-1">
-                  <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--berry)]">
-                    <Sparkles size={13} strokeWidth={2} aria-hidden="true" />
-                    <span>{APP_COPY.student.recommendedBadge}</span>
-                  </p>
-                  <p className="font-display text-base font-bold text-[var(--ink)]">
-                    {rec.unitCode} · {rec.unitTitle}
-                    {rec.level ? ` (${MASTERY_LEVEL_META[rec.level].title})` : ''}
-                  </p>
-                  {rec.note && <p className="text-sm text-[var(--ink-muted)]">{rec.note}</p>}
-                </div>
-
-                <Link
-                  href={`/belajar/${rec.unitCode}`}
-                  className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-[12px] border border-[var(--berry)] bg-[var(--surface)] px-4 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--paper)]"
+          ) : (
+            <div className="space-y-2.5">
+              {overview.activeRecommendations.map((rec) => (
+                <div
+                  key={rec.id}
+                  className="flex flex-col gap-3 rounded-[14px] border border-[var(--berry)] bg-[var(--berry-soft)] p-4 sm:flex-row sm:items-center sm:justify-between lg:flex-col lg:items-start xl:flex-row xl:items-center"
                 >
-                  <span>{APP_COPY.student.recommendedAction}</span>
-                  <ArrowRight size={15} strokeWidth={1.75} aria-hidden="true" />
-                </Link>
-              </div>
-            ))}
+                  <div className="min-w-0 space-y-1">
+                    <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--berry)]">
+                      <Sparkles size={13} strokeWidth={2} aria-hidden="true" />
+                      <span>{APP_COPY.student.recommendedBadge}</span>
+                    </p>
+                    <p className="font-display text-base font-bold text-[var(--ink)]">
+                      {rec.unitCode} · {rec.unitTitle}
+                      {rec.level ? ` (${MASTERY_LEVEL_META[rec.level].fullLabel})` : ''}
+                    </p>
+                    {rec.note && <p className="text-sm text-[var(--ink-muted)]">{rec.note}</p>}
+                  </div>
 
-            {overview.completedRecommendations.map((rec) => (
-              <div
-                key={rec.id}
-                className="flex items-center justify-between gap-3 rounded-[12px] border border-[var(--line)] bg-[var(--paper)] px-4 py-3 text-sm"
-              >
-                <div>
-                  <p className="font-semibold text-[var(--ink)]">
-                    {rec.unitCode} · {rec.unitTitle}
-                    {rec.level ? ` (${MASTERY_LEVEL_META[rec.level].title})` : ''}
-                  </p>
-                  {rec.note && <p className="text-xs text-[var(--ink-muted)]">{rec.note}</p>}
+                  <Link
+                    href={`/belajar?bab=${encodeURIComponent(rec.unitCode)}`}
+                    className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-[12px] border border-[var(--berry)] bg-[var(--surface)] px-4 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--paper)]"
+                  >
+                    <span>{APP_COPY.student.recommendedAction}</span>
+                    <ArrowRight size={15} strokeWidth={1.75} aria-hidden="true" />
+                  </Link>
                 </div>
-                <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--ok)] bg-[var(--ok-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--ok)]">
-                  <CheckCircle2 size={13} strokeWidth={2} aria-hidden="true" />
-                  <span>{APP_COPY.progress.recommendationDoneBadge}</span>
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+              ))}
 
-      {/* Daftar unit dengan 4 indikator penuh */}
-      <section aria-labelledby="units-progress-heading" className="space-y-3">
-        <h2
-          id="units-progress-heading"
-          className="font-display text-xl font-bold text-[var(--ink)]"
-        >
-          {APP_COPY.progress.unitsHeading}
-        </h2>
+              {overview.completedRecommendations.map((rec) => (
+                <div
+                  key={rec.id}
+                  className="flex items-center justify-between gap-3 rounded-[12px] border border-[var(--line)] bg-[var(--paper)] px-4 py-3 text-sm"
+                >
+                  <div className="min-w-0">
+                    <p className="font-semibold text-[var(--ink)]">
+                      {rec.unitCode} · {rec.unitTitle}
+                      {rec.level ? ` (${MASTERY_LEVEL_META[rec.level].fullLabel})` : ''}
+                    </p>
+                    {rec.note && <p className="text-xs text-[var(--ink-muted)]">{rec.note}</p>}
+                  </div>
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--ok)] bg-[var(--ok-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--ok)]">
+                    <CheckCircle2 size={13} strokeWidth={2} aria-hidden="true" />
+                    <span>{APP_COPY.progress.recommendationDoneBadge}</span>
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Daftar bab dengan 4 indikator penuh + filter kelas instan */}
+      <section aria-labelledby="units-progress-heading" className="space-y-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <h2
+            id="units-progress-heading"
+            className="font-display text-xl font-bold text-[var(--ink)]"
+          >
+            {APP_COPY.progress.unitsHeading}
+          </h2>
+
+          {overview.units.length > 0 && (
+            <div
+              role="group"
+              aria-label="Filter kelas kemajuan bab"
+              className="inline-flex rounded-[12px] border border-[var(--line)] bg-[var(--surface)] p-1"
+            >
+              {GRADE_OPTIONS.map((opt) => {
+                const active = gradeFilter === opt.value;
+                return (
+                  <button
+                    key={String(opt.value)}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setGradeFilter(opt.value)}
+                    className={[
+                      'relative min-h-[40px] flex-1 rounded-[9px] px-3 text-xs font-semibold transition-colors sm:flex-none sm:text-sm',
+                      active
+                        ? 'text-[var(--on-forest)]'
+                        : 'text-[var(--ink-muted)] hover:text-[var(--ink)]',
+                    ].join(' ')}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="progress-grade-pill"
+                        transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                        className="absolute inset-0 rounded-[9px] bg-[var(--forest)]"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className="relative z-[1]">
+                      {opt.value === 'all' ? opt.label : `Kelas ${opt.label}`}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
 
         {overview.units.length === 0 ? (
           <div className="rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-5 text-sm text-[var(--ink-muted)]">
             {APP_COPY.progress.unitsEmpty}
           </div>
+        ) : filteredUnits.length === 0 ? (
+          <div className="rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-6 text-center text-sm text-[var(--ink-muted)]">
+            Belum ada bab pada kelas ini.
+          </div>
         ) : (
           <div className="space-y-4">
-            {overview.units.map((unit) => (
-              <article
-                key={unit.id}
-                className="space-y-4 rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-5"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p className="tabular-nums text-xs font-semibold text-[var(--forest)]">
-                      {unit.code} · Kelas{' '}
-                      {unit.grade === 10 ? 'X' : unit.grade === 11 ? 'XI' : 'XII'}
-                    </p>
-                    <h3 className="font-display text-lg font-bold text-[var(--ink)]">
-                      {unit.title}
-                    </h3>
+            {filteredUnits.map((unit) => {
+              const achievedCount = unit.indicators.filter(
+                (i) => i.displayStatus === 'achieved',
+              ).length;
+
+              return (
+                <article
+                  key={unit.id}
+                  className="space-y-4 rounded-[20px] border border-[var(--line)] bg-[var(--surface)] p-5 shadow-[var(--shadow-sm)] sm:p-6"
+                >
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="tabular-nums text-xs font-bold tracking-wide text-[var(--forest)] uppercase">
+                        {unit.code} · Kelas{' '}
+                        {unit.grade === 10 ? 'X' : unit.grade === 11 ? 'XI' : 'XII'}
+                      </p>
+                      <h3 className="font-display text-lg font-bold text-[var(--ink)] sm:text-xl">
+                        {unit.title}
+                      </h3>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2.5 sm:shrink-0">
+                      <span className="tabular-nums inline-flex min-h-[36px] items-center rounded-full border border-[var(--line)] bg-[var(--paper)] px-3 text-xs font-semibold text-[var(--ink-muted)]">
+                        {achievedCount}/4 tercapai
+                      </span>
+
+                      <Link
+                        href={`/belajar?bab=${encodeURIComponent(unit.code)}`}
+                        className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 text-sm font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--forest-soft)]"
+                      >
+                        <span>Buka bab</span>
+                        <ArrowRight size={15} strokeWidth={1.75} aria-hidden="true" />
+                      </Link>
+                    </div>
                   </div>
 
-                  <Link
-                    href={`/belajar/${unit.code}`}
-                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--forest-soft)]"
-                  >
-                    <span>Buka unit</span>
-                    <ArrowRight size={15} strokeWidth={1.75} aria-hidden="true" />
-                  </Link>
-                </div>
-
-                <MasteryIndicatorsRow indicators={unit.indicators} variant="full" />
-              </article>
-            ))}
+                  <MasteryIndicatorsRow indicators={unit.indicators} variant="full" />
+                </article>
+              );
+            })}
           </div>
         )}
       </section>
 
-      {/* Uraian Mastery yang sudah dinilai guru */}
+      {/* Uraian Level 4 yang sudah dinilai guru (permukaan terpadu dipisah garis tipis) */}
       <section
         aria-labelledby="essays-heading"
-        className="space-y-3 rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-5 sm:p-6"
+        className="space-y-4 rounded-[20px] border border-[var(--line)] bg-[var(--surface)] p-5 shadow-[var(--shadow-sm)] sm:p-6"
       >
         <h2 id="essays-heading" className="font-display text-xl font-bold text-[var(--ink)]">
           {APP_COPY.progress.essaysHeading}
@@ -192,12 +277,9 @@ export function StudentProgressView({ overview }: { overview: StudentProgressOve
         {overview.reviewedEssays.length === 0 ? (
           <p className="text-sm text-[var(--ink-muted)]">{APP_COPY.progress.essaysEmpty}</p>
         ) : (
-          <ul className="space-y-3">
+          <ul className="divide-y divide-[var(--line)]">
             {overview.reviewedEssays.map((essay) => (
-              <li
-                key={essay.answerId}
-                className="space-y-3 rounded-[14px] border border-[var(--line)] bg-[var(--paper)] p-4"
-              >
+              <li key={essay.answerId} className="space-y-3 py-4 first:pt-1 last:pb-1">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="font-semibold text-[var(--forest)]">
                     {essay.unitCode} · {MASTERY_LEVEL_META[essay.level].fullLabel}
@@ -213,14 +295,14 @@ export function StudentProgressView({ overview }: { overview: StudentProgressOve
                 </div>
 
                 {essay.answerText && (
-                  <div className="rounded-[10px] border border-[var(--line)] bg-[var(--surface)] p-3 text-sm">
+                  <div className="rounded-[12px] border border-[var(--line)] bg-[var(--paper)] p-3 text-sm">
                     <p className="text-xs font-semibold text-[var(--ink-muted)]">Jawabanmu</p>
                     <p className="mt-1 whitespace-pre-wrap text-[var(--ink)]">{essay.answerText}</p>
                   </div>
                 )}
 
                 {essay.reviewComment && (
-                  <div className="rounded-[10px] border border-[var(--forest)] bg-[var(--forest-soft)] p-3 text-sm">
+                  <div className="rounded-[12px] border border-[var(--forest)] bg-[var(--forest-soft)] p-3 text-sm">
                     <p className="text-xs font-semibold text-[var(--forest)]">Komentar guru</p>
                     <p className="mt-1 whitespace-pre-wrap text-[var(--ink)]">
                       {essay.reviewComment}
@@ -237,10 +319,10 @@ export function StudentProgressView({ overview }: { overview: StudentProgressOve
         )}
       </section>
 
-      {/* Riwayat sesi */}
+      {/* Riwayat sesi (permukaan terpadu dipisah garis tipis) */}
       <section
         aria-labelledby="history-heading"
-        className="space-y-3 rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-5 sm:p-6"
+        className="space-y-4 rounded-[20px] border border-[var(--line)] bg-[var(--surface)] p-5 shadow-[var(--shadow-sm)] sm:p-6"
       >
         <h2 id="history-heading" className="font-display text-xl font-bold text-[var(--ink)]">
           {APP_COPY.progress.historyHeading}
@@ -249,11 +331,11 @@ export function StudentProgressView({ overview }: { overview: StudentProgressOve
         {overview.recentAttempts.length === 0 ? (
           <p className="text-sm text-[var(--ink-muted)]">{APP_COPY.progress.historyEmpty}</p>
         ) : (
-          <ul className="space-y-2.5">
+          <ul className="divide-y divide-[var(--line)]">
             {overview.recentAttempts.map((item) => (
               <li
                 key={item.attemptId}
-                className="flex flex-col gap-3 rounded-[12px] border border-[var(--line)] bg-[var(--paper)] p-4 sm:flex-row sm:items-center sm:justify-between"
+                className="flex flex-col gap-3 py-3.5 first:pt-1 last:pb-1 sm:flex-row sm:items-center sm:justify-between"
               >
                 <div className="flex items-start gap-3">
                   <MasteryShapeIcon
@@ -278,7 +360,7 @@ export function StudentProgressView({ overview }: { overview: StudentProgressOve
                   </span>
                   <Link
                     href={`/belajar/${item.unitCode}/${item.activityId}`}
-                    className="inline-flex min-h-[44px] items-center rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--forest-soft)]"
+                    className="inline-flex min-h-[44px] items-center rounded-[10px] border border-[var(--line-strong)] bg-[var(--paper)] px-3.5 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--forest-soft)]"
                   >
                     Buka sesi
                   </Link>

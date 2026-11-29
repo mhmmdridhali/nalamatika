@@ -88,7 +88,10 @@ export async function promoteUserToTeacherAction(input: {
     return { ok: false, error: res.error };
   }
 
+  revalidatePath('/admin');
   revalidatePath('/admin/guru');
+  revalidatePath('/admin/siswa');
+  revalidatePath('/admin/sistem');
   return { ok: true, inviteCode: res.inviteCode };
 }
 
@@ -135,7 +138,10 @@ export async function createTeacherAccountAction(input: {
     return { ok: false, error: res.error };
   }
 
+  revalidatePath('/admin');
   revalidatePath('/admin/guru');
+  revalidatePath('/admin/siswa');
+  revalidatePath('/admin/sistem');
   return {
     ok: true,
     email: res.email,
@@ -174,7 +180,10 @@ export async function updateTeacherAccountAction(input: {
   });
 
   if (res.ok) {
+    revalidatePath('/admin');
     revalidatePath('/admin/guru');
+    revalidatePath('/admin/siswa');
+    revalidatePath('/admin/sistem');
   }
   return res;
 }
@@ -203,7 +212,10 @@ export async function adminRotateTeacherCodeAction(
     return { ok: false, error: res.error };
   }
 
+  revalidatePath('/admin');
   revalidatePath('/admin/guru');
+  revalidatePath('/admin/siswa');
+  revalidatePath('/admin/sistem');
   revalidatePath('/guru');
   revalidatePath('/guru/pengaturan');
   return { ok: true, inviteCode: res.inviteCode };
@@ -235,7 +247,10 @@ export async function transferStudentTeacherAction(input: {
   });
 
   if (res.ok) {
+    revalidatePath('/admin');
     revalidatePath('/admin/guru');
+    revalidatePath('/admin/siswa');
+    revalidatePath('/admin/sistem');
     revalidatePath('/guru');
     revalidatePath('/guru/pengaturan');
     revalidatePath('/belajar');
@@ -273,7 +288,10 @@ export async function removeOrAnonymizeStudentAction(input: {
   });
 
   if (res.ok) {
+    revalidatePath('/admin');
     revalidatePath('/admin/guru');
+    revalidatePath('/admin/siswa');
+    revalidatePath('/admin/sistem');
     revalidatePath('/guru');
     revalidatePath('/guru/pengaturan');
   }

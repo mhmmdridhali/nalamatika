@@ -39,7 +39,7 @@ describe('role access and post-auth redirect resolution', () => {
     expect(getDefaultRouteForRole('pending')).toBe('/gabung');
     expect(getDefaultRouteForRole('student')).toBe('/belajar');
     expect(getDefaultRouteForRole('teacher')).toBe('/guru');
-    expect(getDefaultRouteForRole('superadmin')).toBe('/admin/guru');
+    expect(getDefaultRouteForRole('superadmin')).toBe('/admin');
   });
 
   it('prevents pending users from accessing student, teacher, or admin routes', () => {
@@ -63,6 +63,6 @@ describe('role access and post-auth redirect resolution', () => {
     expect(resolvePostAuthRedirect('teacher', '/guru/pengaturan')).toBe('/guru/pengaturan');
     expect(resolvePostAuthRedirect('teacher', '/belajar')).toBe('/guru');
     expect(resolvePostAuthRedirect('superadmin', '/guru/pengaturan')).toBe('/guru/pengaturan');
-    expect(resolvePostAuthRedirect('superadmin', 'https://evil.com')).toBe('/admin/guru');
+    expect(resolvePostAuthRedirect('superadmin', 'https://evil.com')).toBe('/admin');
   });
 });

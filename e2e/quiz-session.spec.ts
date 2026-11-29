@@ -67,15 +67,22 @@ test.describe.serial('full student quiz session & mastery progression E2E (M4 + 
     await page.setViewportSize({ width: 390, height: 844 });
     await signInAsStudent(page);
 
-    // S1 -> S2
-    await page.locator('a[href="/belajar/X-01"]').first().click();
-    await expect(page).toHaveURL(/\/belajar\/X-01$/);
-    await expect(page.getByText('Foundation', { exact: true })).toBeVisible();
-    await expect(page.getByText('Mastery', { exact: true })).toBeVisible();
+    // S1 -> Drawer Detail Bab (Alur Belajar & Info & Level)
+    await page
+      .getByRole('button', { name: /Buka bab X-01/i })
+      .first()
+      .click();
+    await expect(page).toHaveURL(/\/belajar\?bab=X-01/);
+    const unitDrawer = page.getByRole('dialog');
+    await expect(unitDrawer).toBeVisible();
+    await unitDrawer.getByRole('tab', { name: 'Info & Level' }).click();
+    await expect(unitDrawer.getByText('Level 1', { exact: true })).toBeVisible();
+    await expect(unitDrawer.getByText('Level 4', { exact: true })).toBeVisible();
+    await unitDrawer.getByRole('tab', { name: 'Alur Belajar' }).click();
     await assertNoOverflowAndTouchTargets(page);
 
-    // S2 -> MAT activity -> Lanjut (FR-LRN-3) -> QUIZ
-    await page
+    // Drawer -> MAT activity -> Lanjut (FR-LRN-3) -> QUIZ
+    await unitDrawer
       .getByRole('link', { name: /Lanjutkan|Mulai|Ulangi/i })
       .first()
       .click();
@@ -222,19 +229,19 @@ test.describe.serial('full student quiz session & mastery progression E2E (M4 + 
     await page.setViewportSize({ width: 390, height: 844 });
     await signInAsStudent(page);
 
-    // S1 checks: recommendation banner, curve map, grade filter, soft prerequisite notice on X-02
-    await expect(page.getByText('Disarankan guru', { exact: true }).first()).toBeVisible();
-    await expect(page.getByText('Sebaiknya pelajari X-01 dulu')).toBeVisible();
+    // S1 checks: recommendation chip, curve map, grade filter, and Drawer Detail Bab
+    await expect(page.getByText('Saran guru', { exact: true }).first()).toBeVisible();
     await page.getByRole('button', { name: 'Kelas XI', exact: true }).click();
-    await expect(page.getByText('Belum ada unit pada kelas ini', { exact: true })).toBeVisible();
+    await expect(page.getByText('Belum ada bab pada kelas ini', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Semua', exact: true }).click();
     await assertNoOverflowAndTouchTargets(page);
 
-    // Navigate to X-01 detail (S2) and verify APP is still locked & server rejects direct URL
+    // Navigate to /belajar/X-01 (redirects to /belajar?bab=X-01 drawer) and verify APP is locked
     await page.goto('/belajar/X-01');
+    await expect(page).toHaveURL(/\/belajar\?bab=X-01/);
     const lockedAppItem = page.locator('li[data-level="APP"]').first();
     await expect(lockedAppItem).toBeVisible();
-    await expect(lockedAppItem.getByText(/Selesaikan Foundation dulu/)).toBeVisible();
+    await expect(lockedAppItem.getByText(/Selesaikan Level 1: Dasar dulu/)).toBeVisible();
     const lockedAppId = await lockedAppItem.getAttribute('data-activity-id');
     expect(lockedAppId).toBeTruthy();
 
@@ -242,8 +249,8 @@ test.describe.serial('full student quiz session & mastery progression E2E (M4 + 
     await expect(page.getByText('Sesi belum dapat dimulai', { exact: true })).toBeVisible();
     await expect(page.getByText(/masih terkunci/i)).toBeVisible();
 
-    // Go back to X-01 and open FND quiz
-    await page.goto('/belajar/X-01');
+    // Go back to X-01 drawer and open FND quiz
+    await page.goto('/belajar?bab=X-01');
     const fndItem = page.locator('li[data-level="FND"]').first();
     await fndItem.getByRole('link').click();
     await expect(page.getByRole('progressbar', { name: 'Kemajuan sesi soal' })).toBeVisible();
@@ -295,13 +302,13 @@ test.describe.serial('full student quiz session & mastery progression E2E (M4 + 
         .click();
     }
 
-    // S4 Celebration sheet appears for newly achieved FND
+    // S4 Celebration sheet appears for newly achieved Level 1
     const celebrationDialog = page.getByRole('dialog');
     await expect(celebrationDialog).toBeVisible();
     await expect(
-      celebrationDialog.getByRole('heading', { name: 'Foundation tercapai.', exact: true }),
+      celebrationDialog.getByRole('heading', { name: 'Level 1 tercapai.', exact: true }),
     ).toBeVisible();
-    await expect(celebrationDialog.getByText('Level Application sekarang terbuka')).toBeVisible();
+    await expect(celebrationDialog.getByText('Level 2: Penerapan sekarang terbuka')).toBeVisible();
     await celebrationDialog.getByRole('button', { name: 'Lanjut', exact: true }).click();
     await expect(celebrationDialog).toBeHidden();
 
@@ -309,8 +316,8 @@ test.describe.serial('full student quiz session & mastery progression E2E (M4 + 
     await expect(page.getByText('100%', { exact: true })).toBeVisible();
     await expect(page.getByText('Poin didapat sesi ini', { exact: true })).toBeVisible();
 
-    // Verify APP is now unlocked in S2 (/belajar/X-01)
-    await page.goto('/belajar/X-01');
+    // Verify APP is now unlocked in Drawer (/belajar?bab=X-01)
+    await page.goto('/belajar?bab=X-01');
     const unlockedAppItem = page.locator('li[data-level="APP"]').first();
     await expect(unlockedAppItem.getByRole('link')).toBeVisible();
 

@@ -17,12 +17,12 @@ export default async function AdminGuruPage() {
       currentPath="/admin/guru"
       surfaceMode="admin"
     >
-      <div className="space-y-6">
+      <div className="space-y-5">
         <header className="space-y-1">
-          <h1 className="font-display text-[28px] leading-[1.15] font-bold text-[var(--ink)] sm:text-[34px]">
+          <h1 className="font-display text-[28px] leading-[1.15] font-bold text-[var(--ink)] sm:text-[32px]">
             {APP_COPY.admin.title}
           </h1>
-          <p className="text-base text-[var(--ink-muted)]">{APP_COPY.admin.subtitle}</p>
+          <p className="text-sm text-[var(--ink-muted)] sm:text-base">{APP_COPY.admin.subtitle}</p>
         </header>
 
         <AdminTeachersConsole data={dashboardData} />

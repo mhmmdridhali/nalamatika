@@ -34,6 +34,7 @@ export async function updateSystemSettingsAction(
   });
 
   if (res.ok) {
+    revalidatePath('/admin');
     revalidatePath('/admin/sistem');
   }
   return res;
@@ -54,6 +55,7 @@ export async function pingHeartbeatAction(): Promise<
   });
 
   if (res.ok) {
+    revalidatePath('/admin');
     revalidatePath('/admin/sistem');
   }
   return res;

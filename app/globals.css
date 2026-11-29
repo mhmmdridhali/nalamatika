@@ -1,29 +1,68 @@
 @import 'tailwindcss';
 
-/* Token Desain Nalamatika — sumber kebenaran Design.md bagian 2.1 */
+/* Token Desain Nalamatika v2 — selaras dengan palet resmi Maskot Nala & WCAG 2.2 AA */
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --paper: #f4f6f1;
   --surface: #ffffff;
+  --surface-soft: #f0f5f1;
+  --surface-glass: rgba(255, 255, 255, 0.88);
   --ink: #1b2620;
-  --ink-muted: #55635a;
+  --ink-muted: #516057;
   --line: #dce3dc;
   --line-strong: #76847b;
+
+  /* Brand Forest Green (#2F6F57) + Soft Mint (#E3EEE7) */
   --forest: #2f6f57;
-  --forest-press: #235542;
+  --forest-press: #225441;
+  --forest-deep: #225441;
   --on-forest: #ffffff;
   --forest-soft: #e3eee7;
+
+  /* Accent Berry */
   --berry: #b23f6c;
   --on-berry: #ffffff;
   --berry-soft: #f8e3ec;
-  --mustard: #e8b83a;
-  --mustard-soft: #f7edcf;
+
+  /* Official Nala Gold (#FFCA28) */
+  --gold: #ffca28;
+  --gold-press: #d9a406;
+  --on-gold: #1b2620;
+  --gold-soft: #fff5d6;
+  --mustard: #ffca28;
+  --on-mustard: #1b2620;
+  --mustard-soft: #fff5d6;
+
+  /* Semantic Status */
   --ok: #1f6b43;
   --ok-soft: #e3f3ea;
   --bad: #a8231b;
   --bad-press: #7e1913;
   --on-bad: #ffffff;
   --bad-soft: #fbe5e3;
+
+  /* Pastel Level 1–4 Tokens */
+  --lvl-1-bg: #e3eee7;
+  --lvl-1-fg: #1f533f;
+  --lvl-1-border: #bfd8c8;
+  --lvl-2-bg: #fff5d6;
+  --lvl-2-fg: #6b4e00;
+  --lvl-2-border: #efd78a;
+  --lvl-3-bg: #e6f0fb;
+  --lvl-3-fg: #1c4d7a;
+  --lvl-3-border: #bad4f2;
+  --lvl-4-bg: #f8e3ec;
+  --lvl-4-fg: #7e2549;
+  --lvl-4-border: #e5b8cb;
+
+  /* Motion & Elevation */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --shadow-sm: 0 1px 2px rgba(27, 38, 32, 0.05);
+  --shadow-md: 0 8px 24px rgba(27, 38, 32, 0.08);
+  --shadow-dock: 0 12px 32px rgba(18, 28, 23, 0.16), 0 2px 8px rgba(18, 28, 23, 0.08);
+  --nav-float-bg: rgba(255, 255, 255, 0.85);
+  --nav-float-border: rgba(229, 229, 229, 0.8);
+
   accent-color: var(--forest);
 }
 
@@ -31,55 +70,56 @@
   color-scheme: light;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
-    --paper: #121c17;
-    --surface: #1b2a22;
-    --ink: #eaf3ee;
-    --ink-muted: #a9b9af;
-    --line: #2c4337;
-    --line-strong: #7c9788;
-    --forest: #4fb98a;
-    --forest-press: #3c9b71;
-    --on-forest: #121c17;
-    --forest-soft: #1f3a2d;
-    --berry: #ff8ab8;
-    --on-berry: #121c17;
-    --berry-soft: #3a2230;
-    --mustard: #e8b83a;
-    --mustard-soft: #3a3512;
-    --ok: #6fd6a0;
-    --ok-soft: #1e3a2c;
-    --bad: #ff9a92;
-    --bad-press: #e0766e;
-    --on-bad: #121c17;
-    --bad-soft: #3a2020;
-  }
-}
-
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --paper: #121c17;
-  --surface: #1b2a22;
-  --ink: #eaf3ee;
-  --ink-muted: #a9b9af;
-  --line: #2c4337;
-  --line-strong: #7c9788;
+  --paper: #101914;
+  --surface: #18251e;
+  --surface-soft: #1f3027;
+  --surface-glass: rgba(24, 37, 30, 0.9);
+  --nav-float-bg: rgba(24, 37, 30, 0.88);
+  --nav-float-border: rgba(42, 64, 52, 0.9);
+  --ink: #ebf4ef;
+  --ink-muted: #a6b9ae;
+  --line: #2a4034;
+  --line-strong: #678374;
   --forest: #4fb98a;
-  --forest-press: #3c9b71;
-  --on-forest: #121c17;
-  --forest-soft: #1f3a2d;
+  --forest-press: #3a9c71;
+  --forest-deep: #3a9c71;
+  --on-forest: #0e1712;
+  --forest-soft: #1d392c;
   --berry: #ff8ab8;
-  --on-berry: #121c17;
+  --on-berry: #101914;
   --berry-soft: #3a2230;
-  --mustard: #e8b83a;
-  --mustard-soft: #3a3512;
+  --gold: #ffca28;
+  --gold-press: #d9a406;
+  --on-gold: #141c17;
+  --gold-soft: #3a3112;
+  --mustard: #ffca28;
+  --on-mustard: #141c17;
+  --mustard-soft: #3a3112;
   --ok: #6fd6a0;
   --ok-soft: #1e3a2c;
   --bad: #ff9a92;
   --bad-press: #e0766e;
-  --on-bad: #121c17;
+  --on-bad: #101914;
   --bad-soft: #3a2020;
+
+  --lvl-1-bg: #1b362a;
+  --lvl-1-fg: #8ce0b9;
+  --lvl-1-border: #2c5743;
+  --lvl-2-bg: #362e14;
+  --lvl-2-fg: #ffdc73;
+  --lvl-2-border: #594b21;
+  --lvl-3-bg: #182d42;
+  --lvl-3-fg: #8ec5ff;
+  --lvl-3-border: #2a4d70;
+  --lvl-4-bg: #3b2030;
+  --lvl-4-fg: #ff9ec5;
+  --lvl-4-border: #5e344c;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.38);
+  --shadow-dock: 0 14px 36px rgba(0, 0, 0, 0.5), 0 2px 10px rgba(0, 0, 0, 0.25);
 }
 
 html,
@@ -107,7 +147,7 @@ h3,
   font-variant-numeric: tabular-nums;
 }
 
-/* Kisi kertas berpetak 24px (Design.md bagian 1 & 2.1): opasitas 6-8% */
+/* Kisi kertas berpetak 24px (opasitas lembut 6-7%) */
 .bg-graph-paper {
   background-color: var(--paper);
   background-image:
@@ -122,6 +162,72 @@ h3,
       transparent 1px
     );
   background-size: 24px 24px;
+}
+
+/* Atmosfer Hero Landing Page — gradasi mint-langit + kisi pudar */
+.nala-hero-atmosphere {
+  background:
+    radial-gradient(
+      90% 80% at 80% 18%,
+      color-mix(in srgb, #8bd3dd 28%, transparent),
+      transparent 65%
+    ),
+    radial-gradient(
+      70% 70% at 15% 15%,
+      color-mix(in srgb, var(--forest-soft) 85%, transparent),
+      transparent 70%
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--forest-soft) 65%, var(--paper)) 0%,
+      var(--paper) 62%,
+      var(--surface) 100%
+    );
+}
+
+:root[data-theme='dark'] .nala-hero-atmosphere {
+  background:
+    radial-gradient(
+      90% 80% at 80% 18%,
+      color-mix(in srgb, #2e6b62 32%, transparent),
+      transparent 65%
+    ),
+    radial-gradient(
+      70% 70% at 15% 15%,
+      color-mix(in srgb, var(--forest-soft) 75%, transparent),
+      transparent 70%
+    ),
+    linear-gradient(180deg, #142820 0%, var(--paper) 65%, var(--surface) 100%);
+}
+
+.nala-hero-grid {
+  background-image:
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--forest) 8%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--forest) 8%, transparent) 1px,
+      transparent 1px
+    );
+  background-size: 28px 28px;
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.85) 20%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.85) 20%, transparent 100%);
+}
+
+@keyframes nala-drift {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.animate-nala-drift {
+  animation: nala-drift 52s linear infinite;
 }
 
 /* Fokus terlihat WCAG 2.2 AA (cincin 3px --forest dengan jarak 2px) */
@@ -141,7 +247,7 @@ h3,
   }
 }
 
-/* Animasi momen terorkestrasi perayaan indikator Tercapai (±800ms, Design.md bagian 9) */
+/* Animasi momen terorkestrasi perayaan & micro-interactions Nalamatika v2 */
 @keyframes nala-curve-draw {
   from {
     stroke-dashoffset: 100;
@@ -163,14 +269,154 @@ h3,
   }
 }
 
+@keyframes nala-float {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes nala-hop {
+  0%,
+  100% {
+    transform: translateY(0px) scaleY(1);
+  }
+  45% {
+    transform: translateY(-8px) scaleY(1.03);
+  }
+  70% {
+    transform: translateY(1px) scaleY(0.98);
+  }
+}
+
+@keyframes nala-blink {
+  0%,
+  44%,
+  48%,
+  100% {
+    transform: scaleY(1);
+  }
+  46% {
+    transform: scaleY(0.08);
+  }
+}
+
+@keyframes nala-wave {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  25% {
+    transform: rotate(-12deg);
+  }
+  55% {
+    transform: rotate(10deg);
+  }
+  75% {
+    transform: rotate(-6deg);
+  }
+}
+
+@keyframes nala-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes nala-slide-right {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes nala-slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes nala-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes nala-toast-progress {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
 .animate-nala-curve-draw {
   stroke-dasharray: 100;
   stroke-dashoffset: 100;
-  animation: nala-curve-draw 760ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: nala-curve-draw 760ms var(--ease-out) forwards;
 }
 
 .animate-nala-node-pop {
-  animation: nala-node-pop 420ms cubic-bezier(0.22, 1, 0.36, 1) 360ms both;
+  animation: nala-node-pop 420ms var(--ease-out) 360ms both;
+}
+
+.animate-nala-float {
+  animation: nala-float 3.4s ease-in-out infinite;
+}
+
+.animate-nala-hop {
+  animation: nala-hop 1.4s var(--ease-out) infinite;
+}
+
+.animate-nala-blink {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: nala-blink 4.6s ease-in-out infinite;
+}
+
+.animate-nala-wave {
+  transform-box: fill-box;
+  transform-origin: 78% 72%;
+  animation: nala-wave 2.4s ease-in-out infinite;
+}
+
+.animate-nala-pop-in {
+  animation: nala-pop-in 240ms var(--ease-out) both;
+}
+
+.animate-nala-slide-right {
+  animation: nala-slide-right 280ms var(--ease-out) both;
+}
+
+.animate-nala-slide-up {
+  animation: nala-slide-up 280ms var(--ease-out) both;
+}
+
+.animate-nala-reveal {
+  animation: nala-reveal 360ms var(--ease-out) both;
 }
 
 /* Penyunting ProseMirror / TipTap khusus rute CMS guru */

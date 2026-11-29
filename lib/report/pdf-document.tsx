@@ -14,6 +14,7 @@ import {
   renderToBuffer,
 } from '@react-pdf/renderer';
 import {
+  MASTERY_LEVEL_META,
   MASTERY_LEVEL_ORDER,
   type MasteryDisplayStatus,
   type MasteryLevelCode,
@@ -416,7 +417,7 @@ function StudentReportDocument({ data }: { data: StudentReportPdfData }) {
           </View>
         ) : null}
 
-        <Text style={styles.sectionTitle}>Peta Indikator Penguasaan Unit</Text>
+        <Text style={styles.sectionTitle}>Peta Indikator Penguasaan Bab</Text>
         <View style={styles.legendRow} wrap={false}>
           <View style={styles.legendItem}>
             <PdfMasteryIcon level="FND" status="achieved" />
@@ -439,10 +440,10 @@ function StudentReportDocument({ data }: { data: StudentReportPdfData }) {
         <View style={styles.table}>
           <View style={styles.tableHeader} fixed>
             <Text style={[styles.headerLeftText, { width: '12%' }]}>Kode</Text>
-            <Text style={[styles.headerLeftText, { width: '40%' }]}>Unit Belajar</Text>
+            <Text style={[styles.headerLeftText, { width: '40%' }]}>Bab Belajar</Text>
             {MASTERY_LEVEL_ORDER.map((level) => (
               <Text key={level} style={[styles.headerText, { width: '12%' }]}>
-                {level}
+                {MASTERY_LEVEL_META[level].shortLabel}
               </Text>
             ))}
           </View>

@@ -2,16 +2,17 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import { motion } from 'framer-motion';
 import {
-  ArrowDown,
   ArrowLeft,
-  ArrowUp,
   CheckCircle2,
   Copy,
   Download,
   Eye,
   Globe,
+  GripVertical,
+  Pencil,
   Plus,
   RotateCcw,
   Trash2,
@@ -19,16 +20,21 @@ import {
 import { LazyContentEditor } from '@/components/editor/lazy-content-editor';
 import { QuizQuestionsManager } from '@/components/teacher/quiz-questions-manager';
 import { StudentPreviewModal } from '@/components/teacher/student-preview-modal';
+import { useSortableList } from '@/components/teacher/use-sortable-list';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { ContentStatusChip } from '@/components/ui/content-status-chip';
+import { Modal } from '@/components/ui/modal';
+import { SideDrawer } from '@/components/ui/side-drawer';
 import { StatusBanner } from '@/components/ui/status-banner';
 import { TextField } from '@/components/ui/text-field';
+import { useToast } from '@/components/ui/toast-provider';
 import {
+  bulkTransitionActivitiesAction,
   createActivityAction,
   deleteActivityAction,
   duplicateActivityAction,
-  reorderActivityAction,
+  reorderActivitiesByIdsAction,
   transitionActivityStatusAction,
   transitionUnitStatusAction,
   updateActivityAction,
@@ -37,6 +43,7 @@ import {
 import { APP_COPY } from '@/lib/config/copy';
 import { createEmptyContentDocument, type ContentDocument } from '@/lib/content/schema';
 import type { ContentStatus } from '@/lib/content/status';
+import { MASTERY_LEVEL_META } from '@/lib/mastery/rules';
 import type { TeacherActivityItem, TeacherUnitDetail } from '@/lib/server/content-service';
 import type { TeacherQuestionItem } from '@/lib/server/question-service';
 
@@ -45,6 +52,8 @@ export interface UnitEditorViewProps {
   canEdit: boolean;
   questionsByActivity?: Record<string, TeacherQuestionItem[]>;
 }
+
+type UnitEditorTab = 'activities' | 'metadata';
 
 const KIND_BADGES: Record<TeacherActivityItem['kind'], string> = {
   MAT: 'Materi',
@@ -56,10 +65,11 @@ const KIND_BADGES: Record<TeacherActivityItem['kind'], string> = {
 
 export function UnitEditorView({ unit, canEdit, questionsByActivity = {} }: UnitEditorViewProps) {
   const router = useRouter();
-  const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const { toast, scheduleUndoableAction } = useToast();
+  const [activeTab, setActiveTab] = useState<UnitEditorTab>('activities');
   const [isPending, startTransition] = useTransition();
 
-  // Unit metadata state
+  // Metadata Bab state (Tab 2)
   const [code, setCode] = useState(unit.code);
   const [grade, setGrade] = useState<10 | 11 | 12>(unit.grade);
   const [title, setTitle] = useState(unit.title);
@@ -70,50 +80,66 @@ export function UnitEditorView({ unit, canEdit, questionsByActivity = {} }: Unit
   const [yearLabel, setYearLabel] = useState(unit.yearLabel ? String(unit.yearLabel) : '');
   const [prerequisiteIds, setPrerequisiteIds] = useState<string[]>(unit.prerequisiteIds);
 
-  // Selected activity editor state
-  const [selectedActivityId, setSelectedActivityId] = useState<string | null>(
-    unit.activities.find((a) => a.kind !== 'QUIZ')?.id ?? unit.activities[0]?.id ?? null,
+  // Daftar aktivitas + optimistik reorder + undo delete
+  const [hiddenActivityIds, setHiddenActivityIds] = useState<string[]>([]);
+  const [selectedActivityIds, setSelectedActivityIds] = useState<string[]>([]);
+  const baseOrderSignature = useMemo(
+    () => unit.activities.map((a) => `${a.id}:${a.sortOrder}`).join('|'),
+    [unit.activities],
   );
-  const selectedActivity =
-    unit.activities.find((a) => a.id === selectedActivityId) ?? unit.activities[0] ?? null;
+  const [orderOverride, setOrderOverride] = useState<{
+    baseSignature: string;
+    ids: string[];
+  } | null>(null);
 
-  const [actTitle, setActTitle] = useState(selectedActivity?.title ?? '');
-  const [actSubunit, setActSubunit] = useState(selectedActivity?.subunitCode ?? '');
-  const [actMinutes, setActMinutes] = useState(String(selectedActivity?.estMinutes ?? 10));
-  const [actVideoUrl, setActVideoUrl] = useState(selectedActivity?.videoUrl ?? '');
-  const [actContent, setActContent] = useState<ContentDocument>(
-    selectedActivity?.contentJson ?? createEmptyContentDocument(),
-  );
+  const orderedActivities = useMemo(() => {
+    const visible = unit.activities.filter((a) => !hiddenActivityIds.includes(a.id));
+    if (!orderOverride || orderOverride.baseSignature !== baseOrderSignature) {
+      return visible;
+    }
+    const rank = new Map(orderOverride.ids.map((id, idx) => [id, idx]));
+    return [...visible].sort((a, b) => {
+      const ra = rank.get(a.id) ?? Number.MAX_SAFE_INTEGER;
+      const rb = rank.get(b.id) ?? Number.MAX_SAFE_INTEGER;
+      return ra - rb;
+    });
+  }, [unit.activities, hiddenActivityIds, orderOverride, baseOrderSignature]);
 
-  // New activity form
-  const [showNewActivity, setShowNewActivity] = useState(false);
+  // SideDrawer Editor Aktivitas (pisahkan drawerOpen dengan editingActivity agar animasi slide-out mulus)
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [editingActivity, setEditingActivity] = useState<TeacherActivityItem | null>(null);
+  const [actTitle, setActTitle] = useState('');
+  const [actSubunit, setActSubunit] = useState('');
+  const [actMinutes, setActMinutes] = useState('10');
+  const [actVideoUrl, setActVideoUrl] = useState('');
+  const [actContent, setActContent] = useState<ContentDocument>(createEmptyContentDocument());
+  const [autosaveState, setAutosaveState] = useState<'idle' | 'dirty' | 'saving' | 'saved'>('idle');
+  const lastSavedSnapshotRef = useRef<string>('');
+
+  // Modal Tambah Aktivitas
+  const [newModalOpen, setNewModalOpen] = useState(false);
   const [newActKind, setNewActKind] = useState<'MAT' | 'EX' | 'REF' | 'VID'>('MAT');
   const [newActTitle, setNewActTitle] = useState('');
   const [newActMinutes, setNewActMinutes] = useState('10');
   const [newActVideoUrl, setNewActVideoUrl] = useState('');
+  const [newActError, setNewActError] = useState<string | null>(null);
 
-  // Dialogs & autosave
+  // Dialog konfirmasi & pratinjau
   const [confirmPublishUnit, setConfirmPublishUnit] = useState(false);
   const [activityToDelete, setActivityToDelete] = useState<TeacherActivityItem | null>(null);
   const [previewActivity, setPreviewActivity] = useState<TeacherActivityItem | null>(null);
-  const [autosaveState, setAutosaveState] = useState<'idle' | 'dirty' | 'saving' | 'saved'>('idle');
-  const lastSavedSnapshotRef = useRef<string>(
-    JSON.stringify({
-      id: selectedActivity?.id ?? '',
-      title: selectedActivity?.title ?? '',
-      subunit: selectedActivity?.subunitCode ?? '',
-      minutes: String(selectedActivity?.estMinutes ?? 10),
-      videoUrl: selectedActivity?.videoUrl ?? '',
-      content: selectedActivity?.contentJson ?? createEmptyContentDocument(),
-    }),
-  );
 
-  function selectActivityForEditing(act: TeacherActivityItem) {
+  const liveEditingActivity = useMemo(() => {
+    if (!editingActivity) return null;
+    return unit.activities.find((a) => a.id === editingActivity.id) ?? editingActivity;
+  }, [editingActivity, unit.activities]);
+
+  function openActivityDrawer(act: TeacherActivityItem) {
     const nextContent = act.contentJson ?? createEmptyContentDocument();
     const nextSub = act.subunitCode ?? '';
     const nextMin = String(act.estMinutes);
     const nextVid = act.videoUrl ?? '';
-    setSelectedActivityId(act.id);
+    setEditingActivity(act);
     setActTitle(act.title);
     setActSubunit(nextSub);
     setActMinutes(nextMin);
@@ -128,14 +154,17 @@ export function UnitEditorView({ unit, canEdit, questionsByActivity = {} }: Unit
       videoUrl: nextVid,
       content: nextContent,
     });
+    setDrawerOpen(true);
   }
 
   useEffect(() => {
-    if (!canEdit || !selectedActivity || selectedActivity.kind === 'QUIZ') return;
+    if (!drawerOpen || !canEdit || !liveEditingActivity || liveEditingActivity.kind === 'QUIZ') {
+      return;
+    }
     if (actTitle.trim().length < 2) return;
 
     const snapshot = JSON.stringify({
-      id: selectedActivity.id,
+      id: liveEditingActivity.id,
       title: actTitle,
       subunit: actSubunit,
       minutes: actMinutes,
@@ -146,8 +175,8 @@ export function UnitEditorView({ unit, canEdit, questionsByActivity = {} }: Unit
     if (snapshot === lastSavedSnapshotRef.current) return;
 
     setAutosaveState('dirty');
-    const targetId = selectedActivity.id;
-    const isVideo = selectedActivity.kind === 'VID';
+    const targetId = liveEditingActivity.id;
+    const isVideo = liveEditingActivity.kind === 'VID';
     const timer = window.setTimeout(async () => {
       setAutosaveState('saving');
       const res = await updateActivityAction(unit.id, {
@@ -168,8 +197,9 @@ export function UnitEditorView({ unit, canEdit, questionsByActivity = {} }: Unit
 
     return () => window.clearTimeout(timer);
   }, [
+    drawerOpen,
     canEdit,
-    selectedActivity,
+    liveEditingActivity,
     unit.id,
     actTitle,
     actSubunit,
@@ -177,6 +207,33 @@ export function UnitEditorView({ unit, canEdit, questionsByActivity = {} }: Unit
     actVideoUrl,
     actContent,
   ]);
+
+  const handleCommitActivityReorder = useCallback(
+    async (_reorderedItems: TeacherActivityItem[], orderedIds: string[]) => {
+      setOrderOverride({ baseSignature: baseOrderSignature, ids: orderedIds });
+      const res = await reorderActivitiesByIdsAction(unit.id, orderedIds);
+      if (!res.ok) {
+        setOrderOverride(null);
+        toast({
+          title: 'Gagal menyimpan urutan aktivitas',
+          description: res.error ?? APP_COPY.errors.unexpected,
+          tone: 'error',
+        });
+        return;
+      }
+      toast({ title: 'Urutan aktivitas diperbarui', tone: 'success' });
+      router.refresh();
+    },
+    [baseOrderSignature, unit.id, router, toast],
+  );
+
+  const { draggingId, overId, getHandleProps } = useSortableList({
+    groupId: `unit-activities-${unit.id}`,
+    items: orderedActivities,
+    getId: (a) => a.id,
+    disabled: !canEdit || isPending,
+    onCommitOrder: handleCommitActivityReorder,
+  });
 
   function togglePrerequisite(reqId: string) {
     setPrerequisiteIds((prev) =>
@@ -186,7 +243,6 @@ export function UnitEditorView({ unit, canEdit, questionsByActivity = {} }: Unit
 
   function handleSaveUnit(event: React.FormEvent) {
     event.preventDefault();
-    setFeedback(null);
     const objectives = objectivesText
       .split('\n')
       .map((line) => line.trim())
@@ -208,45 +264,42 @@ export function UnitEditorView({ unit, canEdit, questionsByActivity = {} }: Unit
       });
 
       if (!res.ok) {
-        setFeedback({ ok: false, text: res.error });
+        toast({ title: 'Gagal menyimpan bab', description: res.error, tone: 'error' });
         return;
       }
 
-      setFeedback({
-        ok: true,
-        text: res.resetToDraft
-          ? 'Perubahan unit disimpan. Karena isi unit berubah, status dikembalikan ke Konsep.'
-          : 'Perubahan unit disimpan.',
+      toast({
+        title: 'Identitas bab disimpan',
+        description: res.resetToDraft
+          ? 'Karena isi bab berubah, status dikembalikan ke Konsep untuk diperiksa ulang.'
+          : undefined,
+        tone: 'success',
       });
       router.refresh();
     });
   }
 
   function handleUnitStatus(nextStatus: ContentStatus) {
-    setFeedback(null);
     startTransition(async () => {
       const res = await transitionUnitStatusAction(unit.id, nextStatus);
       setConfirmPublishUnit(false);
       if (!res.ok) {
-        setFeedback({ ok: false, text: res.error ?? APP_COPY.errors.unexpected });
+        toast({
+          title: 'Gagal memperbarui status bab',
+          description: res.error ?? APP_COPY.errors.unexpected,
+          tone: 'error',
+        });
         return;
       }
-      setFeedback({
-        ok: true,
-        text:
-          nextStatus === 'published'
-            ? 'Unit terbit.'
-            : nextStatus === 'verified'
-              ? 'Unit ditandai Sudah diperiksa.'
-              : 'Unit dikembalikan ke Konsep.',
-      });
+      const label = APP_COPY.contentCms.statusLabels[nextStatus];
+      toast({ title: `Status bab diubah menjadi ${label}`, tone: 'success' });
       router.refresh();
     });
   }
 
   function handleCreateActivity(event: React.FormEvent) {
     event.preventDefault();
-    setFeedback(null);
+    setNewActError(null);
     startTransition(async () => {
       const res = await createActivityAction({
         unitId: unit.id,
@@ -257,90 +310,101 @@ export function UnitEditorView({ unit, canEdit, questionsByActivity = {} }: Unit
       });
 
       if (!res.ok) {
-        setFeedback({ ok: false, text: res.error });
+        setNewActError(res.error);
         return;
       }
 
-      setShowNewActivity(false);
+      setNewModalOpen(false);
       setNewActTitle('');
       setNewActVideoUrl('');
-      setFeedback({ ok: true, text: 'Aktivitas baru ditambahkan sebagai Konsep.' });
+      toast({ title: 'Aktivitas baru ditambahkan sebagai Konsep', tone: 'success' });
       router.refresh();
     });
   }
 
-  function handleSaveSelectedActivity(event: React.FormEvent) {
+  function handleSaveDrawerActivity(event: React.FormEvent) {
     event.preventDefault();
-    if (!selectedActivity) return;
-    setFeedback(null);
+    if (!liveEditingActivity) return;
 
     startTransition(async () => {
       const res = await updateActivityAction(unit.id, {
-        activityId: selectedActivity.id,
+        activityId: liveEditingActivity.id,
         title: actTitle,
         subunitCode: actSubunit.trim() || null,
         estMinutes: Math.max(1, Number(actMinutes) || 10),
-        contentJson: selectedActivity.kind === 'VID' ? null : actContent,
-        videoUrl: selectedActivity.kind === 'VID' ? actVideoUrl : null,
+        contentJson: liveEditingActivity.kind === 'VID' ? null : actContent,
+        videoUrl: liveEditingActivity.kind === 'VID' ? actVideoUrl : null,
       });
 
       if (!res.ok) {
-        setFeedback({ ok: false, text: res.error });
+        toast({ title: 'Gagal menyimpan aktivitas', description: res.error, tone: 'error' });
         return;
       }
 
-      setFeedback({
-        ok: true,
-        text: res.resetToDraft
-          ? 'Isi aktivitas disimpan. Status aktivitas dikembalikan ke Konsep agar diperiksa ulang.'
-          : 'Aktivitas disimpan.',
+      lastSavedSnapshotRef.current = JSON.stringify({
+        id: liveEditingActivity.id,
+        title: actTitle,
+        subunit: actSubunit,
+        minutes: actMinutes,
+        videoUrl: actVideoUrl,
+        content: actContent,
+      });
+      setAutosaveState('saved');
+      toast({
+        title: 'Isi aktivitas disimpan',
+        description: res.resetToDraft
+          ? 'Status aktivitas dikembalikan ke Konsep karena isinya berubah.'
+          : undefined,
+        tone: 'success',
       });
       router.refresh();
     });
   }
 
   function handleActivityStatus(activityId: string, nextStatus: ContentStatus) {
-    setFeedback(null);
     startTransition(async () => {
       const res = await transitionActivityStatusAction(unit.id, activityId, nextStatus);
       if (!res.ok) {
-        setFeedback({ ok: false, text: res.error ?? APP_COPY.errors.unexpected });
+        toast({
+          title: 'Gagal mengubah status aktivitas',
+          description: res.error ?? APP_COPY.errors.unexpected,
+          tone: 'error',
+        });
         return;
       }
-      setFeedback({
-        ok: true,
-        text:
-          nextStatus === 'published'
-            ? 'Aktivitas terbit.'
-            : nextStatus === 'verified'
-              ? 'Aktivitas ditandai Sudah diperiksa.'
-              : 'Aktivitas dikembalikan ke Konsep.',
-      });
+      const label = APP_COPY.contentCms.statusLabels[nextStatus];
+      toast({ title: `Status aktivitas diubah menjadi ${label}`, tone: 'success' });
       router.refresh();
     });
   }
 
-  function handleReorderActivity(activityId: string, direction: 'up' | 'down') {
-    setFeedback(null);
+  function handleBulkActivityStatus(nextStatus: ContentStatus) {
+    if (selectedActivityIds.length === 0) return;
     startTransition(async () => {
-      const res = await reorderActivityAction(unit.id, activityId, direction);
+      const res = await bulkTransitionActivitiesAction(unit.id, selectedActivityIds, nextStatus);
       if (!res.ok) {
-        setFeedback({ ok: false, text: res.error ?? APP_COPY.errors.unexpected });
-      } else {
-        router.refresh();
+        toast({ title: 'Gagal mengubah status massal', description: res.error, tone: 'error' });
+        return;
       }
+      const label = APP_COPY.contentCms.statusLabels[nextStatus];
+      toast({
+        title: `${res.updatedCount} aktivitas diubah ke ${label}`,
+        description: res.skippedCount > 0 ? `${res.skippedCount} aktivitas dilewati.` : undefined,
+        tone: res.updatedCount > 0 ? 'success' : 'warning',
+      });
+      setSelectedActivityIds([]);
+      router.refresh();
     });
   }
 
   function handleDuplicateActivity(act: TeacherActivityItem) {
-    setFeedback(null);
     startTransition(async () => {
       const res = await duplicateActivityAction(unit.id, act.id);
       if (!res.ok) {
-        setFeedback({ ok: false, text: res.error });
+        toast({ title: 'Gagal menduplikasi aktivitas', description: res.error, tone: 'error' });
         return;
       }
-      setFeedback({ ok: true, text: `Aktivitas "${act.title}" diduplikasi.` });
+      toast({ title: `Aktivitas "${act.title}" diduplikasi`, tone: 'success' });
       router.refresh();
     });
   }
@@ -348,59 +412,79 @@ export function UnitEditorView({ unit, canEdit, questionsByActivity = {} }: Unit
   function handleConfirmDeleteActivity() {
     if (!activityToDelete) return;
     const target = activityToDelete;
-    setFeedback(null);
-    startTransition(async () => {
-      const res = await deleteActivityAction(unit.id, target.id);
-      setActivityToDelete(null);
-      if (!res.ok) {
-        setFeedback({ ok: false, text: res.error ?? APP_COPY.errors.unexpected });
-        return;
-      }
-      setFeedback({ ok: true, text: `Aktivitas "${target.title}" dihapus.` });
-      router.refresh();
+    setActivityToDelete(null);
+    setHiddenActivityIds((prev) => [...prev, target.id]);
+    setSelectedActivityIds((prev) => prev.filter((id) => id !== target.id));
+    if (liveEditingActivity?.id === target.id) {
+      setDrawerOpen(false);
+    }
+
+    scheduleUndoableAction({
+      label: `Aktivitas "${target.title}" dihapus`,
+      description: 'Aktivitas akan dihapus permanen dalam 5 detik.',
+      onUndo: () => {
+        setHiddenActivityIds((prev) => prev.filter((id) => id !== target.id));
+      },
+      onCommit: async () => {
+        const res = await deleteActivityAction(unit.id, target.id);
+        if (!res.ok) {
+          setHiddenActivityIds((prev) => prev.filter((id) => id !== target.id));
+          toast({
+            title: 'Gagal menghapus aktivitas',
+            description: res.error ?? APP_COPY.errors.unexpected,
+            tone: 'error',
+          });
+          return;
+        }
+        router.refresh();
+      },
     });
+  }
+
+  const allSelected =
+    orderedActivities.length > 0 &&
+    orderedActivities.every((a) => selectedActivityIds.includes(a.id));
+
+  function toggleSelectAllActivities() {
+    if (allSelected) {
+      setSelectedActivityIds([]);
+    } else {
+      setSelectedActivityIds(orderedActivities.map((a) => a.id));
+    }
   }
 
   const otherUnits = unit.allUnitsSummary.filter((u) => u.id !== unit.id);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      {/* Bilah navigasi atas */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           href="/guru/konten"
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--paper)]"
+          className="inline-flex min-h-[42px] items-center gap-2 rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 text-sm font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--surface-soft)]"
         >
-          <ArrowLeft size={16} strokeWidth={1.75} aria-hidden="true" />
-          <span>Kembali ke daftar unit</span>
+          <ArrowLeft size={16} strokeWidth={1.8} aria-hidden="true" />
+          <span>Daftar bab</span>
         </Link>
 
         <div className="flex flex-wrap items-center gap-2">
           {canEdit && (
-            <>
-              <a
-                href={`/api/ekspor/konten?format=xlsx&unitId=${unit.id}`}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--paper)]"
-              >
-                <Download size={16} strokeWidth={1.75} aria-hidden="true" />
-                <span>Ekspor XLSX</span>
-              </a>
-              <a
-                href={`/api/ekspor/konten?format=csv&unitId=${unit.id}`}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--paper)]"
-              >
-                <Download size={16} strokeWidth={1.75} aria-hidden="true" />
-                <span>Ekspor CSV</span>
-              </a>
-            </>
+            <a
+              href={`/api/ekspor/konten?format=xlsx&unitId=${unit.id}`}
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 text-sm font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--surface-soft)]"
+            >
+              <Download size={16} strokeWidth={1.8} aria-hidden="true" />
+              <span>Ekspor Excel (.xlsx)</span>
+            </a>
           )}
 
           {unit.status === 'published' && unit.isPublic && (
             <Link
               href={`/unit/${unit.code}`}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-[var(--forest)] bg-[var(--forest-soft)] px-3.5 text-sm font-semibold text-[var(--forest)]"
+              className="inline-flex min-h-[42px] items-center gap-2 rounded-[12px] border border-[var(--forest)] bg-[var(--forest-soft)] px-3.5 text-sm font-semibold text-[var(--forest)]"
             >
-              <Globe size={16} strokeWidth={1.75} aria-hidden="true" />
-              <span>Buka halaman publik</span>
+              <Globe size={16} strokeWidth={1.8} aria-hidden="true" />
+              <span>Halaman publik</span>
             </Link>
           )}
         </div>
@@ -412,18 +496,17 @@ export function UnitEditorView({ unit, canEdit, questionsByActivity = {} }: Unit
         </StatusBanner>
       )}
 
-      {feedback && <StatusBanner tone={feedback.ok ? 'ok' : 'bad'}>{feedback.text}</StatusBanner>}
-
-      {/* Bilah Status Unit */}
+      {/* Bilah Status Bab */}
       <section
-        aria-label="Status penerbitan unit"
-        className="flex flex-wrap items-center justify-between gap-4 rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-5"
+        aria-label="Status penerbitan bab"
+        className="flex flex-wrap items-center justify-between gap-4 rounded-[18px] border border-[var(--line)] bg-[var(--surface)] px-5 py-4"
       >
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2.5">
             <ContentStatusChip status={unit.status} />
             <span className="tabular-nums text-sm font-semibold text-[var(--ink-muted)]">
-              {unit.code} · Kelas {unit.grade}
+              {unit.code} · Kelas {unit.grade === 10 ? 'X' : unit.grade === 11 ? 'XI' : 'XII'} ·{' '}
+              {unit.estMinutes} menit
             </span>
           </div>
           {unit.verifiedAt && (
@@ -442,7 +525,7 @@ export function UnitEditorView({ unit, canEdit, questionsByActivity = {} }: Unit
                 disabled={isPending}
                 onClick={() => handleUnitStatus('verified')}
               >
-                <CheckCircle2 size={16} strokeWidth={1.75} aria-hidden="true" />
+                <CheckCircle2 size={16} strokeWidth={1.8} aria-hidden="true" />
                 <span>{APP_COPY.contentCms.actions.verify}</span>
               </Button>
             )}
@@ -454,7 +537,7 @@ export function UnitEditorView({ unit, canEdit, questionsByActivity = {} }: Unit
                 disabled={isPending}
                 onClick={() => setConfirmPublishUnit(true)}
               >
-                <Globe size={16} strokeWidth={1.75} aria-hidden="true" />
+                <Globe size={16} strokeWidth={1.8} aria-hidden="true" />
                 <span>{APP_COPY.contentCms.actions.publish}</span>
               </Button>
             )}
@@ -466,7 +549,7 @@ export function UnitEditorView({ unit, canEdit, questionsByActivity = {} }: Unit
                 disabled={isPending}
                 onClick={() => handleUnitStatus('draft')}
               >
-                <RotateCcw size={15} strokeWidth={1.75} aria-hidden="true" />
+                <RotateCcw size={15} strokeWidth={1.8} aria-hidden="true" />
                 <span>{APP_COPY.contentCms.actions.revertDraft}</span>
               </Button>
             )}
@@ -474,422 +557,529 @@ export function UnitEditorView({ unit, canEdit, questionsByActivity = {} }: Unit
         )}
       </section>
 
-      {/* Detail & Prasyarat Unit */}
-      <form
-        onSubmit={handleSaveUnit}
-        className="space-y-5 rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-5"
+      {/* 2 Tab Bersih Editor Bab */}
+      <div
+        role="tablist"
+        aria-label="Bagian penyuntingan bab"
+        className="inline-flex flex-wrap gap-1.5 rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-1.5"
       >
-        <h2 className="font-display text-xl font-bold text-[var(--ink)]">
-          Identitas & prasyarat unit
-        </h2>
-
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
-          <TextField
-            id="edit-unit-code"
-            label="Kode unit"
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            disabled={!canEdit}
-            required
-          />
-
-          <div className="space-y-1.5">
-            <label
-              htmlFor="edit-unit-grade"
-              className="block text-sm font-semibold text-[var(--ink)]"
-            >
-              Kelas
-            </label>
-            <select
-              id="edit-unit-grade"
-              value={grade}
-              disabled={!canEdit}
-              onChange={(e) => setGrade(Number(e.target.value) as 10 | 11 | 12)}
-              className="min-h-[48px] w-full rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 text-base text-[var(--ink)]"
-            >
-              <option value={10}>Kelas X</option>
-              <option value={11}>Kelas XI</option>
-              <option value={12}>Kelas XII</option>
-            </select>
-          </div>
-
-          <TextField
-            id="edit-unit-minutes"
-            label="Estimasi menit"
-            type="number"
-            min={5}
-            max={600}
-            value={estMinutes}
-            onChange={(e) => setEstMinutes(e.target.value)}
-            disabled={!canEdit}
-            required
-          />
-
-          <TextField
-            id="edit-unit-year"
-            label="Label tahun (opsional)"
-            type="number"
-            min={2020}
-            max={2100}
-            value={yearLabel}
-            onChange={(e) => setYearLabel(e.target.value)}
-            disabled={!canEdit}
-            placeholder="Mis. 2026"
-          />
-        </div>
-
-        <TextField
-          id="edit-unit-title"
-          label="Judul unit"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          disabled={!canEdit}
-          required
-        />
-
-        <div className="space-y-1.5">
-          <label
-            htmlFor="edit-unit-summary"
-            className="block text-sm font-semibold text-[var(--ink)]"
-          >
-            Ringkasan unit
-          </label>
-          <textarea
-            id="edit-unit-summary"
-            rows={2}
-            disabled={!canEdit}
-            value={summary}
-            onChange={(e) => setSummary(e.target.value)}
-            className="w-full rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 py-2.5 text-base text-[var(--ink)]"
-          />
-        </div>
-
-        <div className="space-y-1.5">
-          <label
-            htmlFor="edit-unit-objectives"
-            className="block text-sm font-semibold text-[var(--ink)]"
-          >
-            Tujuan pembelajaran (satu tujuan per baris)
-          </label>
-          <textarea
-            id="edit-unit-objectives"
-            rows={3}
-            disabled={!canEdit}
-            value={objectivesText}
-            onChange={(e) => setObjectivesText(e.target.value)}
-            placeholder="Siswa mampu menjelaskan sifat dasar eksponen..."
-            className="w-full rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 py-2.5 text-base text-[var(--ink)]"
-          />
-        </div>
-
-        <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2.5 text-sm font-medium text-[var(--ink)]">
-          <input
-            type="checkbox"
-            disabled={!canEdit}
-            checked={isPublic}
-            onChange={(e) => setIsPublic(e.target.checked)}
-            className="h-5 w-5 rounded border-[var(--line-strong)]"
-          />
-          <span>Unit terbuka (materi dapat dibaca tamu publik tanpa akun)</span>
-        </label>
-
-        <div className="space-y-2">
-          <p className="text-sm font-semibold text-[var(--ink)]">
-            Prasyarat lunak (penanda bantu, tidak mengunci)
-          </p>
-          <div className="flex max-h-40 flex-wrap gap-2 overflow-y-auto rounded-[12px] border border-[var(--line)] bg-[var(--paper)] p-3">
-            {otherUnits.map((item) => {
-              const selected = prerequisiteIds.includes(item.id);
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  disabled={!canEdit}
-                  onClick={() => togglePrerequisite(item.id)}
-                  aria-pressed={selected}
-                  className={[
-                    'min-h-[44px] rounded-[10px] border px-3 text-xs font-semibold transition-colors duration-120',
-                    selected
-                      ? 'border-[var(--forest)] bg-[var(--forest-soft)] text-[var(--forest)]'
-                      : 'border-[var(--line)] bg-[var(--surface)] text-[var(--ink-muted)]',
-                  ].join(' ')}
-                >
-                  {item.code} · {item.title}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {canEdit && (
-          <Button type="submit" loading={isPending} loadingText="Menyimpan...">
-            {APP_COPY.contentCms.actions.save}
-          </Button>
-        )}
-      </form>
-
-      {/* Daftar Aktivitas Unit */}
-      <section
-        aria-labelledby="activities-heading"
-        className="space-y-4 rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-5"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id="activities-heading" className="font-display text-xl font-bold text-[var(--ink)]">
-            Aktivitas dalam unit ({unit.activities.length})
-          </h2>
-
-          {canEdit && (
-            <Button
+        {(
+          [
+            {
+              key: 'activities',
+              label: `Aktivitas & Bank Soal (${orderedActivities.length})`,
+            },
+            { key: 'metadata', label: 'Identitas & Prasyarat Bab' },
+          ] as const
+        ).map((tab) => {
+          const selected = activeTab === tab.key;
+          return (
+            <button
+              key={tab.key}
               type="button"
-              variant="secondary"
-              onClick={() => setShowNewActivity((prev) => !prev)}
+              role="tab"
+              aria-selected={selected}
+              onClick={() => setActiveTab(tab.key)}
+              className={[
+                'relative inline-flex min-h-[42px] items-center rounded-[11px] px-4 py-1.5 text-sm font-semibold transition-colors',
+                selected
+                  ? 'text-[var(--on-forest)]'
+                  : 'text-[var(--ink-muted)] hover:bg-[var(--surface-soft)] hover:text-[var(--ink)]',
+              ].join(' ')}
             >
-              <Plus size={16} strokeWidth={1.75} aria-hidden="true" />
-              <span>Tambah aktivitas</span>
-            </Button>
-          )}
-        </div>
+              {selected && (
+                <motion.span
+                  layoutId="unit-editor-tabs"
+                  transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                  aria-hidden="true"
+                  className="absolute inset-0 rounded-[11px] bg-[var(--forest)]"
+                />
+              )}
+              <span className="relative z-10">{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
 
-        {showNewActivity && canEdit && (
-          <form
-            onSubmit={handleCreateActivity}
-            className="space-y-3 rounded-[12px] border border-[var(--forest)] bg-[var(--paper)] p-4"
-          >
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="new-act-kind"
-                  className="block text-sm font-semibold text-[var(--ink)]"
-                >
-                  Jenis
+      {/* Tab 1: Aktivitas & Bank Soal */}
+      {activeTab === 'activities' && (
+        <section
+          aria-labelledby="activities-heading"
+          className="space-y-4 rounded-[20px] border border-[var(--line)] bg-[var(--surface)] p-5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              {canEdit && orderedActivities.length > 0 && (
+                <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-[10px] border border-[var(--line)] bg-[var(--surface-soft)] px-3 text-xs font-semibold text-[var(--ink)]">
+                  <input
+                    type="checkbox"
+                    checked={allSelected}
+                    onChange={toggleSelectAllActivities}
+                    className="h-4 w-4 rounded accent-[var(--forest)]"
+                  />
+                  <span>Pilih semua</span>
                 </label>
-                <select
-                  id="new-act-kind"
-                  value={newActKind}
-                  onChange={(e) => setNewActKind(e.target.value as 'MAT' | 'EX' | 'REF' | 'VID')}
-                  className="min-h-[48px] w-full rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-base text-[var(--ink)]"
+              )}
+              <div>
+                <h2
+                  id="activities-heading"
+                  className="font-display text-lg font-bold text-[var(--ink)]"
                 >
-                  <option value="MAT">Materi (MAT)</option>
-                  <option value="EX">Contoh terbimbing (EX)</option>
-                  <option value="REF">Refleksi (REF)</option>
-                  <option value="VID">Video tautan (VID)</option>
-                </select>
+                  Alur aktivitas dalam bab
+                </h2>
+                <p className="text-xs text-[var(--ink-muted)]">
+                  Seret handle untuk mengatur urutan, atau klik aktivitas untuk menyunting materi /
+                  soal di panel kanan.
+                </p>
               </div>
-
-              <TextField
-                id="new-act-title"
-                label="Judul aktivitas"
-                value={newActTitle}
-                onChange={(e) => setNewActTitle(e.target.value)}
-                required
-              />
-
-              <TextField
-                id="new-act-minutes"
-                label="Estimasi menit"
-                type="number"
-                min={1}
-                max={240}
-                value={newActMinutes}
-                onChange={(e) => setNewActMinutes(e.target.value)}
-                required
-              />
             </div>
 
-            {newActKind === 'VID' && (
-              <TextField
-                id="new-act-video"
-                label="URL Video (HTTPS)"
-                value={newActVideoUrl}
-                onChange={(e) => setNewActVideoUrl(e.target.value)}
-                placeholder="https://..."
-              />
+            {canEdit && (
+              <Button type="button" variant="primary" onClick={() => setNewModalOpen(true)}>
+                <Plus size={16} strokeWidth={1.9} aria-hidden="true" />
+                <span>Tambah aktivitas</span>
+              </Button>
             )}
+          </div>
 
-            <div className="flex flex-wrap gap-2">
-              <Button type="submit" loading={isPending}>
-                Simpan aktivitas
-              </Button>
-              <Button type="button" variant="secondary" onClick={() => setShowNewActivity(false)}>
-                Batal
-              </Button>
+          {/* Bilah Bulk Action Aktivitas */}
+          {canEdit && selectedActivityIds.length > 0 && (
+            <div
+              role="region"
+              aria-label="Aksi massal aktivitas terpilih"
+              className="animate-nala-pop-in flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-[var(--forest)] bg-[var(--forest-soft)] px-4 py-2.5"
+            >
+              <span className="tabular-nums text-sm font-bold text-[var(--forest)]">
+                {selectedActivityIds.length} aktivitas dipilih
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={isPending}
+                  onClick={() => handleBulkActivityStatus('verified')}
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[10px] border border-[var(--forest)] bg-[var(--surface)] px-3 text-xs font-bold text-[var(--forest)]"
+                >
+                  <CheckCircle2 size={14} strokeWidth={1.8} aria-hidden="true" />
+                  <span>Tandai diperiksa</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isPending}
+                  onClick={() => handleBulkActivityStatus('published')}
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[10px] bg-[var(--forest)] px-3 text-xs font-bold text-[var(--on-forest)]"
+                >
+                  <Globe size={14} strokeWidth={1.8} aria-hidden="true" />
+                  <span>Terbitkan</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isPending}
+                  onClick={() => handleBulkActivityStatus('draft')}
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--ink)]"
+                >
+                  <RotateCcw size={14} strokeWidth={1.8} aria-hidden="true" />
+                  <span>Ke Konsep</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedActivityIds([])}
+                  className="inline-flex min-h-[36px] items-center rounded-[10px] px-2.5 text-xs font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                >
+                  Batal pilih
+                </button>
+              </div>
             </div>
-          </form>
-        )}
+          )}
 
-        <div className="space-y-2.5">
-          {unit.activities.map((act, idx) => {
-            const isSelected = selectedActivity?.id === act.id;
-            const quizNeedsAutoQuestion = act.kind === 'QUIZ' && act.automaticQuestions < 1;
+          {orderedActivities.length === 0 ? (
+            <div className="rounded-[14px] border border-dashed border-[var(--line-strong)] bg-[var(--surface-soft)] p-6 text-center text-sm text-[var(--ink-muted)]">
+              Belum ada aktivitas pada bab ini.
+            </div>
+          ) : (
+            <div className="divide-y divide-[var(--line)] overflow-hidden rounded-[16px] border border-[var(--line)] bg-[var(--surface-soft)]/40">
+              {orderedActivities.map((act, idx) => {
+                const isSelected = drawerOpen && liveEditingActivity?.id === act.id;
+                const isChecked = selectedActivityIds.includes(act.id);
+                const quizNeedsAutoQuestion = act.kind === 'QUIZ' && act.automaticQuestions < 1;
+                const levelShort = act.level ? MASTERY_LEVEL_META[act.level].shortLabel : null;
 
-            return (
-              <div
-                key={act.id}
-                className={[
-                  'flex flex-col gap-3 rounded-[14px] border p-4 sm:flex-row sm:items-center sm:justify-between',
-                  isSelected
-                    ? 'border-[var(--forest)] bg-[var(--forest-soft)]/50'
-                    : 'border-[var(--line)] bg-[var(--paper)]',
-                ].join(' ')}
-              >
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-full border border-[var(--line)] bg-[var(--surface)] px-2.5 py-0.5 text-xs font-semibold text-[var(--ink)]">
-                      {KIND_BADGES[act.kind]}
-                      {act.level ? ` · ${act.level}` : ''}
-                    </span>
-                    <ContentStatusChip status={act.status} />
-                  </div>
-
-                  <p className="font-display text-base font-bold text-[var(--ink)]">{act.title}</p>
-
-                  {act.kind === 'QUIZ' && (
-                    <p className="text-xs text-[var(--ink-muted)]">
-                      {act.automaticQuestions} soal otomatis · {act.essayQuestions} uraian
-                      {quizNeedsAutoQuestion
-                        ? ' — wajib minimal 1 soal otomatis sebelum diperiksa/terbit.'
-                        : ''}
-                    </p>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => selectActivityForEditing(act)}
-                    className="inline-flex min-h-[44px] items-center rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--forest-soft)]"
+                return (
+                  <div
+                    key={act.id}
+                    data-sortable-group={`unit-activities-${unit.id}`}
+                    data-sortable-id={act.id}
+                    className={[
+                      'flex flex-col gap-3 px-4 py-3.5 transition-colors lg:flex-row lg:items-center lg:justify-between',
+                      isSelected
+                        ? 'bg-[var(--forest-soft)]/70'
+                        : isChecked
+                          ? 'bg-[var(--forest-soft)]/35'
+                          : 'bg-[var(--surface)] hover:bg-[var(--surface-soft)]/70',
+                      draggingId === act.id ? 'opacity-60' : '',
+                      overId === act.id && draggingId
+                        ? 'ring-2 ring-inset ring-[var(--forest)]'
+                        : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
                   >
-                    {act.kind === 'QUIZ' ? 'Detail' : canEdit ? 'Sunting isi' : 'Lihat isi'}
-                  </button>
+                    <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                      {canEdit && (
+                        <div className="flex items-center gap-1 pt-0.5">
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() =>
+                              setSelectedActivityIds((prev) =>
+                                prev.includes(act.id)
+                                  ? prev.filter((id) => id !== act.id)
+                                  : [...prev, act.id],
+                              )
+                            }
+                            aria-label={`Pilih aktivitas ${act.title}`}
+                            className="h-4 w-4 rounded accent-[var(--forest)]"
+                          />
+                          <button
+                            {...getHandleProps(act.id, act.title)}
+                            className="touch-none inline-flex h-8 w-8 shrink-0 cursor-grab items-center justify-center rounded-[8px] text-[var(--ink-muted)] hover:bg-[var(--surface-soft)] hover:text-[var(--ink)] active:cursor-grabbing"
+                          >
+                            <GripVertical size={16} strokeWidth={1.8} aria-hidden="true" />
+                          </button>
+                        </div>
+                      )}
 
-                  <button
-                    type="button"
-                    onClick={() => setPreviewActivity(act)}
-                    aria-label={`Pratinjau ${act.title}`}
-                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--forest-soft)]"
-                  >
-                    <Eye size={14} strokeWidth={1.75} aria-hidden="true" />
-                    <span>Pratinjau</span>
-                  </button>
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="tabular-nums text-xs font-bold text-[var(--ink-muted)]">
+                            #{idx + 1}
+                          </span>
+                          <span className="rounded-full border border-[var(--line)] bg-[var(--surface-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--ink)]">
+                            {KIND_BADGES[act.kind]}
+                            {levelShort ? ` · ${levelShort}` : ''}
+                          </span>
+                          <ContentStatusChip status={act.status} />
+                          <span className="tabular-nums text-xs text-[var(--ink-muted)]">
+                            {act.estMinutes} menit
+                          </span>
+                        </div>
 
-                  {canEdit && (
-                    <>
-                      {act.status === 'draft' && (
-                        <button
-                          type="button"
-                          disabled={isPending || quizNeedsAutoQuestion}
-                          onClick={() => handleActivityStatus(act.id, 'verified')}
-                          title={
-                            quizNeedsAutoQuestion
-                              ? 'Tambahkan minimal 1 soal otomatis dulu'
-                              : undefined
-                          }
-                          className="inline-flex min-h-[44px] items-center rounded-[10px] border border-[var(--forest)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--forest)] disabled:opacity-45"
-                        >
-                          Periksa
-                        </button>
-                      )}
-                      {act.status === 'verified' && (
-                        <button
-                          type="button"
-                          disabled={isPending || quizNeedsAutoQuestion}
-                          onClick={() => handleActivityStatus(act.id, 'published')}
-                          className="inline-flex min-h-[44px] items-center rounded-[10px] border border-[var(--forest)] bg-[var(--forest)] px-3 text-xs font-semibold text-[var(--on-forest)] disabled:opacity-45"
-                        >
-                          Terbitkan
-                        </button>
-                      )}
-                      {act.status !== 'draft' && (
-                        <button
-                          type="button"
-                          disabled={isPending}
-                          onClick={() => handleActivityStatus(act.id, 'draft')}
-                          className="inline-flex min-h-[44px] items-center rounded-[10px] border border-[var(--line)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--ink-muted)]"
-                        >
-                          Ke Konsep
-                        </button>
-                      )}
+                        <p className="font-display text-base font-bold text-[var(--ink)]">
+                          {act.title}
+                        </p>
+
+                        {act.kind === 'QUIZ' && (
+                          <p className="text-xs text-[var(--ink-muted)]">
+                            {act.automaticQuestions} soal otomatis · {act.essayQuestions} uraian
+                            {quizNeedsAutoQuestion
+                              ? ' — wajib minimal 1 soal otomatis sebelum diperiksa/terbit.'
+                              : ''}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={() => handleReorderActivity(act.id, 'up')}
-                        disabled={isPending || idx === 0}
-                        aria-label={`Naikkan ${act.title}`}
-                        className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[10px] border border-[var(--line)] bg-[var(--surface)] disabled:opacity-40"
+                        onClick={() => openActivityDrawer(act)}
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[10px] border border-[var(--forest)] bg-[var(--forest-soft)] px-3 text-xs font-bold text-[var(--forest)] transition-colors hover:bg-[var(--forest)] hover:text-[var(--on-forest)]"
                       >
-                        <ArrowUp size={15} strokeWidth={1.75} aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleReorderActivity(act.id, 'down')}
-                        disabled={isPending || idx === unit.activities.length - 1}
-                        aria-label={`Turunkan ${act.title}`}
-                        className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[10px] border border-[var(--line)] bg-[var(--surface)] disabled:opacity-40"
-                      >
-                        <ArrowDown size={15} strokeWidth={1.75} aria-hidden="true" />
+                        <Pencil size={13} strokeWidth={1.8} aria-hidden="true" />
+                        <span>
+                          {act.kind === 'QUIZ'
+                            ? 'Kelola soal'
+                            : canEdit
+                              ? 'Sunting isi'
+                              : 'Lihat isi'}
+                        </span>
                       </button>
 
-                      {act.kind !== 'QUIZ' && (
+                      <button
+                        type="button"
+                        onClick={() => setPreviewActivity(act)}
+                        aria-label={`Pratinjau ${act.title}`}
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--surface-soft)]"
+                      >
+                        <Eye size={14} strokeWidth={1.8} aria-hidden="true" />
+                        <span>Pratinjau</span>
+                      </button>
+
+                      {canEdit && (
                         <>
-                          <button
-                            type="button"
-                            onClick={() => handleDuplicateActivity(act)}
-                            disabled={isPending}
-                            aria-label={`Duplikasi ${act.title}`}
-                            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[10px] border border-[var(--line)] bg-[var(--surface)]"
-                          >
-                            <Copy size={15} strokeWidth={1.75} aria-hidden="true" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setActivityToDelete(act)}
-                            disabled={isPending}
-                            aria-label={`Hapus ${act.title}`}
-                            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[10px] border border-[var(--bad)] bg-[var(--bad-soft)] text-[var(--bad)]"
-                          >
-                            <Trash2 size={15} strokeWidth={1.75} aria-hidden="true" />
-                          </button>
+                          {act.status === 'draft' && (
+                            <button
+                              type="button"
+                              disabled={isPending || quizNeedsAutoQuestion}
+                              onClick={() => handleActivityStatus(act.id, 'verified')}
+                              title={
+                                quizNeedsAutoQuestion
+                                  ? 'Tambahkan minimal 1 soal otomatis dulu'
+                                  : undefined
+                              }
+                              className="inline-flex min-h-[38px] items-center rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 text-xs font-semibold text-[var(--forest)] disabled:opacity-45"
+                            >
+                              Periksa
+                            </button>
+                          )}
+                          {act.status === 'verified' && (
+                            <button
+                              type="button"
+                              disabled={isPending || quizNeedsAutoQuestion}
+                              onClick={() => handleActivityStatus(act.id, 'published')}
+                              className="inline-flex min-h-[38px] items-center rounded-[10px] bg-[var(--forest)] px-2.5 text-xs font-semibold text-[var(--on-forest)] disabled:opacity-45"
+                            >
+                              Terbitkan
+                            </button>
+                          )}
+                          {act.status !== 'draft' && (
+                            <button
+                              type="button"
+                              disabled={isPending}
+                              onClick={() => handleActivityStatus(act.id, 'draft')}
+                              className="inline-flex min-h-[38px] items-center rounded-[10px] border border-[var(--line)] bg-[var(--surface)] px-2.5 text-xs font-semibold text-[var(--ink-muted)]"
+                            >
+                              Ke Konsep
+                            </button>
+                          )}
+                          {act.kind !== 'QUIZ' && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleDuplicateActivity(act)}
+                                disabled={isPending}
+                                aria-label={`Duplikasi ${act.title}`}
+                                className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-[10px] border border-[var(--line)] bg-[var(--surface)]"
+                              >
+                                <Copy size={14} strokeWidth={1.8} aria-hidden="true" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setActivityToDelete(act)}
+                                disabled={isPending}
+                                aria-label={`Hapus ${act.title}`}
+                                className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-[10px] border border-[var(--bad)]/40 bg-[var(--bad-soft)] text-[var(--bad)]"
+                              >
+                                <Trash2 size={14} strokeWidth={1.8} aria-hidden="true" />
+                              </button>
+                            </>
+                          )}
                         </>
                       )}
-                    </>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* Editor Isi Aktivitas Terpilih */}
-      {selectedActivity && selectedActivity.kind !== 'QUIZ' && (
-        <form
-          onSubmit={handleSaveSelectedActivity}
-          className="space-y-4 rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-5"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-3">
-            <div>
-              <h2 className="font-display text-xl font-bold text-[var(--ink)]">
-                Penyuntingan {KIND_BADGES[selectedActivity.kind]}
-              </h2>
-              <p className="text-xs text-[var(--ink-muted)]">
-                Susun blok materi dan rumus visual tanpa menulis kode LaTeX.
-              </p>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
-            <div className="flex flex-wrap items-center gap-2.5">
-              {canEdit && autosaveState !== 'idle' && (
-                <span className="rounded-full border border-[var(--line)] bg-[var(--paper)] px-3 py-1 text-xs font-semibold text-[var(--ink-muted)]">
-                  {autosaveState === 'saving'
-                    ? 'Menyimpan otomatis...'
-                    : autosaveState === 'saved'
-                      ? 'Tersimpan otomatis'
-                      : 'Perubahan belum disimpan'}
-                </span>
-              )}
+          )}
+        </section>
+      )}
+
+      {/* Tab 2: Identitas & Prasyarat Bab */}
+      {activeTab === 'metadata' && (
+        <form
+          onSubmit={handleSaveUnit}
+          className="space-y-5 rounded-[20px] border border-[var(--line)] bg-[var(--surface)] p-5 sm:p-6"
+        >
+          <h2 className="font-display text-lg font-bold text-[var(--ink)]">
+            Identitas & prasyarat bab
+          </h2>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <TextField
+              id="edit-unit-code"
+              label="Kode bab"
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              disabled={!canEdit}
+              required
+            />
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="edit-unit-grade"
+                className="block text-sm font-semibold text-[var(--ink)]"
+              >
+                Kelas
+              </label>
+              <select
+                id="edit-unit-grade"
+                value={grade}
+                disabled={!canEdit}
+                onChange={(e) => setGrade(Number(e.target.value) as 10 | 11 | 12)}
+                className="min-h-[48px] w-full rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 text-base text-[var(--ink)]"
+              >
+                <option value={10}>Kelas X</option>
+                <option value={11}>Kelas XI</option>
+                <option value={12}>Kelas XII</option>
+              </select>
+            </div>
+
+            <TextField
+              id="edit-unit-minutes"
+              label="Estimasi menit"
+              type="number"
+              min={5}
+              max={600}
+              value={estMinutes}
+              onChange={(e) => setEstMinutes(e.target.value)}
+              disabled={!canEdit}
+              required
+            />
+
+            <TextField
+              id="edit-unit-year"
+              label="Label tahun (opsional)"
+              type="number"
+              min={2020}
+              max={2100}
+              value={yearLabel}
+              onChange={(e) => setYearLabel(e.target.value)}
+              disabled={!canEdit}
+              placeholder="Mis. 2026"
+            />
+          </div>
+
+          <TextField
+            id="edit-unit-title"
+            label="Judul bab"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            disabled={!canEdit}
+            required
+          />
+
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="edit-unit-summary"
+                className="block text-sm font-semibold text-[var(--ink)]"
+              >
+                Ringkasan bab
+              </label>
+              <textarea
+                id="edit-unit-summary"
+                rows={4}
+                disabled={!canEdit}
+                value={summary}
+                onChange={(e) => setSummary(e.target.value)}
+                className="w-full rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 py-2.5 text-sm text-[var(--ink)]"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="edit-unit-objectives"
+                className="block text-sm font-semibold text-[var(--ink)]"
+              >
+                Tujuan pembelajaran (satu tujuan per baris)
+              </label>
+              <textarea
+                id="edit-unit-objectives"
+                rows={4}
+                disabled={!canEdit}
+                value={objectivesText}
+                onChange={(e) => setObjectivesText(e.target.value)}
+                placeholder="Siswa mampu menjelaskan sifat dasar eksponen..."
+                className="w-full rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 py-2.5 text-sm text-[var(--ink)]"
+              />
+            </div>
+          </div>
+
+          <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-2.5 text-sm font-medium text-[var(--ink)]">
+            <input
+              type="checkbox"
+              disabled={!canEdit}
+              checked={isPublic}
+              onChange={(e) => setIsPublic(e.target.checked)}
+              className="h-4 w-4 rounded accent-[var(--forest)]"
+            />
+            <span>Bab terbuka (materi dapat dibaca tamu publik tanpa akun)</span>
+          </label>
+
+          <div className="space-y-2">
+            <p className="text-sm font-semibold text-[var(--ink)]">
+              Prasyarat lunak (penanda bantu, tidak mengunci)
+            </p>
+            <div className="flex max-h-40 flex-wrap gap-2 overflow-y-auto rounded-[12px] border border-[var(--line)] bg-[var(--surface-soft)] p-3">
+              {otherUnits.map((item) => {
+                const selected = prerequisiteIds.includes(item.id);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    disabled={!canEdit}
+                    onClick={() => togglePrerequisite(item.id)}
+                    aria-pressed={selected}
+                    className={[
+                      'min-h-[38px] rounded-[10px] border px-3 text-xs font-semibold transition-colors',
+                      selected
+                        ? 'border-[var(--forest)] bg-[var(--forest-soft)] text-[var(--forest)]'
+                        : 'border-[var(--line)] bg-[var(--surface)] text-[var(--ink-muted)]',
+                    ].join(' ')}
+                  >
+                    {item.code} · {item.title}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {canEdit && (
+            <Button type="submit" loading={isPending} loadingText="Menyimpan...">
+              {APP_COPY.contentCms.actions.save}
+            </Button>
+          )}
+        </form>
+      )}
+
+      {/* SideDrawer Editor Materi (TipTap + MathLive) atau Bank Soal */}
+      <SideDrawer
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        title={
+          liveEditingActivity
+            ? liveEditingActivity.kind === 'QUIZ'
+              ? `Bank Soal · ${liveEditingActivity.title}`
+              : `Sunting ${KIND_BADGES[liveEditingActivity.kind]} · ${liveEditingActivity.title}`
+            : 'Editor aktivitas'
+        }
+        subtitle={
+          liveEditingActivity?.kind === 'QUIZ'
+            ? 'Kelola butir soal, kunci otomatis, pembahasan, dan rubrik uraian.'
+            : 'Susun blok materi dan rumus visual tanpa menulis kode LaTeX.'
+        }
+        width="xl"
+      >
+        {liveEditingActivity && liveEditingActivity.kind === 'QUIZ' ? (
+          <QuizQuestionsManager
+            unitId={unit.id}
+            activity={liveEditingActivity}
+            questions={questionsByActivity[liveEditingActivity.id] ?? []}
+            canEdit={canEdit}
+            onPreviewQuiz={() => setPreviewActivity(liveEditingActivity)}
+          />
+        ) : liveEditingActivity ? (
+          <form onSubmit={handleSaveDrawerActivity} className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] pb-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <ContentStatusChip status={liveEditingActivity.status} />
+                {canEdit && autosaveState !== 'idle' && (
+                  <span className="rounded-full border border-[var(--line)] bg-[var(--surface-soft)] px-3 py-1 text-xs font-semibold text-[var(--ink-muted)]">
+                    {autosaveState === 'saving'
+                      ? 'Menyimpan otomatis...'
+                      : autosaveState === 'saved'
+                        ? 'Tersimpan otomatis'
+                        : 'Perubahan belum disimpan'}
+                  </span>
+                )}
+              </div>
+
               <Button
                 type="button"
                 variant="secondary"
                 onClick={() =>
                   setPreviewActivity({
-                    ...selectedActivity,
+                    ...liveEditingActivity,
                     title: actTitle,
                     estMinutes: Math.max(1, Number(actMinutes) || 10),
                     contentJson: actContent,
@@ -897,82 +1087,154 @@ export function UnitEditorView({ unit, canEdit, questionsByActivity = {} }: Unit
                   })
                 }
               >
-                <Eye size={16} strokeWidth={1.75} aria-hidden="true" />
+                <Eye size={16} strokeWidth={1.8} aria-hidden="true" />
                 <span>{APP_COPY.contentCms.actions.preview}</span>
               </Button>
             </div>
-          </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <TextField
+                id="edit-act-title"
+                label="Judul aktivitas"
+                value={actTitle}
+                onChange={(e) => setActTitle(e.target.value)}
+                disabled={!canEdit}
+                required
+              />
+              <TextField
+                id="edit-act-subunit"
+                label="Kode subbab (opsional)"
+                value={actSubunit}
+                onChange={(e) => setActSubunit(e.target.value)}
+                disabled={!canEdit}
+                placeholder="Mis. X-02.01"
+              />
+              <TextField
+                id="edit-act-minutes"
+                label="Estimasi menit"
+                type="number"
+                min={1}
+                max={240}
+                value={actMinutes}
+                onChange={(e) => setActMinutes(e.target.value)}
+                disabled={!canEdit}
+                required
+              />
+            </div>
+
+            {liveEditingActivity.kind === 'VID' ? (
+              <TextField
+                id="edit-act-video-url"
+                label="URL Video Pembelajaran (HTTPS)"
+                value={actVideoUrl}
+                onChange={(e) => setActVideoUrl(e.target.value)}
+                disabled={!canEdit}
+                placeholder="https://..."
+              />
+            ) : (
+              <LazyContentEditor
+                key={`activity-editor-${liveEditingActivity.id}`}
+                value={actContent}
+                onChange={setActContent}
+                disabled={!canEdit}
+                mode="activity"
+                ariaLabel={`Penyunting isi ${liveEditingActivity.title}`}
+              />
+            )}
+
+            {canEdit && (
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="secondary" onClick={() => setDrawerOpen(false)}>
+                  Tutup
+                </Button>
+                <Button type="submit" loading={isPending} loadingText="Menyimpan...">
+                  Simpan isi aktivitas
+                </Button>
+              </div>
+            )}
+          </form>
+        ) : null}
+      </SideDrawer>
+
+      {/* Modal Tambah Aktivitas Baru */}
+      <Modal
+        open={newModalOpen}
+        onClose={() => !isPending && setNewModalOpen(false)}
+        title="Tambah Aktivitas Baru"
+        description="Pilih jenis aktivitas pembelajaran untuk ditambahkan ke bab ini sebagai Konsep."
+        size="md"
+        busy={isPending}
+      >
+        <form onSubmit={handleCreateActivity} className="space-y-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="new-act-kind"
+                className="block text-sm font-semibold text-[var(--ink)]"
+              >
+                Jenis aktivitas
+              </label>
+              <select
+                id="new-act-kind"
+                value={newActKind}
+                onChange={(e) => setNewActKind(e.target.value as 'MAT' | 'EX' | 'REF' | 'VID')}
+                className="min-h-[48px] w-full rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-base text-[var(--ink)]"
+              >
+                <option value="MAT">Materi (MAT)</option>
+                <option value="EX">Contoh terbimbing (EX)</option>
+                <option value="REF">Refleksi (REF)</option>
+                <option value="VID">Video tautan (VID)</option>
+              </select>
+            </div>
+
             <TextField
-              id="edit-act-title"
-              label="Judul aktivitas"
-              value={actTitle}
-              onChange={(e) => setActTitle(e.target.value)}
-              disabled={!canEdit}
-              required
-            />
-            <TextField
-              id="edit-act-subunit"
-              label="Kode subtopik (opsional)"
-              value={actSubunit}
-              onChange={(e) => setActSubunit(e.target.value)}
-              disabled={!canEdit}
-              placeholder="Mis. X-02.01"
-            />
-            <TextField
-              id="edit-act-minutes"
+              id="new-act-minutes"
               label="Estimasi menit"
               type="number"
               min={1}
               max={240}
-              value={actMinutes}
-              onChange={(e) => setActMinutes(e.target.value)}
-              disabled={!canEdit}
+              value={newActMinutes}
+              onChange={(e) => setNewActMinutes(e.target.value)}
               required
             />
           </div>
 
-          {selectedActivity.kind === 'VID' ? (
+          <TextField
+            id="new-act-title"
+            label="Judul aktivitas"
+            value={newActTitle}
+            onChange={(e) => setNewActTitle(e.target.value)}
+            placeholder="Contoh: Sifat Pangkat Bulat Negatif"
+            required
+          />
+
+          {newActKind === 'VID' && (
             <TextField
-              id="edit-act-video-url"
-              label="URL Video Pembelajaran (HTTPS)"
-              value={actVideoUrl}
-              onChange={(e) => setActVideoUrl(e.target.value)}
-              disabled={!canEdit}
+              id="new-act-video"
+              label="URL Video (HTTPS)"
+              value={newActVideoUrl}
+              onChange={(e) => setNewActVideoUrl(e.target.value)}
               placeholder="https://..."
             />
-          ) : (
-            <LazyContentEditor
-              key={`activity-editor-${selectedActivity.id}`}
-              value={actContent}
-              onChange={setActContent}
-              disabled={!canEdit}
-              mode="activity"
-              ariaLabel={`Penyunting isi ${selectedActivity.title}`}
-            />
           )}
 
-          {canEdit && (
-            <div className="pt-2">
-              <Button type="submit" loading={isPending} loadingText="Menyimpan...">
-                Simpan isi aktivitas
-              </Button>
-            </div>
-          )}
+          {newActError && <StatusBanner tone="bad">{newActError}</StatusBanner>}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setNewModalOpen(false)}
+              disabled={isPending}
+            >
+              Batal
+            </Button>
+            <Button type="submit" loading={isPending} loadingText="Menyimpan...">
+              Simpan aktivitas
+            </Button>
+          </div>
         </form>
-      )}
-
-      {/* Bank Soal & Editor Soal (G7) untuk Aktivitas QUIZ */}
-      {selectedActivity && selectedActivity.kind === 'QUIZ' && (
-        <QuizQuestionsManager
-          unitId={unit.id}
-          activity={selectedActivity}
-          questions={questionsByActivity[selectedActivity.id] ?? []}
-          canEdit={canEdit}
-          onPreviewQuiz={() => setPreviewActivity(selectedActivity)}
-        />
-      )}
+      </Modal>
 
       <StudentPreviewModal
         open={Boolean(previewActivity)}
@@ -1003,7 +1265,7 @@ export function UnitEditorView({ unit, canEdit, questionsByActivity = {} }: Unit
         title={APP_COPY.contentCms.deleteActivityTitle}
         description={
           activityToDelete
-            ? `Aktivitas "${activityToDelete.title}" akan dihapus dari unit ini.`
+            ? `Aktivitas "${activityToDelete.title}" akan dihapus dari bab ini.`
             : APP_COPY.contentCms.deleteActivityDescription
         }
         confirmLabel={APP_COPY.contentCms.actions.delete}

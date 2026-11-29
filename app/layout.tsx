@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
-import { Bricolage_Grotesque } from 'next/font/google';
-import localFont from 'next/font/local';
+import { Bricolage_Grotesque, Plus_Jakarta_Sans } from 'next/font/google';
 import { cookies } from 'next/headers';
+import { ToastProvider } from '@/components/ui/toast-provider';
 import { parseThemePreference, THEME_COOKIE_NAME } from '@/lib/theme/preference';
 import './globals.css';
 
@@ -12,30 +12,15 @@ const bricolageGrotesque = Bricolage_Grotesque({
   display: 'swap',
 });
 
-const atkinsonHyperlegibleNext = localFont({
-  src: [
-    {
-      path: './fonts/atkinson-hyperlegible-next-400.woff2',
-      weight: '400',
-      style: 'normal',
-    },
-    {
-      path: './fonts/atkinson-hyperlegible-next-600.woff2',
-      weight: '600',
-      style: 'normal',
-    },
-    {
-      path: './fonts/atkinson-hyperlegible-next-700.woff2',
-      weight: '700',
-      style: 'normal',
-    },
-  ],
+const plusJakartaSans = Plus_Jakarta_Sans({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700', '800'],
   variable: '--font-body',
   display: 'swap',
 });
 
 export const metadata: Metadata = {
-  title: 'Nalamatika — Belajar matematika SMA selangkah demi selangkah',
+  title: 'NalaMatika — Bernalar dengan Matematika',
   description:
     'Platform pembelajaran matematika SMA/MA (Kelas X–XII) untuk belajar mandiri dan bimbingan belajar individu.',
 };
@@ -51,8 +36,8 @@ export default async function RootLayout({
   return (
     <html
       lang="id"
-      data-theme={themePref === 'system' ? undefined : themePref}
-      className={`${bricolageGrotesque.variable} ${atkinsonHyperlegibleNext.variable}`}
+      data-theme={themePref}
+      className={`${bricolageGrotesque.variable} ${plusJakartaSans.variable}`}
     >
       <body className="min-h-dvh antialiased">
         <a
@@ -61,7 +46,7 @@ export default async function RootLayout({
         >
           Lewati ke konten utama
         </a>
-        {children}
+        <ToastProvider>{children}</ToastProvider>
       </body>
     </html>
   );

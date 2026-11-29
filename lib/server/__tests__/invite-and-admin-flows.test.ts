@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 
 import { APP_COPY } from '@/lib/config/copy';
+import { getAdminStudentsPageData } from '../admin-students-service';
 import {
   createTeacherAccount,
   deleteOrAnonymizeStudent,
@@ -746,5 +747,80 @@ describe('superadmin teacher rules (D-06), student transfer (FR-INV-5), and dele
     expect(auditSerialized).not.toContain('rina@real.id');
     expect(auditSerialized).not.toContain('Rina Asli');
     expect(auditSerialized).not.toContain('budi@real.id');
+  });
+
+  it('loads cross-teacher students and pending accounts for /admin/siswa without reading teacher_notes', async () => {
+    const { adminClient } = createMockAdminClient({
+      profiles: [
+        {
+          id: 't-1',
+          email: 't1@test.id',
+          full_name: 'Ibu Aina',
+          role: 'teacher',
+          is_active: true,
+          created_at: '2026-11-01T00:00:00.000Z',
+        },
+        {
+          id: 't-2',
+          email: 't2@test.id',
+          full_name: 'Pak Budi',
+          role: 'teacher',
+          is_active: false,
+          created_at: '2026-11-02T00:00:00.000Z',
+        },
+        {
+          id: 'stu-1',
+          email: 'citra@test.id',
+          full_name: 'Citra',
+          role: 'student',
+          is_active: true,
+          created_at: '2026-11-03T00:00:00.000Z',
+        },
+        {
+          id: 'pend-1',
+          email: 'andi@test.id',
+          full_name: 'Andi',
+          role: 'pending',
+          is_active: true,
+          created_at: '2026-11-04T00:00:00.000Z',
+        },
+      ],
+      teacher_students: [
+        {
+          id: 'rel-1',
+          student_id: 'stu-1',
+          teacher_id: 't-1',
+          status: 'active',
+          joined_at: '2026-11-03T08:00:00.000Z',
+        },
+      ],
+      teacher_notes: [
+        { id: 'note-1', student_id: 'stu-1', teacher_id: 't-1', body: 'Catatan privat guru' },
+      ],
+    });
+
+    const fromSpy = vi.spyOn(adminClient, 'from');
+    const result = await getAdminStudentsPageData({ adminClient });
+
+    expect(fromSpy).not.toHaveBeenCalledWith('teacher_notes');
+    expect(result.teachers).toHaveLength(2);
+    expect(result.teachers.find((t) => t.id === 't-1')?.activeStudentsCount).toBe(1);
+    expect(result.students.map((s) => s.fullName)).toEqual(['Andi', 'Citra']);
+
+    const citra = result.students.find((s) => s.id === 'stu-1');
+    expect(citra).toMatchObject({
+      role: 'student',
+      teacherId: 't-1',
+      teacherName: 'Ibu Aina',
+      joinedAt: '2026-11-03T08:00:00.000Z',
+    });
+
+    const andi = result.students.find((s) => s.id === 'pend-1');
+    expect(andi).toMatchObject({
+      role: 'pending',
+      teacherId: null,
+      teacherName: null,
+      joinedAt: null,
+    });
   });
 });

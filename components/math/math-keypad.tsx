@@ -186,7 +186,7 @@ export function MathKeypad({
   return (
     <section
       aria-label={`Keypad rumus untuk ${fieldLabel}`}
-      className="fixed inset-x-0 bottom-0 z-30 rounded-t-[24px] border-t border-[var(--line)] bg-[var(--surface)] px-3 pt-2.5 pb-[calc(12px+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(0,0,0,0.12)]"
+      className="animate-nala-slide-up fixed inset-x-0 bottom-0 z-30 rounded-t-[24px] border-t border-[var(--line)] bg-[var(--surface)] px-3 pt-2.5 pb-[calc(12px+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(0,0,0,0.12)]"
     >
       <div className="mx-auto max-w-[540px] space-y-2">
         <div className="flex items-center justify-between gap-2">
@@ -232,7 +232,7 @@ export function MathKeypad({
                 }
                 style={key.span ? { gridColumn: `span ${key.span} / span ${key.span}` } : undefined}
                 className={[
-                  'inline-flex min-h-[48px] items-center justify-center rounded-[12px] border text-base font-semibold transition-[transform,background-color] duration-120 active:translate-y-[1px]',
+                  'inline-flex min-h-[48px] items-center justify-center rounded-[12px] border text-base font-semibold transition-[transform,background-color] duration-120 active:scale-[0.97]',
                   isPrimary
                     ? 'border-transparent border-b-2 border-b-[var(--forest-press)] bg-[var(--forest)] text-[var(--on-forest)] disabled:cursor-not-allowed disabled:opacity-55'
                     : key.tone === 'op'

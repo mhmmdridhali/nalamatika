@@ -6,7 +6,7 @@ const DEFAULT_ROUTE_BY_ROLE: Record<UserRole, string> = {
   pending: '/gabung',
   student: '/belajar',
   teacher: '/guru',
-  superadmin: '/admin/guru',
+  superadmin: '/admin',
 };
 
 const PUBLIC_PATHS = ['/', '/unit', '/kebijakan-privasi'];

@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
+import { getAdminContentOverview } from '../admin-content-service';
+import { getAdminOverviewDashboardData } from '../admin-overview-service';
 import {
   getAdminSystemDashboardData,
   isValidIanaTimezone,
@@ -169,5 +171,237 @@ describe('admin-system-service (FR-SADM-2 & FR-SADM-3)', () => {
     });
     expect(pingRes.ok).toBe(true);
     expect(audits.some((a) => a.action === 'heartbeat_checked')).toBe(true);
+  });
+
+  it('loads admin content overview with creator/verifier mapping and without touching teacher_notes or question_keys', async () => {
+    const selectedColumnsByTable: Array<{ table: string; cols?: string }> = [];
+
+    const mockClient = {
+      from: (table: string) => {
+        const query = {
+          select: (cols?: string) => {
+            selectedColumnsByTable.push({ table, cols });
+            return query;
+          },
+          order: () => query,
+          in: () => query,
+          then: (resolve: (val: { data: unknown[]; error: null }) => void) => {
+            if (table === 'units') {
+              resolve({
+                data: [
+                  {
+                    id: 'u-1',
+                    code: 'X-01',
+                    grade: 10,
+                    track: 'REG',
+                    title: 'Bilangan Berpangkat',
+                    summary: 'Ringkasan bab',
+                    learning_objectives: ['Memahami eksponen'],
+                    est_minutes: 30,
+                    sort_order: 1,
+                    status: 'published',
+                    is_public: true,
+                    created_by: 't-1',
+                    verified_by: 't-2',
+                    verified_at: '2026-11-28T08:00:00.000Z',
+                    published_at: '2026-11-29T01:00:00.000Z',
+                    created_at: '2026-11-20T00:00:00.000Z',
+                    updated_at: '2026-11-29T01:00:00.000Z',
+                  },
+                ],
+                error: null,
+              });
+              return;
+            }
+            if (table === 'activities') {
+              resolve({
+                data: [
+                  {
+                    id: 'act-1',
+                    unit_id: 'u-1',
+                    title: 'Kuis Dasar',
+                    kind: 'QUIZ',
+                    level: 'FND',
+                    status: 'published',
+                    est_minutes: 15,
+                    sort_order: 1,
+                    verified_by: 't-2',
+                    verified_at: '2026-11-28T08:00:00.000Z',
+                  },
+                ],
+                error: null,
+              });
+              return;
+            }
+            if (table === 'questions') {
+              resolve({
+                data: [
+                  {
+                    id: 'q-1',
+                    unit_id: 'u-1',
+                    activity_id: 'act-1',
+                    level: 'FND',
+                    status: 'published',
+                  },
+                  {
+                    id: 'q-2',
+                    unit_id: 'u-1',
+                    activity_id: 'act-1',
+                    level: 'APP',
+                    status: 'published',
+                  },
+                ],
+                error: null,
+              });
+              return;
+            }
+            if (table === 'profiles') {
+              resolve({
+                data: [
+                  { id: 't-1', full_name: 'Ibu Aina', email: 'aina@test.id' },
+                  { id: 't-2', full_name: 'Pak Budi', email: 'budi@test.id' },
+                ],
+                error: null,
+              });
+              return;
+            }
+            resolve({ data: [], error: null });
+          },
+        };
+        return query;
+      },
+    };
+
+    const fromSpy = vi.spyOn(mockClient, 'from');
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const units = await getAdminContentOverview({ adminClient: mockClient as any });
+
+    expect(fromSpy).not.toHaveBeenCalledWith('teacher_notes');
+    const questionSelections = selectedColumnsByTable.filter((s) => s.table === 'questions');
+    expect(questionSelections.some((s) => (s.cols ?? '').includes('question_keys'))).toBe(false);
+
+    expect(units).toHaveLength(1);
+    expect(units[0]).toMatchObject({
+      code: 'X-01',
+      createdByName: 'Ibu Aina',
+      verifiedByName: 'Pak Budi',
+      activityCount: 1,
+      publishedActivityCount: 1,
+      questionCount: 2,
+      questionCountByLevel: { FND: 1, APP: 1, ADV: 0, MST: 0 },
+    });
+  });
+
+  it('aggregates centralized admin overview metrics and 7-day activity without reading teacher_notes', async () => {
+    const nowIso = new Date().toISOString();
+
+    const mockClient = {
+      from: (table: string) => {
+        const query = {
+          select: (_cols?: string, opts?: { count?: string; head?: boolean }) => {
+            if (opts?.head) {
+              return Promise.resolve({
+                count: table === 'activities' ? 12 : 48,
+                error: null,
+              });
+            }
+            return query;
+          },
+          eq: () => query,
+          gte: () => query,
+          order: () => query,
+          limit: () => query,
+          maybeSingle: () =>
+            Promise.resolve({
+              data: table === 'heartbeat' ? { beat_at: nowIso } : null,
+              error: null,
+            }),
+          then: (resolve: (val: { data: unknown[]; error: null }) => void) => {
+            if (table === 'app_settings') {
+              resolve({ data: [{ key: 'timezone', value: 'Asia/Makassar' }], error: null });
+              return;
+            }
+            if (table === 'profiles') {
+              resolve({
+                data: [
+                  { id: 't-1', role: 'teacher', is_active: true },
+                  { id: 't-2', role: 'teacher', is_active: false },
+                  { id: 's-1', role: 'student', is_active: true },
+                  { id: 'p-1', role: 'pending', is_active: true },
+                ],
+                error: null,
+              });
+              return;
+            }
+            if (table === 'teacher_settings') {
+              resolve({
+                data: [
+                  { teacher_id: 't-1', can_edit_content: true },
+                  { teacher_id: 't-2', can_edit_content: false },
+                ],
+                error: null,
+              });
+              return;
+            }
+            if (table === 'teacher_students') {
+              resolve({ data: [{ student_id: 's-1' }], error: null });
+              return;
+            }
+            if (table === 'units') {
+              resolve({
+                data: [
+                  { id: 'u-1', status: 'published' },
+                  { id: 'u-2', status: 'verified' },
+                  { id: 'u-3', status: 'draft' },
+                ],
+                error: null,
+              });
+              return;
+            }
+            if (table === 'attempts') {
+              resolve({
+                data: [
+                  {
+                    student_id: 's-1',
+                    started_at: nowIso,
+                    finished_at: nowIso,
+                    status: 'finished',
+                  },
+                ],
+                error: null,
+              });
+              return;
+            }
+            resolve({ data: [], error: null });
+          },
+        };
+        return query;
+      },
+    };
+
+    const fromSpy = vi.spyOn(mockClient, 'from');
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const overview = await getAdminOverviewDashboardData({ adminClient: mockClient as any });
+
+    expect(fromSpy).not.toHaveBeenCalledWith('teacher_notes');
+    expect(overview.counts).toMatchObject({
+      totalTeachers: 2,
+      activeTeachers: 1,
+      editableTeachers: 1,
+      activeStudents: 1,
+      connectedStudents: 1,
+      pendingUsers: 1,
+      totalUnits: 3,
+      publishedUnits: 1,
+      verifiedUnits: 1,
+      draftUnits: 1,
+      totalActivities: 12,
+      totalQuestions: 48,
+    });
+    expect(overview.dailyActivity7d).toHaveLength(7);
+    expect(overview.dailyActivity7d.at(-1)).toMatchObject({
+      activeStudents: 1,
+      finishedSessions: 1,
+    });
   });
 });

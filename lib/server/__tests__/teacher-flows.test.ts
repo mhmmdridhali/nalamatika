@@ -4,6 +4,7 @@ import type { AdminSupabaseClient } from '@/lib/server/teacher-service';
 vi.mock('server-only', () => ({}));
 
 import {
+  getTeacherDashboardData,
   getTeacherStudentDetail,
   reviewStudentEssay,
   saveTeacherNote,
@@ -387,6 +388,35 @@ describe('teacher-service access control, essay rubric isolation, and private no
       unit_id: UNIT_ID,
       level: 'ADV',
       unlocked_by: TEACHER_1_ID,
+    });
+  });
+
+  it('aggregates 7-day activity and Level 1-4 mastery distribution on teacher dashboard (BE-1)', async () => {
+    const store = buildFixtureStore();
+    store.teacher_settings = [
+      {
+        teacher_id: TEACHER_1_ID,
+        invite_code: 'ABCD1234',
+        invite_enabled: true,
+        code_rotated_at: '2026-11-20T00:00:00Z',
+        can_edit_content: true,
+      },
+    ];
+    const { client } = createMockAdminClient(store);
+
+    const dashboard = await getTeacherDashboardData({
+      adminClient: client,
+      teacherId: TEACHER_1_ID,
+    });
+
+    expect(dashboard.activeStudentsCount).toBe(1);
+    expect(dashboard.pendingEssaysCount).toBe(1);
+    expect(dashboard.dailyActivity7d).toHaveLength(7);
+    expect(dashboard.levelDistribution).toHaveLength(4);
+    expect(dashboard.levelDistribution[0]).toMatchObject({
+      level: 'FND',
+      achievedCount: 1,
+      totalSlots: 1,
     });
   });
 });

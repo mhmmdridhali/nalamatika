@@ -42,10 +42,10 @@ export default async function StudentActivitySessionPage({
         </StatusBanner>
         <div>
           <Link
-            href={`/belajar/${entry.unitCode}`}
+            href={`/belajar?bab=${encodeURIComponent(entry.unitCode)}`}
             className="inline-flex min-h-[48px] items-center justify-center rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-5 py-2.5 text-base font-semibold text-[var(--ink)] hover:bg-[var(--forest-soft)]"
           >
-            Kembali ke detail unit
+            Kembali ke detail bab
           </Link>
         </div>
       </main>

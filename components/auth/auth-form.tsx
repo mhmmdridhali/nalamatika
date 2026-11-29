@@ -1,8 +1,9 @@
 'use client';
 
-import { useActionState, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Eye, EyeOff, Info } from 'lucide-react';
 import Link from 'next/link';
-import { Eye, EyeOff } from 'lucide-react';
+import { useActionState, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { StatusBanner } from '@/components/ui/status-banner';
 import { TextField } from '@/components/ui/text-field';
@@ -22,6 +23,24 @@ export interface AuthFormProps {
 }
 
 const INITIAL_STATE: AuthActionState = { ok: false };
+
+const JOIN_STEPS = [
+  {
+    num: '01',
+    title: 'Masuk atau buat akun',
+    body: 'Pakai nama asli agar mudah dikenali gurumu.',
+  },
+  {
+    num: '02',
+    title: 'Masukkan kode guru (8 huruf)',
+    body: 'Seluruh bab belajar dan kuis kelasmu langsung terbuka.',
+  },
+  {
+    num: '03',
+    title: 'Latihan Level 1 sampai 4',
+    body: 'Cek pembahasan soal dan pantau hasilmu bersama guru.',
+  },
+] as const;
 
 function GoogleMark() {
   return (
@@ -53,7 +72,9 @@ function resolveBannerFromCode(code?: string | null): string | null {
 }
 
 /**
- * Form Autentikasi Terpadu (Design.md A1: Tab Masuk | Daftar, Google OAuth, dan Lupa Kata Sandi).
+ * Form Autentikasi Terpadu:
+ * - Mode Masuk/Daftar: Split 2-kolom desktop muat 1 layar penuh; mobile menampilkan info akun siswa di atas form.
+ * - Mode Lupa Kata Sandi: Terpusat 1-kolom fokus seperti halaman /gabung dan /atur-ulang-sandi.
  */
 export function AuthForm({ initialMode, safeNext, initialErrorCode }: AuthFormProps) {
   const [mode, setMode] = useState<'signin' | 'signup' | 'reset'>(initialMode);
@@ -88,6 +109,20 @@ export function AuthForm({ initialMode, safeNext, initialErrorCode }: AuthFormPr
         ? APP_COPY.auth.subtitleSignUp
         : APP_COPY.auth.subtitleSignIn;
 
+  function switchMode(nextMode: 'signin' | 'signup' | 'reset') {
+    setMode(nextMode);
+    setGoogleError(null);
+    if (typeof window !== 'undefined' && nextMode !== 'reset') {
+      const url = new URL(window.location.href);
+      if (nextMode === 'signup') {
+        url.searchParams.set('mode', 'daftar');
+      } else {
+        url.searchParams.delete('mode');
+      }
+      window.history.replaceState(null, '', url.pathname + url.search);
+    }
+  }
+
   async function handleGoogleLogin() {
     setGoogleError(null);
     setGoogleLoading(true);
@@ -115,258 +150,362 @@ export function AuthForm({ initialMode, safeNext, initialErrorCode }: AuthFormPr
     }
   }
 
-  const nextQuerySuffix = safeNext ? `?next=${encodeURIComponent(safeNext)}` : '';
+  const isReset = mode === 'reset';
 
-  return (
-    <div className="w-full max-w-[440px] rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-6 sm:p-8">
-      {mode !== 'reset' && (
+  const formCard = (
+    <div
+      className={[
+        'w-full rounded-[24px] border border-[var(--line)] bg-[var(--surface)] p-5 shadow-[var(--shadow-md)] sm:p-6',
+        isReset ? 'max-w-[460px]' : 'max-w-[480px] lg:max-w-none',
+      ].join(' ')}
+    >
+      {/* Sliding-pill tab Masuk | Daftar */}
+      {!isReset && (
         <div
           role="tablist"
           aria-label="Pilih cara masuk atau daftar"
-          className="mb-6 grid grid-cols-2 gap-1.5 rounded-[12px] border border-[var(--line)] bg-[var(--paper)] p-1"
+          className="mb-4 grid grid-cols-2 gap-1 rounded-[14px] border border-[var(--line)] bg-[var(--paper)] p-1"
         >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'signin'}
-            onClick={() => setMode('signin')}
-            className={[
-              'min-h-[44px] rounded-[10px] px-3 text-base font-semibold transition-colors duration-120',
-              mode === 'signin'
-                ? 'bg-[var(--surface)] text-[var(--ink)] shadow-xs'
-                : 'text-[var(--ink-muted)] hover:text-[var(--ink)]',
-            ].join(' ')}
-          >
-            {APP_COPY.auth.tabSignIn}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'signup'}
-            onClick={() => setMode('signup')}
-            className={[
-              'min-h-[44px] rounded-[10px] px-3 text-base font-semibold transition-colors duration-120',
-              mode === 'signup'
-                ? 'bg-[var(--surface)] text-[var(--ink)] shadow-xs'
-                : 'text-[var(--ink-muted)] hover:text-[var(--ink)]',
-            ].join(' ')}
-          >
-            {APP_COPY.auth.tabSignUp}
-          </button>
+          {(
+            [
+              { id: 'signin', label: APP_COPY.auth.tabSignIn },
+              { id: 'signup', label: APP_COPY.auth.tabSignUp },
+            ] as const
+          ).map((tab) => {
+            const active = mode === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => switchMode(tab.id)}
+                className={[
+                  'relative min-h-[44px] rounded-[10px] px-3 text-sm font-bold transition-colors sm:text-base',
+                  active ? 'text-[var(--ink)]' : 'text-[var(--ink-muted)] hover:text-[var(--ink)]',
+                ].join(' ')}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="auth-mode-pill"
+                    transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+                    className="absolute inset-0 rounded-[10px] border border-[var(--line)] bg-[var(--surface)] shadow-[var(--shadow-sm)]"
+                  />
+                )}
+                <span className="relative z-10">{tab.label}</span>
+              </button>
+            );
+          })}
         </div>
       )}
 
-      <div className="space-y-1.5">
-        <h1 className="font-display text-[26px] leading-[1.15] font-bold text-[var(--ink)]">
+      <div className="space-y-1">
+        <h1 className="font-display text-[24px] leading-[1.15] font-bold text-[var(--ink)]">
           {activeTitle}
         </h1>
         <p className="text-sm leading-[1.45] text-[var(--ink-muted)]">{activeSubtitle}</p>
       </div>
 
       {urlBannerError && (
-        <div className="mt-4">
+        <div className="mt-3">
           <StatusBanner tone="bad">{urlBannerError}</StatusBanner>
         </div>
       )}
 
       {googleError && (
-        <div className="mt-4">
+        <div className="mt-3">
           <StatusBanner tone="bad">{googleError}</StatusBanner>
         </div>
       )}
 
-      {mode !== 'reset' && (
+      {!isReset && (
         <>
-          <div className="mt-6">
+          <div className="mt-4">
             <Button
               type="button"
               variant="secondary"
               fullWidth
               loading={googleLoading}
               onClick={handleGoogleLogin}
-              className="min-h-[48px]"
+              className="min-h-[44px]"
             >
               <GoogleMark />
               <span>{APP_COPY.auth.googleButton}</span>
             </Button>
           </div>
 
-          <div className="my-5 flex items-center gap-3">
+          <div className="my-3.5 flex items-center gap-3">
             <div className="h-px flex-1 bg-[var(--line)]" />
-            <span className="text-sm text-[var(--ink-muted)]">{APP_COPY.auth.orEmail}</span>
+            <span className="text-xs font-medium text-[var(--ink-muted)]">
+              {APP_COPY.auth.orEmail}
+            </span>
             <div className="h-px flex-1 bg-[var(--line)]" />
           </div>
         </>
       )}
 
-      {mode === 'signin' && (
-        <form action={signInAction} className="space-y-4" noValidate>
-          <input type="hidden" name="next" value={safeNext ?? ''} />
+      <AnimatePresence mode="wait" initial={false}>
+        {mode === 'signin' && (
+          <motion.form
+            key="signin-form"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ type: 'tween', duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            action={signInAction}
+            className="space-y-3"
+            noValidate
+          >
+            <input type="hidden" name="next" value={safeNext ?? ''} />
 
-          {signInState.message && (
-            <StatusBanner tone={signInState.ok ? 'ok' : 'bad'}>{signInState.message}</StatusBanner>
-          )}
+            {signInState.message && (
+              <StatusBanner tone={signInState.ok ? 'ok' : 'bad'}>
+                {signInState.message}
+              </StatusBanner>
+            )}
 
-          <TextField
-            id="signin-email"
-            name="email"
-            type="email"
-            label={APP_COPY.auth.emailLabel}
-            autoComplete="email"
-            required
-            error={signInState.fieldErrors?.email}
-            placeholder="nama@contoh.sch.id"
-          />
+            <TextField
+              id="signin-email"
+              name="email"
+              type="email"
+              label={APP_COPY.auth.emailLabel}
+              autoComplete="email"
+              required
+              error={signInState.fieldErrors?.email}
+              placeholder="nama@contoh.sch.id"
+            />
 
-          <TextField
-            id="signin-password"
-            name="password"
-            type={showPassword ? 'text' : 'password'}
-            label={APP_COPY.auth.passwordLabel}
-            autoComplete="current-password"
-            required
-            error={signInState.fieldErrors?.password}
-            trailingAction={
+            <TextField
+              id="signin-password"
+              name="password"
+              type={showPassword ? 'text' : 'password'}
+              label={APP_COPY.auth.passwordLabel}
+              autoComplete="current-password"
+              required
+              error={signInState.fieldErrors?.password}
+              trailingAction={
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={
+                    showPassword ? APP_COPY.auth.hidePassword : APP_COPY.auth.showPassword
+                  }
+                  aria-pressed={showPassword}
+                  className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[10px] text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                >
+                  {showPassword ? (
+                    <EyeOff size={18} strokeWidth={1.75} aria-hidden="true" />
+                  ) : (
+                    <Eye size={18} strokeWidth={1.75} aria-hidden="true" />
+                  )}
+                </button>
+              }
+            />
+
+            <div className="flex items-center justify-between gap-2">
               <button
                 type="button"
-                onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={showPassword ? APP_COPY.auth.hidePassword : APP_COPY.auth.showPassword}
-                aria-pressed={showPassword}
-                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[10px] text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                onClick={() => switchMode('reset')}
+                className="inline-flex min-h-[44px] items-center text-sm font-semibold text-[var(--forest)] underline-offset-4 hover:underline"
               >
-                {showPassword ? (
-                  <EyeOff size={18} strokeWidth={1.75} aria-hidden="true" />
-                ) : (
-                  <Eye size={18} strokeWidth={1.75} aria-hidden="true" />
-                )}
+                {APP_COPY.auth.forgotPassword}
               </button>
-            }
-          />
+              <button
+                type="button"
+                onClick={() => switchMode('signup')}
+                className="inline-flex min-h-[44px] items-center text-sm font-medium text-[var(--ink-muted)] underline-offset-4 hover:text-[var(--ink)] hover:underline"
+              >
+                Belum punya akun?
+              </button>
+            </div>
 
-          <div className="flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => setMode('reset')}
-              className="inline-flex min-h-[44px] items-center text-sm font-semibold text-[var(--forest)] underline-offset-4 hover:underline"
-            >
-              {APP_COPY.auth.forgotPassword}
-            </button>
-            <Link
-              href={`/daftar${nextQuerySuffix}`}
-              className="inline-flex min-h-[44px] items-center text-sm text-[var(--ink-muted)] underline-offset-4 hover:underline"
-            >
-              Belum punya akun?
-            </Link>
+            <Button type="submit" variant="primary" fullWidth loading={signInPending}>
+              {APP_COPY.auth.submitSignIn}
+            </Button>
+          </motion.form>
+        )}
+
+        {mode === 'signup' && (
+          <motion.form
+            key="signup-form"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ type: 'tween', duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            action={signUpAction}
+            className="space-y-3"
+            noValidate
+          >
+            <input type="hidden" name="next" value={safeNext ?? ''} />
+
+            {signUpState.message && (
+              <StatusBanner tone={signUpState.ok ? 'info' : 'bad'}>
+                {signUpState.message}
+              </StatusBanner>
+            )}
+
+            <TextField
+              id="signup-fullname"
+              name="fullName"
+              type="text"
+              label={APP_COPY.auth.fullNameLabel}
+              autoComplete="name"
+              required
+              error={signUpState.fieldErrors?.fullName}
+              placeholder="Nama lengkap (sesuai absen guru)"
+            />
+
+            <TextField
+              id="signup-email"
+              name="email"
+              type="email"
+              label={APP_COPY.auth.emailLabel}
+              autoComplete="email"
+              required
+              error={signUpState.fieldErrors?.email}
+              placeholder="nama@contoh.sch.id"
+            />
+
+            <TextField
+              id="signup-password"
+              name="password"
+              type={showPassword ? 'text' : 'password'}
+              label={APP_COPY.auth.passwordLabel}
+              autoComplete="new-password"
+              required
+              error={signUpState.fieldErrors?.password}
+              placeholder="Minimal 8 karakter"
+              trailingAction={
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={
+                    showPassword ? APP_COPY.auth.hidePassword : APP_COPY.auth.showPassword
+                  }
+                  aria-pressed={showPassword}
+                  className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[10px] text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                >
+                  {showPassword ? (
+                    <EyeOff size={18} strokeWidth={1.75} aria-hidden="true" />
+                  ) : (
+                    <Eye size={18} strokeWidth={1.75} aria-hidden="true" />
+                  )}
+                </button>
+              }
+            />
+
+            <Button type="submit" variant="primary" fullWidth loading={signUpPending}>
+              {APP_COPY.auth.submitSignUp}
+            </Button>
+          </motion.form>
+        )}
+
+        {mode === 'reset' && (
+          <motion.form
+            key="reset-form"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ type: 'tween', duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            action={resetAction}
+            className="mt-5 space-y-4"
+            noValidate
+          >
+            {resetState.message && (
+              <StatusBanner tone={resetState.ok ? 'ok' : 'bad'}>{resetState.message}</StatusBanner>
+            )}
+
+            <TextField
+              id="reset-email"
+              name="email"
+              type="email"
+              label={APP_COPY.auth.emailLabel}
+              autoComplete="email"
+              required
+              error={resetState.fieldErrors?.email}
+              placeholder="nama@contoh.sch.id"
+            />
+
+            <Button type="submit" variant="primary" fullWidth loading={resetPending}>
+              {APP_COPY.auth.resetSubmit}
+            </Button>
+
+            <Button type="button" variant="tertiary" fullWidth onClick={() => switchMode('signin')}>
+              {APP_COPY.auth.resetBack}
+            </Button>
+          </motion.form>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+
+  // Mode Lupa Kata Sandi tampil terpusat 1-kolom persis seperti /gabung & /atur-ulang-sandi
+  if (isReset) {
+    return <div className="flex w-full justify-center">{formCard}</div>;
+  }
+
+  return (
+    <div className="w-full space-y-4">
+      {/* Mobile (< 1024px): Peringatan khusus akun siswa diletakkan di ATAS form agar langsung terbaca */}
+      <aside
+        aria-label={APP_COPY.auth.teacherRegistrationTitle}
+        className="flex items-start gap-3 rounded-[16px] border border-[var(--line)] bg-[var(--surface)] px-4 py-3 text-xs leading-relaxed text-[var(--ink-muted)] shadow-[var(--shadow-sm)] lg:hidden"
+      >
+        <Info
+          size={17}
+          strokeWidth={2}
+          aria-hidden="true"
+          className="mt-0.5 shrink-0 text-[var(--forest)]"
+        />
+        <div className="space-y-1">
+          <p className="font-bold text-[var(--ink)]">{APP_COPY.auth.teacherRegistrationTitle}</p>
+          <p>{APP_COPY.auth.teacherRegistrationNotice}</p>
+          <Link
+            href="/kebijakan-privasi"
+            className="inline-flex min-h-[44px] items-center font-semibold text-[var(--forest)] underline-offset-4 hover:underline"
+          >
+            {APP_COPY.auth.privacyLinkLabel}
+          </Link>
+        </div>
+      </aside>
+
+      <div className="grid w-full grid-cols-1 items-stretch gap-6 lg:grid-cols-2">
+        {/* Panel Kiri Desktop: 50/50 simetris, sejajar navbar, tanpa ruang kosong di tengah */}
+        <aside className="hidden flex-col gap-5 rounded-[24px] border border-[var(--line)] bg-[var(--surface)] p-6 shadow-[var(--shadow-sm)] sm:p-7 lg:flex">
+          <div className="space-y-1.5">
+            <span className="inline-flex items-center rounded-full border border-[var(--forest-soft)] bg-[var(--forest-soft)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--forest)] uppercase">
+              Ruang Belajar SMA
+            </span>
+            <h2 className="font-display text-[28px] leading-[1.1] font-extrabold tracking-tight">
+              <span className="text-[var(--ink)]">Nala</span>
+              <span className="text-[var(--forest)]">Matika</span>
+            </h2>
+            <p className="text-sm font-semibold text-[var(--ink)]">{APP_COPY.tagline}</p>
+            <p className="text-xs leading-relaxed text-[var(--ink-muted)]">
+              Satu akun untuk belajar matematika per bab, mengerjakan latihan bertahap, dan memantau
+              kemajuan bersama guru.
+            </p>
           </div>
 
-          <Button type="submit" variant="primary" fullWidth loading={signInPending}>
-            {APP_COPY.auth.submitSignIn}
-          </Button>
-        </form>
-      )}
+          <ol className="my-auto divide-y divide-[var(--line)] border-t border-b border-[var(--line)]">
+            {JOIN_STEPS.map((step) => (
+              <li key={step.num} className="flex items-start gap-3 py-3.5">
+                <span className="tabular-nums font-display mt-0.5 text-xs font-extrabold text-[var(--forest)]">
+                  {step.num}
+                </span>
+                <div>
+                  <p className="text-sm font-bold leading-snug text-[var(--ink)]">{step.title}</p>
+                  <p className="text-xs leading-snug text-[var(--ink-muted)]">{step.body}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
 
-      {mode === 'signup' && (
-        <form action={signUpAction} className="space-y-4" noValidate>
-          <input type="hidden" name="next" value={safeNext ?? ''} />
-
-          {signUpState.message && (
-            <StatusBanner tone={signUpState.ok ? 'info' : 'bad'}>
-              {signUpState.message}
-            </StatusBanner>
-          )}
-
-          <TextField
-            id="signup-fullname"
-            name="fullName"
-            type="text"
-            label={APP_COPY.auth.fullNameLabel}
-            helperText={APP_COPY.auth.fullNameHelp}
-            autoComplete="name"
-            required
-            error={signUpState.fieldErrors?.fullName}
-            placeholder="Rina Anjani"
-          />
-
-          <TextField
-            id="signup-email"
-            name="email"
-            type="email"
-            label={APP_COPY.auth.emailLabel}
-            autoComplete="email"
-            required
-            error={signUpState.fieldErrors?.email}
-            placeholder="nama@contoh.sch.id"
-          />
-
-          <TextField
-            id="signup-password"
-            name="password"
-            type={showPassword ? 'text' : 'password'}
-            label={APP_COPY.auth.passwordLabel}
-            helperText={APP_COPY.auth.passwordHelpSignUp}
-            autoComplete="new-password"
-            required
-            error={signUpState.fieldErrors?.password}
-            trailingAction={
-              <button
-                type="button"
-                onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={showPassword ? APP_COPY.auth.hidePassword : APP_COPY.auth.showPassword}
-                aria-pressed={showPassword}
-                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[10px] text-[var(--ink-muted)] hover:text-[var(--ink)]"
-              >
-                {showPassword ? (
-                  <EyeOff size={18} strokeWidth={1.75} aria-hidden="true" />
-                ) : (
-                  <Eye size={18} strokeWidth={1.75} aria-hidden="true" />
-                )}
-              </button>
-            }
-          />
-
-          <Button type="submit" variant="primary" fullWidth loading={signUpPending}>
-            {APP_COPY.auth.submitSignUp}
-          </Button>
-        </form>
-      )}
-
-      {mode === 'reset' && (
-        <form action={resetAction} className="mt-6 space-y-4" noValidate>
-          {resetState.message && (
-            <StatusBanner tone={resetState.ok ? 'ok' : 'bad'}>{resetState.message}</StatusBanner>
-          )}
-
-          <TextField
-            id="reset-email"
-            name="email"
-            type="email"
-            label={APP_COPY.auth.emailLabel}
-            autoComplete="email"
-            required
-            error={resetState.fieldErrors?.email}
-            placeholder="nama@contoh.sch.id"
-          />
-
-          <Button type="submit" variant="primary" fullWidth loading={resetPending}>
-            {APP_COPY.auth.resetSubmit}
-          </Button>
-
-          <Button type="button" variant="tertiary" fullWidth onClick={() => setMode('signin')}>
-            {APP_COPY.auth.resetBack}
-          </Button>
-        </form>
-      )}
-
-      {mode !== 'reset' && (
-        <aside
-          aria-label={APP_COPY.auth.teacherRegistrationTitle}
-          className="mt-6 space-y-1.5 rounded-[12px] border border-[var(--line)] bg-[var(--paper)] p-3.5 text-sm leading-[1.5] text-[var(--ink-muted)]"
-        >
-          <p className="font-semibold text-[var(--ink)]">
-            {APP_COPY.auth.teacherRegistrationTitle}
-          </p>
-          <p>{APP_COPY.auth.teacherRegistrationNotice}</p>
-          <div className="pt-0.5">
+          <div className="space-y-1 rounded-[16px] border border-[var(--line)] bg-[var(--paper)] px-4 py-3.5 text-xs leading-relaxed text-[var(--ink-muted)]">
+            <p className="text-sm font-bold text-[var(--ink)]">
+              {APP_COPY.auth.teacherRegistrationTitle}
+            </p>
+            <p>{APP_COPY.auth.teacherRegistrationNotice}</p>
             <Link
               href="/kebijakan-privasi"
               className="inline-flex min-h-[44px] items-center font-semibold text-[var(--forest)] underline-offset-4 hover:underline"
@@ -375,7 +514,10 @@ export function AuthForm({ initialMode, safeNext, initialErrorCode }: AuthFormPr
             </Link>
           </div>
         </aside>
-      )}
+
+        {/* Panel Kanan: Form Masuk / Daftar */}
+        <div className="flex items-stretch justify-center">{formCard}</div>
+      </div>
     </div>
   );
 }

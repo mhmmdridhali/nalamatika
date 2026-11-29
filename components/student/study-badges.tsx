@@ -67,7 +67,7 @@ export function StudyDaysStrip({
               className={[
                 'inline-flex h-5 w-5 items-center justify-center rounded-full border text-[10px] font-bold tabular-nums',
                 day.studied
-                  ? 'border-[var(--ink)] bg-[var(--mustard)] text-[var(--ink)]'
+                  ? 'border-[var(--gold-press)] bg-[var(--gold)] text-[var(--on-gold)]'
                   : day.isToday
                     ? 'border-[var(--forest)] bg-[var(--surface)] text-[var(--ink)]'
                     : 'border-[var(--line-strong)] bg-[var(--surface)] text-[var(--ink-muted)]',
@@ -95,7 +95,7 @@ export function StudyDaysStrip({
             className={[
               'flex flex-col items-center justify-center gap-1 rounded-[12px] border px-1 py-2.5 text-center',
               day.studied
-                ? 'border-[var(--ink)] bg-[var(--mustard)] text-[var(--ink)]'
+                ? 'border-[var(--gold-press)] bg-[var(--gold)] text-[var(--on-gold)]'
                 : day.isToday
                   ? 'border-2 border-[var(--forest)] bg-[var(--surface)] text-[var(--ink)]'
                   : 'border-[var(--line)] bg-[var(--paper)] text-[var(--ink-muted)]',

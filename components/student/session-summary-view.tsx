@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { ArrowRight, CheckCircle2, ChevronDown, ChevronUp, RotateCcw, Unlock } from 'lucide-react';
+import { NalaMascot, type NalaMood } from '@/components/brand/nala-mascot';
 import { ContentRenderer } from '@/components/content/content-renderer';
 import { CelebrationSheet } from '@/components/student/celebration-sheet';
 import { XpBadge } from '@/components/student/study-badges';
@@ -35,12 +36,18 @@ export function SessionSummaryView({ summary, restarting, onRestart }: SessionSu
 
   const nextHref = summary.nextActivity
     ? `/belajar/${summary.unitCode}/${summary.nextActivity.id}`
-    : `/belajar/${summary.unitCode}`;
+    : `/belajar?bab=${encodeURIComponent(summary.unitCode)}`;
 
   const levelMeta = MASTERY_LEVEL_META[summary.indicatorChange.level];
   const unlockedNextMeta = summary.indicatorChange.unlockedNextLevel
     ? MASTERY_LEVEL_META[summary.indicatorChange.unlockedNextLevel]
     : null;
+  const nalaMood: NalaMood =
+    summary.indicatorChange.newlyAchieved || summary.scorePct >= 80
+      ? 'excited'
+      : summary.scorePct >= 60
+        ? 'happy'
+        : 'thinking';
 
   return (
     <div className="bg-graph-paper min-h-dvh px-4 py-8 sm:px-6 sm:py-12">
@@ -54,12 +61,13 @@ export function SessionSummaryView({ summary, restarting, onRestart }: SessionSu
       />
 
       <main className="mx-auto w-full max-w-[720px] space-y-6">
-        <section className="space-y-5 rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-6 text-center sm:p-8">
-          <div className="flex justify-center">
+        <section className="animate-nala-reveal space-y-5 rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-6 text-center shadow-[var(--shadow-sm)] sm:p-8">
+          <div className="flex items-center justify-center gap-3">
+            <NalaMascot mood={nalaMood} size={74} animated />
             <MasteryShapeIcon
               level={summary.level}
               status={summary.indicatorChange.currentStatus}
-              size={44}
+              size={40}
             />
           </div>
 
@@ -107,7 +115,7 @@ export function SessionSummaryView({ summary, restarting, onRestart }: SessionSu
 
             <div className="space-y-1.5 rounded-[14px] border border-[var(--line)] bg-[var(--paper)] p-4">
               <p className="text-xs font-semibold text-[var(--ink-muted)]">
-                {APP_COPY.session.summary.indicatorHeading} · {levelMeta.title}
+                {APP_COPY.session.summary.indicatorHeading} · {levelMeta.fullLabel}
               </p>
               <p className="font-display text-base font-bold text-[var(--ink)]">
                 {summary.indicatorChange.previousStatus !== summary.indicatorChange.currentStatus
@@ -122,7 +130,7 @@ export function SessionSummaryView({ summary, restarting, onRestart }: SessionSu
                 <p className="inline-flex items-center gap-1 pt-0.5 text-xs font-semibold text-[var(--forest)]">
                   <Unlock size={13} strokeWidth={2} aria-hidden="true" />
                   <span>
-                    {APP_COPY.session.summary.nextLevelUnlockedPrefix} {unlockedNextMeta.title}
+                    {APP_COPY.session.summary.nextLevelUnlockedPrefix} {unlockedNextMeta.fullLabel}
                   </span>
                 </p>
               )}

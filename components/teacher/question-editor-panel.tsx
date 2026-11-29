@@ -11,6 +11,7 @@ import type { ContentDocument, InlineNode } from '@/lib/content/schema';
 import type { QuestionType } from '@/lib/content/status';
 import type { AnswerSpec, ErrorType } from '@/lib/grading/types';
 import { canonicalToLatex } from '@/lib/math/canonical';
+import { MASTERY_LEVEL_META } from '@/lib/mastery/rules';
 import type {
   MasteryLevel,
   QuestionOptionDraftInput,
@@ -32,7 +33,7 @@ const QUESTION_TYPE_OPTIONS: Array<{ value: QuestionType; label: string }> = [
   { value: 'mcq', label: 'Pilihan ganda' },
   { value: 'mcq_complex', label: 'Pilihan ganda kompleks' },
   { value: 'short_answer', label: 'Isian singkat (kotak berurutan)' },
-  { value: 'essay', label: 'Uraian (Mastery)' },
+  { value: 'essay', label: 'Uraian (Level 4: Mahir)' },
 ];
 
 const ERROR_TYPE_OPTIONS: Array<{ value: '' | ErrorType; label: string }> = [
@@ -310,7 +311,9 @@ export function QuestionEditorPanel({
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] pb-3">
         <div>
           <h3 className="font-display text-lg font-bold text-[var(--ink)]">
-            {isEditing ? 'Sunting soal' : `Tambah soal baru (${level})`}
+            {isEditing
+              ? 'Sunting soal'
+              : `Tambah soal baru (${MASTERY_LEVEL_META[level].fullLabel})`}
           </h3>
           <p className="text-xs text-[var(--ink-muted)]">
             Gunakan tombol Rumus untuk menyisipkan notasi matematika secara visual.
@@ -789,7 +792,7 @@ export function QuestionEditorPanel({
               Rubrik penilaian guru (3 tingkat)
             </p>
             <p className="text-xs text-[var(--ink-muted)]">
-              Uraian dinilai manual oleh guru dan tidak menahan ketercapaian indikator Mastery.
+              Uraian dinilai manual oleh guru dan tidak menahan ketercapaian indikator Level 4.
             </p>
           </div>
           {([1, 2, 3] as const).map((score) => {

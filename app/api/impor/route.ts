@@ -22,29 +22,53 @@ const jsonBodySchema = z.object({
   text: z.string(),
 });
 
-const TEMPLATE_UNITS_HEADERS = [
-  'code',
-  'grade',
-  'track',
-  'title',
-  'summary',
-  'learning_objectives',
-  'est_minutes',
-  'is_public',
-  'year_label',
+const TEMPLATE_BAB_HEADERS = [
+  'Kode Bab',
+  'Kelas',
+  'Jalur',
+  'Judul Bab',
+  'Ringkasan',
+  'Tujuan Pembelajaran',
+  'Estimasi Menit',
+  'Terbuka Publik',
+  'Tahun',
 ];
 
-const TEMPLATE_ACTIVITIES_HEADERS = [
-  'unit_code',
-  'kind',
-  'title',
-  'subunit_code',
-  'est_minutes',
-  'content_md',
-  'video_url',
+const TEMPLATE_AKTIVITAS_HEADERS = [
+  'Kode Bab',
+  'Jenis',
+  'Judul Aktivitas',
+  'Subbab',
+  'Estimasi Menit',
+  'Isi Materi',
+  'URL Video',
 ];
 
-const TEMPLATE_QUESTIONS_HEADERS = [
+const TEMPLATE_SOAL_HEADERS = [
+  'Kode Bab',
+  'Level (1-4)',
+  'Tipe Soal',
+  'Pertanyaan',
+  'Opsi A',
+  'Opsi B',
+  'Opsi C',
+  'Opsi D',
+  'Opsi E',
+  'Opsi F',
+  'Kunci',
+  'Jawaban Isian',
+  'Pembahasan',
+  'Tag Topik',
+  'Nilai Sebagian',
+  'Acak Opsi',
+  'Poin Maks',
+  'Rubrik 1',
+  'Rubrik 2',
+  'Rubrik 3',
+  'Petunjuk',
+];
+
+const TEMPLATE_CSV_HEADERS = [
   'unit_code',
   'level',
   'type',
@@ -69,7 +93,7 @@ const TEMPLATE_QUESTIONS_HEADERS = [
 ];
 
 /**
- * Mengunduh templat kosong/contoh impor XLSX atau CSV agar guru mudah menyusun tabel.
+ * Mengunduh templat kosong/contoh impor XLSX (berbahasa Indonesia) atau CSV agar guru mudah menyusun tabel.
  */
 export async function GET(request: Request) {
   const profile = await getCurrentUserContext();
@@ -82,58 +106,39 @@ export async function GET(request: Request) {
 
   const { searchParams } = new URL(request.url);
   const templateFormat = searchParams.get('template') === 'csv' ? 'csv' : 'xlsx';
-
-  const sampleQuestionRows = [
-    [
-      'X-02',
-      'FND',
-      'mcq',
-      'Nilai dari ${}^{2}\\log(8)$ adalah ...',
-      '2',
-      '3',
-      '4',
-      '6',
-      '',
-      '',
-      'B',
-      '',
-      'Karena $2^3 = 8$, maka ${}^{2}\\log(8) = 3$.',
-      'definisi-logaritma',
-      'false',
-      'true',
-      1,
-      '',
-      '',
-      '',
-      '',
-    ],
-    [
-      'X-02',
-      'APP',
-      'short_answer',
-      'Jika ${}^{2}\\log(x) = 4$ dan ${}^{3}\\log(y) = -1$, tentukan nilai $x$ dan $y$.',
-      '',
-      '',
-      '',
-      '',
-      '',
-      '',
-      '',
-      'x=16; y=1/3||0,333',
-      'Dari definisi logaritma, $x = 2^4 = 16$ dan $y = 3^{-1} = \\frac{1}{3}$.',
-      'persamaan-logaritma',
-      'false',
-      'false',
-      1,
-      '',
-      '',
-      '',
-      '',
-    ],
-  ];
+  const rawUnitCode = searchParams.get('unitCode')?.trim().toUpperCase() || '';
+  const unitCode = /^[A-Z0-9-]{2,24}$/.test(rawUnitCode) ? rawUnitCode : 'X-02';
+  const unitTitle = searchParams.get('unitTitle')?.trim().slice(0, 120) || 'Logaritma';
+  const rawGrade = Number(searchParams.get('grade'));
+  const unitGrade = rawGrade === 10 || rawGrade === 11 || rawGrade === 12 ? rawGrade : 10;
 
   if (templateFormat === 'csv') {
-    const csv = serializeCsv(TEMPLATE_QUESTIONS_HEADERS, sampleQuestionRows);
+    const csvSampleRows = [
+      [
+        unitCode,
+        'FND',
+        'mcq',
+        'Nilai dari ${}^{2}\\log(8)$ adalah ...',
+        '2',
+        '3',
+        '4',
+        '6',
+        '',
+        '',
+        'B',
+        '',
+        'Karena $2^3 = 8$, maka ${}^{2}\\log(8) = 3$.',
+        'definisi-logaritma',
+        'false',
+        'true',
+        1,
+        '',
+        '',
+        '',
+        '',
+      ],
+    ];
+    const csv = serializeCsv(TEMPLATE_CSV_HEADERS, csvSampleRows);
     return new Response(csv, {
       status: 200,
       headers: {
@@ -145,33 +150,82 @@ export async function GET(request: Request) {
     });
   }
 
+  const xlsxSampleQuestions = [
+    [
+      unitCode,
+      '1',
+      'pilihan_ganda',
+      'Nilai dari ${}^{2}\\log(8)$ adalah ...',
+      '2',
+      '3',
+      '4',
+      '6',
+      '',
+      '',
+      'B',
+      '',
+      'Karena $2^3 = 8$, maka ${}^{2}\\log(8) = 3$.',
+      'definisi-logaritma',
+      'tidak',
+      'ya',
+      1,
+      '',
+      '',
+      '',
+      '',
+    ],
+    [
+      unitCode,
+      '2',
+      'isian_singkat',
+      'Jika ${}^{2}\\log(x) = 4$ dan ${}^{3}\\log(y) = -1$, tentukan nilai $x$ dan $y$.',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      'x=16; y=1/3||0,333',
+      'Dari definisi logaritma, $x = 2^4 = 16$ dan $y = 3^{-1} = \\frac{1}{3}$.',
+      'persamaan-logaritma',
+      'tidak',
+      'tidak',
+      1,
+      '',
+      '',
+      '',
+      '',
+    ],
+  ];
+
   const xlsxBytes = await writeXlsxWorkbook([
     {
-      name: 'units',
-      headers: TEMPLATE_UNITS_HEADERS,
+      name: 'Bab',
+      headers: TEMPLATE_BAB_HEADERS,
       rows: [
         [
-          'X-02',
-          10,
+          unitCode,
+          unitGrade,
           'REG',
-          'Logaritma',
-          'Pengertian dan sifat dasar logaritma.',
-          'Menjelaskan hubungan pangkat dan logaritma;Menggunakan sifat dasar logaritma',
+          unitTitle,
+          `Pengertian, sifat dasar, dan penerapan ${unitTitle.toLowerCase()}.`,
+          `Menjelaskan konsep inti ${unitTitle.toLowerCase()};Menyelesaikan masalah kontekstual`,
           45,
-          true,
+          'ya',
           null,
         ],
       ],
     },
     {
-      name: 'activities',
-      headers: TEMPLATE_ACTIVITIES_HEADERS,
+      name: 'Aktivitas',
+      headers: TEMPLATE_AKTIVITAS_HEADERS,
       rows: [
         [
-          'X-02',
-          'MAT',
-          'Memahami Logaritma',
-          'X-02.01',
+          unitCode,
+          'Materi',
+          `Memahami ${unitTitle}`,
+          `${unitCode}.01`,
           10,
           'Jika $a^c = b$ dengan $a > 0, a \\neq 1$, maka ${}^{a}\\log(b) = c$.',
           '',
@@ -179,17 +233,18 @@ export async function GET(request: Request) {
       ],
     },
     {
-      name: 'questions',
-      headers: TEMPLATE_QUESTIONS_HEADERS,
-      rows: sampleQuestionRows,
+      name: 'Soal',
+      headers: TEMPLATE_SOAL_HEADERS,
+      rows: xlsxSampleQuestions,
     },
   ]);
 
+  const safeSlug = unitCode.replace(/[^A-Z0-9-]/g, '');
   return new Response(new Uint8Array(xlsxBytes), {
     status: 200,
     headers: {
       'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      'Content-Disposition': 'attachment; filename="Templat-Impor-Nalamatika.xlsx"',
+      'Content-Disposition': `attachment; filename="Templat-Impor-${safeSlug}-Nalamatika.xlsx"`,
       'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff',
     },

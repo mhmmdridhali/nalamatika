@@ -1,12 +1,12 @@
 export const APP_COPY = {
   brandName: 'Nalamatika',
-  tagline: 'Belajar matematika SMA selangkah demi selangkah',
+  tagline: 'Bernalar dengan Matematika',
   nav: {
     login: 'Masuk',
     register: 'Daftar',
     logout: 'Keluar',
     startLearning: 'Mulai belajar',
-    catalog: 'Lihat katalog unit',
+    catalog: 'Lihat katalog bab',
     goToWorkspace: 'Buka ruang belajar',
     student: {
       learn: 'Belajar',
@@ -20,7 +20,10 @@ export const APP_COPY = {
       settings: 'Pengaturan',
     },
     admin: {
+      home: 'Beranda',
       teachers: 'Guru',
+      students: 'Siswa',
+      content: 'Konten',
       system: 'Sistem',
       switchToTeacher: 'Tampilan guru',
       switchToAdmin: 'Panel admin',
@@ -33,54 +36,54 @@ export const APP_COPY = {
     superadmin: 'Pengelola utama',
   },
   landing: {
-    badge: 'Fondasi Rilis 1 · Kelas X–XII',
+    badge: 'Matematika SMA · Kelas X–XII',
     subtitle:
-      'Latihan bertahap dari pemahaman dasar hingga penguasaan terpadu, lengkap dengan pembahasan langkah demi langkah dan laporan perkembangan untuk guru dan orang tua.',
-    levelsHeading: 'Empat level penguasaan setiap unit',
+      'Latihan bertahap dari konsep dasar hingga mahir, lengkap dengan pembahasan langkah demi langkah dan laporan perkembangan untuk guru dan orang tua.',
+    levelsHeading: 'Empat level penguasaan di setiap bab',
     levels: [
       {
         code: 'FND',
-        label: 'Foundation',
+        label: 'Level 1',
         subLabel: 'Dasar',
-        description: 'Membangun pemahaman konsep awal, notasi, dan prosedur dasar.',
+        description: 'Memahami konsep awal, notasi, dan langkah dasar.',
       },
       {
         code: 'APP',
-        label: 'Application',
+        label: 'Level 2',
         subLabel: 'Penerapan',
-        description: 'Menerapkan konsep pada variasi soal kontekstual dan tabel atau grafik.',
+        description: 'Menerapkan konsep pada soal cerita, tabel, atau grafik.',
       },
       {
         code: 'ADV',
-        label: 'Advanced',
+        label: 'Level 3',
         subLabel: 'Lanjutan',
-        description: 'Mengembangkan penalaran multilangkah dan pemilihan strategi.',
+        description: 'Menyelesaikan soal beberapa langkah dengan strategi tepat.',
       },
       {
         code: 'MST',
-        label: 'Mastery',
-        subLabel: 'Penguasaan',
-        description: 'Memecahkan masalah terbuka, pemodelan, dan tantangan lintas topik.',
+        label: 'Level 4',
+        subLabel: 'Mahir',
+        description: 'Memecahkan soal pemodelan dan tantangan lintas topik.',
       },
     ],
-    catalogHeading: 'Katalog materi terbuka',
+    catalogHeading: 'Katalog bab terbuka',
     catalogDescription:
       'Baca ringkasan konsep dan contoh terbimbing secara gratis, atau masuk dengan kode guru untuk mengerjakan latihan.',
-    catalogCta: 'Lihat semua unit',
+    catalogCta: 'Lihat semua bab',
     subtitleShort:
-      'Pahami konsep matematika SMA dari dasar hingga penguasaan terpadu dengan pembahasan langkah demi langkah.',
+      'Pahami matematika SMA dari konsep dasar hingga mahir dengan pembahasan langkah demi langkah.',
   },
   publicCatalog: {
-    title: 'Katalog unit belajar',
+    title: 'Katalog bab belajar',
     subtitle: 'Pilih kelas untuk membaca materi dan contoh terbimbing yang sudah diterbitkan guru.',
     filterAll: 'Semua',
     openBadge: 'Terbuka',
     emptyTitle: 'Materi sedang disiapkan oleh guru.',
-    emptyDescription: 'Unit publik yang sudah diperiksa dan diterbitkan guru akan muncul di sini.',
+    emptyDescription: 'Bab publik yang sudah diperiksa dan diterbitkan guru akan muncul di sini.',
     emptyAction: 'Kembali ke beranda',
-    unitNotFoundTitle: 'Unit belum tersedia untuk publik',
+    unitNotFoundTitle: 'Bab belum tersedia untuk publik',
     unitNotFoundDescription:
-      'Unit yang Anda cari mungkin masih disusun guru atau hanya terbuka untuk siswa terdaftar.',
+      'Bab yang Anda cari mungkin masih disusun guru atau hanya terbuka untuk siswa terdaftar.',
     objectivesTitle: 'Tujuan pembelajaran',
     prerequisitesTitle: 'Sebaiknya pelajari dulu',
     prerequisitesNote: 'Prasyarat ini hanya penanda bantu dan tidak mengunci materi.',
@@ -95,13 +98,13 @@ export const APP_COPY = {
   contentCms: {
     pageTitle: 'Konten pembelajaran',
     pageSubtitle:
-      'Susun unit, materi, dan contoh terbimbing. Periksa kebenaran materi sebelum diterbitkan ke siswa.',
+      'Susun bab, materi, dan contoh terbimbing. Periksa kebenaran materi sebelum diterbitkan ke siswa.',
     readOnlyBanner:
       'Akun Anda berada dalam mode baca saja. Pengelola utama dapat mengaktifkan izin penyuntingan konten bila diperlukan.',
-    addUnit: 'Tambah unit',
+    addUnit: 'Tambah bab',
     importButton: 'Impor',
     importDisabledReason: 'Izin penyuntingan konten belum aktif.',
-    emptyUnits: 'Belum ada unit pada filter ini.',
+    emptyUnits: 'Belum ada bab pada filter ini.',
     statusLabels: {
       draft: 'Konsep',
       verified: 'Sudah diperiksa',
@@ -116,14 +119,14 @@ export const APP_COPY = {
       preview: 'Pratinjau tampilan siswa',
       save: 'Simpan perubahan',
     },
-    publishDialogTitle: 'Terbitkan unit ini sekarang?',
+    publishDialogTitle: 'Terbitkan bab ini sekarang?',
     publishDialogDescription:
-      'Unit berstatus Terbit dapat langsung dilihat oleh siswa terdaftar (dan tamu publik bila Unit terbuka aktif).',
-    deleteUnitTitle: 'Hapus unit beserta seluruh aktivitasnya?',
+      'Bab berstatus Terbit dapat langsung dilihat oleh siswa terdaftar (dan tamu publik bila Bab terbuka aktif).',
+    deleteUnitTitle: 'Hapus bab beserta seluruh aktivitasnya?',
     deleteUnitDescription:
-      'Tindakan ini menghapus unit, aktivitas, dan soal di dalamnya secara permanen.',
+      'Tindakan ini menghapus bab, aktivitas, dan soal di dalamnya secara permanen.',
     deleteActivityTitle: 'Hapus aktivitas ini?',
-    deleteActivityDescription: 'Aktivitas dan seluruh blok materinya akan dihapus dari unit.',
+    deleteActivityDescription: 'Aktivitas dan seluruh blok materinya akan dihapus dari bab.',
   },
   auth: {
     titleSignIn: 'Masuk ke Nalamatika',
@@ -197,19 +200,19 @@ export const APP_COPY = {
     recommendedBannerTitle: 'Disarankan guru',
     recommendedAction: 'Buka',
     gradeFilterAll: 'Semua',
-    emptyMapTitle: 'Belum ada unit terbit',
+    emptyMapTitle: 'Belum ada bab terbit',
     emptyMapDescription:
-      'Belum ada unit terbit. Guru sedang menyiapkan materi dan soal untuk kelasmu.',
-    emptyFilterTitle: 'Belum ada unit pada kelas ini',
-    emptyFilterDescription: 'Pilih kelas lain atau kembali ke Semua untuk melihat seluruh unit.',
+      'Belum ada bab terbit. Guru sedang menyiapkan materi dan soal untuk kelasmu.',
+    emptyFilterTitle: 'Belum ada bab pada kelas ini',
+    emptyFilterDescription: 'Pilih kelas lain atau kembali ke Semua untuk melihat seluruh bab.',
     resumeBannerTitle: 'Sesi latihan masih berlangsung',
     resumeBannerAction: 'Lanjutkan sesi',
-    unitNotFoundTitle: 'Unit belum tersedia',
+    unitNotFoundTitle: 'Bab belum tersedia',
     unitNotFoundDescription:
-      'Unit ini mungkin belum diterbitkan oleh guru atau kodenya tidak ditemukan.',
+      'Bab ini mungkin belum diterbitkan oleh guru atau kodenya tidak ditemukan.',
     backToLearnMap: 'Kembali ke peta belajar',
     unitDetail: {
-      stepsHeading: 'Alur belajar unit ini',
+      stepsHeading: 'Alur belajar bab ini',
       continueAction: 'Lanjutkan',
       startAction: 'Mulai',
       repeatAction: 'Ulangi',
@@ -233,10 +236,10 @@ export const APP_COPY = {
     finishedSessionsLabel: 'Sesi selesai',
     totalDaysLabel: 'Total hari belajar',
     recommendationsHeading: 'Rekomendasi dari guru',
-    recommendationsEmpty: 'Belum ada rekomendasi unit baru dari gurumu.',
+    recommendationsEmpty: 'Belum ada rekomendasi bab baru dari gurumu.',
     recommendationDoneBadge: 'Selesai',
-    unitsHeading: 'Kemajuan per unit',
-    unitsEmpty: 'Belum ada unit terbit untuk ditampilkan.',
+    unitsHeading: 'Kemajuan per bab',
+    unitsEmpty: 'Belum ada bab terbit untuk ditampilkan.',
     essaysHeading: 'Uraian yang sudah dinilai',
     essaysPendingNotice: 'Masih ada jawaban uraian yang menunggu penilaian guru.',
     essaysEmpty: 'Belum ada jawaban uraian yang dinilai guru.',
@@ -300,7 +303,7 @@ export const APP_COPY = {
       reviewEmpty: 'Semua soal otomatis pada sesi ini sudah terjawab dengan benar.',
       nextStepAction: 'Langkah berikutnya',
       repeatSessionAction: 'Ulangi sesi',
-      backToUnitAction: 'Kembali ke detail unit',
+      backToUnitAction: 'Kembali ke detail bab',
     },
   },
   profile: {
@@ -313,9 +316,8 @@ export const APP_COPY = {
     saveName: 'Simpan nama',
     nameSaved: 'Nama tampilan disimpan.',
     themeTitle: 'Tema tampilan',
-    themeDescription: 'Pilih tampilan terang, gelap, atau ikuti pengaturan perangkat.',
+    themeDescription: 'Pilih tampilan terang atau gelap sesuai kenyamanan matamu.',
     themeOptions: [
-      { value: 'system', label: 'Ikut sistem' },
       { value: 'light', label: 'Terang' },
       { value: 'dark', label: 'Gelap' },
     ] as const,
@@ -360,9 +362,9 @@ export const APP_COPY = {
     removeDialogDescription:
       'Siswa ini tidak akan lagi muncul di daftar siswa aktif Anda, dan akunnya akan kembali ke status menunggu kode agar dapat bergabung ke guru lain.',
     removeDialogConfirm: 'Keluarkan siswa',
-    exportTitle: 'Unduh data siswa',
+    exportTitle: 'Unduh rekap data siswa',
     exportDescription:
-      'Unduh salinan rekap nilai, indikator penguasaan, dan uraian siswa aktif Anda dalam format XLSX atau CSV. Catatan pribadi guru dan kunci soal tidak pernah ikut diekspor.',
+      'Unduh salinan rekap nilai, indikator penguasaan, dan uraian siswa aktif Anda dalam format Excel (.xlsx). Catatan pribadi guru dan kunci soal tidak pernah ikut diekspor.',
     exportButton: 'Unduh data siswa',
     exportDisabledReason: '',
     dashboard: {
@@ -385,7 +387,7 @@ export const APP_COPY = {
     },
     studentsList: {
       title: 'Daftar siswa',
-      subtitle: 'Pantau kemajuan tiap unit, rangkaian hari belajar, dan uraian yang masuk.',
+      subtitle: 'Pantau kemajuan tiap bab, rangkaian hari belajar, dan uraian yang masuk.',
       searchLabel: 'Cari nama siswa',
       searchPlaceholder: 'Ketik nama siswa...',
       clearSearch: 'Hapus pencarian',
@@ -399,7 +401,7 @@ export const APP_COPY = {
       reportButton: 'Buat Laporan PDF',
       tabs: {
         summary: 'Ringkasan',
-        units: 'Unit & Level',
+        units: 'Bab & Level',
         history: 'Riwayat & Uraian',
         notes: 'Catatan Pribadi',
       },
@@ -438,9 +440,17 @@ export const APP_COPY = {
     },
   },
   admin: {
-    title: 'Kelola guru dan siswa',
-    subtitle:
-      'Tambahkan akun guru, atur izin penyuntingan konten, pindahkan siswa antar guru, dan proses penghapusan data siswa.',
+    dashboardTitle: 'Beranda admin',
+    dashboardSubtitle:
+      'Pantau ringkasan pengguna, aktivitas belajar lintas kelas, status kurikulum, dan kesehatan sistem.',
+    title: 'Manajemen guru',
+    subtitle: 'Kelola akun guru, kode undangan, status aktif, dan izin penyuntingan konten.',
+    studentsPageTitle: 'Manajemen siswa',
+    studentsPageSubtitle:
+      'Pantau akun siswa lintas guru, pindahkan pembimbing, atau proses penghapusan data.',
+    contentPageTitle: 'Pantauan konten kurikulum',
+    contentPageSubtitle:
+      'Periksa daftar bab, pembuat dan pemeriksa materi, komposisi soal, serta moderasi darurat bila diperlukan.',
     addTeacherTitle: 'Tambah guru',
     tabPromote: 'Promosikan akun terdaftar',
     tabCreate: 'Buat akun guru baru',
@@ -455,7 +465,7 @@ export const APP_COPY = {
     createPasswordLabel: 'Kata sandi sementara',
     createPasswordHelp: 'Minimal 8 karakter. Salin dan serahkan secara pribadi kepada guru.',
     createSubmit: 'Buat akun guru',
-    canEditContentLabel: 'Izinkan guru menyunting konten (unit, aktivitas, dan soal)',
+    canEditContentLabel: 'Izinkan guru menyunting konten (bab, aktivitas, dan soal)',
     firstTeacherHint:
       'Belum ada guru terdaftar: guru pertama otomatis mendapatkan izin menyunting konten (D-06).',
     nextTeacherHint:

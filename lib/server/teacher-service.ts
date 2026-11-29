@@ -67,6 +67,21 @@ export interface TeacherDashboardInactiveStudent {
   lastActivityAt: string | null;
 }
 
+export interface TeacherDashboardDailyPoint {
+  dateKey: string;
+  label: string;
+  shortDate: string;
+  activeStudents: number;
+  finishedSessions: number;
+}
+
+export interface TeacherDashboardLevelStat {
+  level: MasteryLevelCode;
+  achievedCount: number;
+  inProgressCount: number;
+  totalSlots: number;
+}
+
 export interface TeacherDashboardData {
   inviteCode: string | null;
   inviteEnabled: boolean;
@@ -77,6 +92,8 @@ export interface TeacherDashboardData {
   inactiveSevenDaysCount: number;
   pendingEssays: TeacherDashboardEssayItem[];
   inactiveSevenDaysStudents: TeacherDashboardInactiveStudent[];
+  dailyActivity7d: TeacherDashboardDailyPoint[];
+  levelDistribution: TeacherDashboardLevelStat[];
   timezone: string;
 }
 
@@ -389,9 +406,39 @@ export async function verifyTeacherStudentAccess(params: {
   };
 }
 
+function buildDailyActivitySeries(
+  todayKey: string,
+  activeByDay?: Map<string, Set<string>>,
+  sessionsByDay?: Map<string, number>,
+): TeacherDashboardDailyPoint[] {
+  const weekdayFmt = new Intl.DateTimeFormat('id-ID', { weekday: 'short', timeZone: 'UTC' });
+  const dateFmt = new Intl.DateTimeFormat('id-ID', {
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  });
+
+  const points: TeacherDashboardDailyPoint[] = [];
+  for (let offset = -6; offset <= 0; offset += 1) {
+    const dateKey = addCalendarDays(todayKey, offset);
+    const utcMidday = new Date(`${dateKey}T12:00:00Z`);
+    const rawWeekday = weekdayFmt.format(utcMidday).replace('.', '');
+    const label = rawWeekday.charAt(0).toUpperCase() + rawWeekday.slice(1);
+    const shortDate = dateFmt.format(utcMidday);
+    points.push({
+      dateKey,
+      label,
+      shortDate,
+      activeStudents: activeByDay?.get(dateKey)?.size ?? 0,
+      finishedSessions: sessionsByDay?.get(dateKey) ?? 0,
+    });
+  }
+  return points;
+}
+
 /**
  * Mengambil ringkasan beranda guru `G1`: siswa aktif minggu ini, uraian menunggu penilaian,
- * serta siswa yang belum belajar selama 7 hari terakhir dengan bahasa netral.
+ * siswa yang belum belajar selama 7 hari terakhir, aktivitas 7 hari, dan distribusi Level 1–4.
  */
 export async function getTeacherDashboardData(params: {
   adminClient: AdminSupabaseClient;
@@ -419,11 +466,18 @@ export async function getTeacherDashboardData(params: {
       inactiveSevenDaysCount: 0,
       pendingEssays: [],
       inactiveSevenDaysStudents: [],
+      dailyActivity7d: buildDailyActivitySeries(todayKey),
+      levelDistribution: MASTERY_LEVEL_ORDER.map((level) => ({
+        level,
+        achievedCount: 0,
+        inProgressCount: 0,
+        totalSlots: 0,
+      })),
       timezone: runtime.timezone,
     };
   }
 
-  const [studyDaysRes, attemptsRes, unitsRes] = await Promise.all([
+  const [studyDaysRes, attemptsRes, unitsRes, progressRes] = await Promise.all([
     adminClient
       .from('study_days')
       .select('student_id, day')
@@ -434,14 +488,21 @@ export async function getTeacherDashboardData(params: {
       .select('id, student_id, unit_id, level, status, started_at, finished_at')
       .in('student_id', studentIds)
       .order('started_at', { ascending: false }),
-    adminClient.from('units').select('id, code, title').eq('track', 'REG'),
+    adminClient.from('units').select('id, code, title, status').eq('track', 'REG'),
+    adminClient
+      .from('unit_level_progress')
+      .select('student_id, unit_id, level, status')
+      .in('student_id', studentIds),
   ]);
 
   const studentNameMap = new Map(activeStudents.map((s) => [s.id, s.fullName]));
   const unitMap = new Map((unitsRes.data ?? []).map((u) => [u.id, u]));
+  const publishedRegUnits = (unitsRes.data ?? []).filter((u) => u.status === 'published');
+  const publishedRegUnitIds = new Set(publishedRegUnits.map((u) => u.id));
 
   const lastStudyDateByStudent = new Map<string, string>();
   const activeWeekStudents = new Set<string>();
+  const activeByDay = new Map<string, Set<string>>();
   for (const row of studyDaysRes.data ?? []) {
     const existing = lastStudyDateByStudent.get(row.student_id);
     if (!existing || row.day > existing) {
@@ -449,10 +510,16 @@ export async function getTeacherDashboardData(params: {
     }
     if (row.day >= sevenDaysAgoKey) {
       activeWeekStudents.add(row.student_id);
+      if (row.day <= todayKey) {
+        const set = activeByDay.get(row.day) ?? new Set<string>();
+        set.add(row.student_id);
+        activeByDay.set(row.day, set);
+      }
     }
   }
 
   const lastActivityAtByStudent = new Map<string, string>();
+  const sessionsByDay = new Map<string, number>();
   const finishedAttemptById = new Map<
     string,
     {
@@ -474,6 +541,12 @@ export async function getTeacherDashboardData(params: {
       const attemptDateKey = getLocalDateKey(new Date(activityTs), runtime.timezone);
       if (attemptDateKey >= sevenDaysAgoKey) {
         activeWeekStudents.add(attempt.student_id);
+        if (attemptDateKey <= todayKey) {
+          const set = activeByDay.get(attemptDateKey) ?? new Set<string>();
+          set.add(attempt.student_id);
+          activeByDay.set(attemptDateKey, set);
+          sessionsByDay.set(attemptDateKey, (sessionsByDay.get(attemptDateKey) ?? 0) + 1);
+        }
       }
       finishedAttemptById.set(attempt.id, {
         id: attempt.id,
@@ -484,6 +557,29 @@ export async function getTeacherDashboardData(params: {
       });
     }
   }
+
+  const totalLevelSlots = activeStudents.length * publishedRegUnits.length;
+  const levelCounts = new Map<MasteryLevelCode, { achieved: number; inProgress: number }>();
+  for (const lvl of MASTERY_LEVEL_ORDER) {
+    levelCounts.set(lvl, { achieved: 0, inProgress: 0 });
+  }
+  for (const row of progressRes.data ?? []) {
+    if (publishedRegUnitIds.size > 0 && !publishedRegUnitIds.has(row.unit_id)) continue;
+    const bucket = levelCounts.get(row.level);
+    if (!bucket) continue;
+    if (row.status === 'achieved') bucket.achieved += 1;
+    else if (row.status === 'in_progress') bucket.inProgress += 1;
+  }
+
+  const levelDistribution: TeacherDashboardLevelStat[] = MASTERY_LEVEL_ORDER.map((level) => {
+    const counts = levelCounts.get(level) ?? { achieved: 0, inProgress: 0 };
+    return {
+      level,
+      achievedCount: counts.achieved,
+      inProgressCount: counts.inProgress,
+      totalSlots: totalLevelSlots,
+    };
+  });
 
   const finishedAttemptIds = Array.from(finishedAttemptById.keys());
   const pendingEssays: TeacherDashboardEssayItem[] = [];
@@ -522,8 +618,8 @@ export async function getTeacherDashboardData(params: {
         studentId: attempt.studentId,
         studentName: studentNameMap.get(attempt.studentId) ?? 'Siswa',
         unitId: attempt.unitId,
-        unitCode: unit?.code ?? 'UNIT',
-        unitTitle: unit?.title ?? 'Unit belajar',
+        unitCode: unit?.code ?? 'BAB',
+        unitTitle: unit?.title ?? 'Bab belajar',
         level: attempt.level,
         submittedAt: attempt.finishedAt,
         answerPreview: preview,
@@ -550,6 +646,8 @@ export async function getTeacherDashboardData(params: {
     inactiveSevenDaysCount: inactiveSevenDaysStudents.length,
     pendingEssays: pendingEssays.slice(0, 8),
     inactiveSevenDaysStudents: inactiveSevenDaysStudents.slice(0, 8),
+    dailyActivity7d: buildDailyActivitySeries(todayKey, activeByDay, sessionsByDay),
+    levelDistribution,
     timezone: runtime.timezone,
   };
 }

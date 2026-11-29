@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { ArrowRight, Star } from 'lucide-react';
+import { NalaMascot } from '@/components/brand/nala-mascot';
 import { Button } from '@/components/ui/button';
 import {
   MASTERY_LEVEL_META,
@@ -65,8 +66,11 @@ export function CelebrationSheet({
       aria-modal="true"
       aria-labelledby="celebration-title"
     >
-      <div className="w-full max-w-[480px] space-y-5 rounded-t-[24px] border border-[var(--line)] bg-[var(--surface)] p-6 text-center shadow-[0_8px_24px_rgba(0,0,0,0.12)] sm:rounded-[24px] sm:p-8">
-        <p className="text-xs font-semibold text-[var(--forest)]">{unitCode} · Pencapaian baru</p>
+      <div className="animate-nala-pop-in w-full max-w-[480px] space-y-5 rounded-t-[24px] border border-[var(--line)] bg-[var(--surface)] p-6 text-center shadow-[0_8px_24px_rgba(0,0,0,0.12)] sm:rounded-[24px] sm:p-8">
+        <div className="space-y-2">
+          <NalaMascot mood="excited" size={76} animated className="mx-auto" />
+          <p className="text-xs font-semibold text-[var(--forest)]">{unitCode} · Pencapaian baru</p>
+        </div>
 
         {/* Kurva terorkestrasi (±800ms; statis bila prefers-reduced-motion) */}
         <div className="rounded-[16px] border border-[var(--line)] bg-[var(--paper)] px-4 py-4">
@@ -153,7 +157,7 @@ export function CelebrationSheet({
             {achievedMeta.title} tercapai.
           </h2>
           <p className="text-sm text-[var(--ink-muted)]">
-            Indikator {achievedMeta.fullLabel} pada unit {unitCode} kini berstatus Tercapai.
+            Indikator {achievedMeta.fullLabel} pada bab {unitCode} kini berstatus Tercapai.
           </p>
         </div>
 
@@ -170,7 +174,7 @@ export function CelebrationSheet({
           )}
           {nextMeta && (
             <span className="inline-flex items-center rounded-full border border-[var(--forest)] bg-[var(--forest-soft)] px-3.5 py-1.5 text-xs font-semibold text-[var(--forest)]">
-              Level {nextMeta.title} sekarang terbuka
+              {nextMeta.fullLabel} sekarang terbuka
             </span>
           )}
         </div>

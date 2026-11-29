@@ -52,7 +52,7 @@ Di repositori GitHub → _Settings → Secrets and variables → Actions_, tamba
    BACKUP_ENCRYPTION_KEY="kunci-anda" node scripts/backup/crypto-backup.mjs decrypt nalamatika-backup.sql.enc nalamatika-backup.sql
    ```
 
-3. Terapkan ke database Postgres target (pastikan skema `auth` sudah tersedia pada proyek Supabase tujuan) menggunakan `psql -v ON_ERROR_STOP=1 -f nalamatika-backup.sql`, lalu hapus berkas `.sql` polos setelah selesai.
+3. Pada database target bersih (pastikan skema `auth` sudah tersedia pada proyek Supabase tujuan, lalu kosongkan skema `public` dan `private` lama dengan `DROP SCHEMA IF EXISTS public, private CASCADE;`), terapkan dump menggunakan `psql -v ON_ERROR_STOP=1 -f nalamatika-backup.sql`, lalu hapus berkas `.sql` polos setelah selesai.
 
 > [!IMPORTANT]
 > GitHub Actions menonaktifkan jadwal `cron` otomatis bila repositori tidak memiliki commit selama 60 hari. Picu `Encrypted Weekly Backup` secara manual lewat tombol **Run workflow** bila jeda pengembangan melebihi 60 hari.

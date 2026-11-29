@@ -152,8 +152,9 @@ function main() {
       sqlInput: `DROP DATABASE IF EXISTS ${targetDb};\nCREATE DATABASE ${targetDb};\n`,
     });
 
-    // Siapkan schema auth minimal untuk referensi FK public.profiles -> auth.users dan RLS auth.uid()
+    // Kosongkan skema public bawaan template1 dan siapkan skema auth minimal untuk FK public.profiles -> auth.users
     const authBootstrapSql = `
+      DROP SCHEMA IF EXISTS public CASCADE;
       CREATE SCHEMA IF NOT EXISTS auth;
       CREATE TABLE IF NOT EXISTS auth.users (
         id uuid PRIMARY KEY,

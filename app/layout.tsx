@@ -20,7 +20,7 @@ const plusJakartaSans = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: 'Nalamatika — Belajar matematika SMA selangkah demi selangkah',
+  title: 'NalaMatika — Bernalar dengan Matematika',
   description:
     'Platform pembelajaran matematika SMA/MA (Kelas X–XII) untuk belajar mandiri dan bimbingan belajar individu.',
 };

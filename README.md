@@ -1,37 +1,53 @@
 <div align="center">
-  <img src="public/logo.svg" alt="Nalamatika" width="56" />
-  <h1>Nalamatika</h1>
+  <img src="public/logo.svg" alt="NalaMatika" width="64" />
+  <h1>NalaMatika</h1>
   <p>
-    Aplikasi belajar matematika SMA/MA (Kelas X–XII) yang mobile-first untuk belajar mandiri dan
-    bimbingan belajar individu.
+    <strong>Bernalar dengan Matematika</strong> — Platform belajar matematika SMA/MA (Kelas X–XII)
+    untuk belajar mandiri dan bimbingan belajar individu.
   </p>
 </div>
 
 > [!IMPORTANT]
-> **Keamanan Public Repo (`K-14` Opsi B):** Repositori publik ini hanya menyimpan kode aplikasi, migrasi skema Postgres/RLS, skrip migrasi tanpa isi soal, dan data uji sintetis. Folder arsip `legacy/` serta bank soal dan materi asli milik guru dikecualikan melalui `.gitignore` dan hanya disimpan di database Supabase.
+> **Keamanan Public Repo (`K-14` Opsi B):** Repositori publik ini hanya menyimpan kode aplikasi, migrasi skema Postgres/RLS, utilitas migrasi tanpa isi soal, dan data uji sintetis. Arsip `legacy/`, dokumen perencanaan lokal, serta bank soal dan materi asli milik guru dikecualikan melalui `.gitignore` dan hanya disimpan di database Supabase.
 
-## Fitur Utama Rilis 1
+## Fitur Utama
 
-- **Siswa (`/belajar`, `/kemajuan`, `/profil`):** peta belajar kurva S bertitik interaktif + `SideDrawer` detail bab dengan penanda prasyarat lunak dan rekomendasi guru, 4 level penguasaan (`Level 1: Dasar` hingga `Level 4: Mahir`), sesi fokus kuis dengan umpan balik langsung tanpa maju otomatis, keypad rumus visual kanonik ringan (`< 5 KB`), XP idempoten, hari belajar (`Asia/Makassar`), serta 4 widget eksplorasi interaktif untuk Eksponen dan Logaritma.
-- **Guru (`/guru`, `/guru/siswa`, `/guru/konten`, `/guru/pengaturan`):** beranda ringkasan 7 hari & antrean uraian, tabel CRUD siswa dengan `SideDrawer` detail siswa, kode kelas 8 karakter, penilaian uraian rubrik 1–3, rekomendasi bab, catatan pribadi terisolasi, pratinjau & unduh laporan belajar PDF A4, editor blok visual TipTap + MathLive tanpa mengetik LaTeX mentah, unggah gambar tervalidasi, serta impor/ekspor Excel (`.xlsx`) berbahasa Indonesia dengan AI Kit Wawancara Interaktif.
-- **Publik & Pengelola Utama (`/`, `/unit/[code]`, `/kebijakan-privasi`, `/admin`, `/admin/guru`, `/admin/siswa`, `/admin/konten`, `/admin/sistem`):** katalog bab interaktif tanpa kebocoran soal/kunci, halaman masuk & daftar terpadu (`/masuk`, `/gabung`), kebijakan privasi ramah siswa di bawah 18 tahun, beranda statistik lintas kelas (`/admin`), manajemen guru & siswa lintas kelas (`D-06`, `D-11`), pantauan pembuat/pemeriksa bab & moderasi darurat (`/admin/konten`), pengaturan sistem `app_settings`, serta pemantau `heartbeat` database.
+### Publik & Autentikasi
 
-## Prinsip Arsitektur & Keamanan
+- **Beranda & Katalog Bab Interaktif (`/`):** Penjelasan bertahap **Level 1–4** dengan kurva interaktif, filter kelas instan (**Semua | X | XI | XII**) dan pencarian tanpa reload, serta baca materi bab publik (`/unit/[code]`) ber-KaTeX lengkap dengan 4 widget eksplorasi Eksponen & Logaritma tanpa kebocoran data kuis.
+- **Masuk, Daftar & Kebijakan Privasi (`/masuk`, `/gabung`, `/atur-ulang-sandi`, `/kebijakan-privasi`):** Halaman masuk/daftar terpadu (email/sandi & Google OAuth), penyambungan siswa ke guru melalui kode 8 karakter, serta kebijakan privasi ramah siswa di bawah 18 tahun.
 
-- **Zero leakage kunci jawaban:** tabel `question_keys` terpisah dari `question_options`; penilaian berjalan sepenuhnya di server (`lib/grading` dengan `server-only`), dan kunci tidak pernah dikirim ke browser sebelum soal dijawab.
-- **Data terstruktur & portabel:** materi dan soal disimpan sebagai skema JSON berversi dengan rumus KaTeX (termasuk notasi `{}^{b}\log(x)` tanpa `dangerouslySetInnerHTML`), aset file melewati antarmuka `StorageProvider`, dan header keamanan berada di `next.config.ts`.
-- **Pertahanan berlapis:** autentikasi cookie SSR (`@supabase/ssr`), Row Level Security (RLS) Postgres yang diuji otomatis pada Postgres terisolasi, validasi `zod`, serta cadangan mingguan terenkripsi AES-256-GCM dengan latihan pemulihan otomatis di CI.
+### Area Siswa (`/belajar`, `/kemajuan`, `/profil`)
+
+- **Peta Belajar Kurva S Bertitik (`/belajar`):** Jalur belajar responsif lengkap dengan `SideDrawer` / _Bottom Sheet_ detail bab, penanda prasyarat lunak, serta rekomendasi dari guru.
+- **Sesi Fokus (`/belajar/[code]/[activityId]`):** Mendukung 4 tipe soal (`mcq`, `mcq_complex`, `short_answer`, `essay`), keypad rumus kanonik ringan (`< 5 KB`), bilah umpan balik bertahap tanpa maju otomatis, `CelebrationSheet`, XP idempoten, dan hari belajar (`Asia/Makassar`).
+
+### Area Guru (`/guru`, `/guru/siswa`, `/guru/konten`, `/guru/pengaturan`)
+
+- **Beranda & Manajemen Siswa (`/guru`, `/guru/siswa`):** Ringkasan keaktifan 7 hari terakhir, antrean uraian menunggu penilaian, tabel CRUD siswa dengan `SideDrawer` detail siswa, penilaian rubrik 1–3, catatan pribadi terisolasi, pratinjau PDF inline & unduh laporan belajar PDF A4, serta ekspor Excel (`.xlsx`) terfilter.
+- **Kurikulum & AI Kit (`/guru/konten`, `/guru/konten/unit/[id]`):** Tabel CRUD bab dengan _drag-and-drop_ urutan, aksi massal status (`Konsep` → `Sudah diperiksa` → `Terbit`), editor blok visual TipTap + MathLive tanpa mengetik LaTeX mentah, unggah gambar tervalidasi, serta **AI Kit Wawancara Interaktif** & impor/ekspor **Excel (`.xlsx`) berbahasa Indonesia**.
+
+### Area Pengelola Utama (`/admin`, `/admin/guru`, `/admin/siswa`, `/admin/konten`, `/admin/sistem`)
+
+- **Beranda Statistik & Pengawasan:** Pusat statistik lintas kelas (`/admin`), manajemen akun & izin editor guru (`/admin/guru`), manajemen & anonimisasi data siswa sesuai `D-11` (`/admin/siswa`), pantauan pembuat/pemeriksa konten beserta tombol moderasi darurat (`/admin/konten`), serta pengaturan `app_settings`, profil admin, `heartbeat`, dan log audit (`/admin/sistem`).
+
+## Arsitektur & Keamanan
+
+- **Zero leakage kunci jawaban:** Tabel `question_keys` terpisah dari `question_options`; penilaian berjalan sepenuhnya di server (`lib/grading` dengan `server-only`), dan kunci tidak pernah dikirim ke browser sebelum soal dijawab.
+- **Isolasi data kelas:** Catatan pribadi guru (`teacher_notes`) terisolasi ketat oleh RLS Postgres dan tidak pernah tampil di laporan PDF maupun panel admin sistem.
+- **Konten terstruktur & portabel:** Materi dan soal disimpan sebagai skema JSON berversi dengan rumus KaTeX (`{}^{b}\log(x)` tanpa `dangerouslySetInnerHTML`), aset file melalui antarmuka `StorageProvider`, dan header keamanan (`CSP`, `X-Frame-Options: DENY`, `nosniff`) dikonfigurasi di `next.config.ts`.
+- **Pertahanan berlapis:** Autentikasi cookie SSR (`@supabase/ssr`), Row Level Security (RLS) yang diuji otomatis di Postgres terisolasi, validasi `zod`, serta cadangan mingguan terenkripsi AES-256-GCM dengan latihan pemulihan otomatis di CI.
 
 ## Stack Teknologi
 
-| Lapisan                 | Pilihan Ter-pin                                                                                                 |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------- |
-| Framework & Runtime     | Next.js `16.4.6` (App Router, Proxy Node.js, TypeScript strict), React `19.3.1`, Node.js `24 LTS`               |
-| Database, Auth, Storage | Supabase (`@supabase/ssr`, Postgres + RLS, Supabase Storage via `StorageProvider`)                              |
-| UI & Matematika         | Tailwind CSS v4, Framer Motion, Bricolage Grotesque & Plus Jakarta Sans, Lucide React, KaTeX, TipTap + MathLive |
-| Laporan & Ekspor/Impor  | `@react-pdf/renderer` (PDF A4 server-side dengan font tersemat) & `exceljs` (`.xlsx` + pratinjau inline)        |
-| Pengujian & Keamanan    | Vitest, Playwright (Chromium), ESLint, Prettier, GitHub Actions CI, secret scan, & backup AES-GCM               |
-| Hosting                 | Vercel (Hobby, Git-push deploy otomatis dari `main`)                                                            |
+| Lapisan                  | Pilihan Ter-pin                                                                                                 |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| Framework & Runtime      | Next.js `16.4.6` (App Router, Proxy Node.js, TypeScript strict), React `19.3.1`, Node.js `24 LTS`               |
+| Database, Auth & Storage | Supabase (`@supabase/ssr`, Postgres + RLS, Supabase Storage via `StorageProvider`)                              |
+| UI, Animasi & Matematika | Tailwind CSS v4, Framer Motion, Bricolage Grotesque & Plus Jakarta Sans, Lucide React, KaTeX, TipTap + MathLive |
+| Laporan & Spreadsheet    | `@react-pdf/renderer` (PDF A4 server-side dengan font tersemat) & `exceljs` (`.xlsx`)                           |
+| Pengujian & Keamanan     | Vitest, Playwright (Chromium), ESLint, Prettier, GitHub Actions CI, secret scan, & backup AES-GCM               |
+| Hosting                  | Vercel (Hobby, Git-push deploy otomatis dari `main`)                                                            |
 
 ## Memulai Secara Lokal
 
@@ -84,17 +100,18 @@
 | `pnpm test:e2e`      | Menjalankan pengujian end-to-end Playwright pada viewport mobile hingga desktop            |
 
 > [!CAUTION]
-> Jangan menambahkan `export const runtime = 'edge'` pada rute atau `proxy.ts`, dan jangan pernah melakukan `git add -f` pada folder `legacy/` atau berkas `.env.local`.
+> Jangan menambahkan `export const runtime = 'edge'` pada rute atau `proxy.ts`, dan jangan pernah melakukan `git add -f` pada folder `legacy/`, `_planning/`, atau berkas `.env.local`.
 
 ## Struktur Direktori
 
 ```text
-app/                 Rute App Router, font self/next-font, halaman publik/siswa/guru/admin, & API
-components/          Brand kit & maskot Nala, UI primitif (DataTable, SideDrawer, Modal, Toast), keypad/editor, 4 widget EkspoLog
+app/                 Rute App Router, ikon browser, halaman publik/auth/siswa/guru/admin, & API
+components/          Brand kit & maskot Nala, primitif UI (DataTable, SideDrawer, Modal, Toast), keypad/editor, 4 widget EkspoLog
 lib/                 Klien Supabase SSR, admin server-only, grading, konten, PDF, Excel, StorageProvider
 db/                  Migrasi SQL, tes RLS terisolasi, dan panduan database (db/README.md)
 docs/                Standar UI/UX v2 (docs/ui-ux-v2-standards.md) & Kit Petunjuk AI (docs/ai-kit/)
-scripts/             Pemindai rahasia CI, runner RLS, migrator konten lama, & utilitas cadangan AES-GCM
+public/              Logo SVG & font MathLive untuk editor guru
+scripts/             Pemindai rahasia CI, runner RLS, utilitas migrasi, & cadangan terenkripsi AES-GCM
 e2e/                 Pengujian end-to-end Playwright (mode terang/gelap pada lebar 360–1280px)
 ```
 

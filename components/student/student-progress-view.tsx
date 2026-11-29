@@ -183,7 +183,7 @@ export function StudentProgressView({ overview }: { overview: StudentProgressOve
                     aria-pressed={active}
                     onClick={() => setGradeFilter(opt.value)}
                     className={[
-                      'relative min-h-[40px] flex-1 rounded-[9px] px-3 text-xs font-semibold transition-colors sm:flex-none sm:text-sm',
+                      'relative min-h-[44px] flex-1 rounded-[9px] px-3 text-xs font-semibold transition-colors sm:flex-none sm:text-sm',
                       active
                         ? 'text-[var(--on-forest)]'
                         : 'text-[var(--ink-muted)] hover:text-[var(--ink)]',

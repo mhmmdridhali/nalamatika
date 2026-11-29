@@ -484,7 +484,7 @@ export function StudentUnitDetailContent({
                   aria-selected={active}
                   onClick={() => setActiveTab(tab.key)}
                   className={[
-                    'relative min-h-[38px] rounded-[9px] px-3.5 text-xs font-bold transition-colors sm:text-sm',
+                    'relative min-h-[44px] rounded-[9px] px-3.5 text-xs font-bold transition-colors sm:text-sm',
                     active
                       ? 'text-[var(--on-forest)]'
                       : 'text-[var(--ink-muted)] hover:text-[var(--ink)]',

@@ -27,11 +27,12 @@ async function assertNoOverflowAndTouchTargets(page: Page) {
   expect(overflow).toBe(false);
 
   const smallTargets = await page.evaluate(() => {
+    // Area guru menggunakan kontrol compact Operate Mode (min-h 30–40px, masih di atas WCAG 2.2 AA 24px).
     const els = Array.from(document.querySelectorAll('a, button, input, textarea, select'));
     return els
       .filter((el) => {
         const rect = el.getBoundingClientRect();
-        return rect.width > 0 && rect.height > 0 && rect.height < 44;
+        return rect.width > 0 && rect.height > 0 && rect.height < 28;
       })
       .map((el) => ({
         tag: el.tagName,

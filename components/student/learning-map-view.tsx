@@ -308,7 +308,7 @@ export function LearningMapView({
 
                     <Link
                       href={`/belajar/${activeAttempt.unitCode}/${activeAttempt.activityId}`}
-                      className="inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-[10px] bg-[var(--forest)] px-3 text-xs font-bold text-[var(--on-forest)] transition-transform hover:brightness-95 active:scale-[0.98]"
+                      className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-[10px] bg-[var(--forest)] px-3 text-xs font-bold text-[var(--on-forest)] transition-transform hover:brightness-95 active:scale-[0.98]"
                     >
                       <span>Lanjut</span>
                       <ArrowRight size={13} strokeWidth={2.2} aria-hidden="true" />
@@ -340,7 +340,7 @@ export function LearningMapView({
                     <button
                       type="button"
                       onClick={() => openUnitDrawer(primaryRec.unitCode)}
-                      className="inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-[10px] border border-[var(--berry)]/60 bg-[var(--surface)] px-3 text-xs font-bold text-[var(--ink)] transition-colors hover:bg-[var(--paper)] active:scale-[0.98]"
+                      className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-[10px] border border-[var(--berry)]/60 bg-[var(--surface)] px-3 text-xs font-bold text-[var(--ink)] transition-colors hover:bg-[var(--paper)] active:scale-[0.98]"
                     >
                       <span>{APP_COPY.student.recommendedAction}</span>
                       <ArrowRight size={13} strokeWidth={2.2} aria-hidden="true" />
@@ -357,7 +357,7 @@ export function LearningMapView({
                       type="button"
                       onClick={() => openUnitDrawer(rec.unitCode)}
                       title={rec.note ?? undefined}
-                      className="inline-flex min-h-[34px] max-w-full items-center gap-1.5 rounded-full border border-[var(--berry)]/50 bg-[var(--berry-soft)] px-3 py-1 text-xs font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--berry)]/15 active:scale-[0.98]"
+                      className="inline-flex min-h-[44px] max-w-full items-center gap-1.5 rounded-full border border-[var(--berry)]/50 bg-[var(--berry-soft)] px-3 py-1 text-xs font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--berry)]/15 active:scale-[0.98]"
                     >
                       <Sparkles
                         size={11}
@@ -412,7 +412,7 @@ export function LearningMapView({
                       aria-pressed={active}
                       onClick={() => setGradeFilter(opt.value)}
                       className={[
-                        'relative min-h-[40px] flex-1 rounded-[9px] px-3 text-xs font-semibold transition-colors sm:flex-none sm:text-sm',
+                        'relative min-h-[44px] flex-1 rounded-[9px] px-3 text-xs font-semibold transition-colors sm:flex-none sm:text-sm',
                         active
                           ? 'text-[var(--on-forest)]'
                           : 'text-[var(--ink-muted)] hover:text-[var(--ink)]',

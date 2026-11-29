@@ -230,7 +230,7 @@ test.describe.serial('full student quiz session & mastery progression E2E (M4 + 
     await signInAsStudent(page);
 
     // S1 checks: recommendation chip, curve map, grade filter, and Drawer Detail Bab
-    await expect(page.getByText('Saran guru', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText(/Saran guru/i).first()).toBeVisible();
     await page.getByRole('button', { name: 'Kelas XI', exact: true }).click();
     await expect(page.getByText('Belum ada bab pada kelas ini', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Semua', exact: true }).click();

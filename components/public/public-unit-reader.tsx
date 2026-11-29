@@ -209,14 +209,14 @@ export function PublicUnitReader({ unit }: { unit: PublicUnitDetail }) {
                       <Link
                         key={req.id}
                         href={`/unit/${req.code}`}
-                        className="inline-flex min-h-[38px] items-center rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--forest)] hover:bg-[var(--forest-soft)]"
+                        className="inline-flex min-h-[44px] items-center rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--forest)] hover:bg-[var(--forest-soft)]"
                       >
                         {req.code} · {req.title}
                       </Link>
                     ) : (
                       <span
                         key={req.id}
-                        className="inline-flex min-h-[38px] items-center rounded-[10px] border border-[var(--line)] bg-[var(--surface)] px-3 text-xs text-[var(--ink-muted)]"
+                        className="inline-flex min-h-[44px] items-center rounded-[10px] border border-[var(--line)] bg-[var(--surface)] px-3 text-xs text-[var(--ink-muted)]"
                       >
                         {req.code} · {req.title}
                       </span>

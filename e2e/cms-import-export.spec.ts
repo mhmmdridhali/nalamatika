@@ -88,16 +88,10 @@ test.describe
 
     // Cek pratinjau tampilan siswa
     await page.getByRole('button', { name: 'Pratinjau tampilan siswa' }).click();
-    await expect(
-      page.getByRole('dialog').last().getByRole('heading', { name: 'Bab Uji M7 Visual' }),
-    ).toBeVisible();
-    await expect(
-      page
-        .getByRole('dialog')
-        .last()
-        .getByText(/Pratinjau tampilan siswa/),
-    ).toBeVisible();
-    await page.getByRole('button', { name: 'Tutup pratinjau' }).first().click();
+    const previewDialog = page.getByRole('dialog', { name: 'Bab Uji M7 Visual' });
+    await expect(previewDialog.getByRole('heading', { name: 'Bab Uji M7 Visual' })).toBeVisible();
+    await expect(previewDialog.getByText(/Pratinjau tampilan siswa/)).toBeVisible();
+    await previewDialog.getByRole('button', { name: 'Tutup pratinjau' }).first().click();
     await page.getByRole('button', { name: 'Tutup', exact: true }).click();
 
     // Buka SideDrawer QUIZ Level 1 -> tambah soal MCQ
@@ -105,7 +99,7 @@ test.describe
     await page.getByRole('button', { name: 'Tambah soal' }).click();
     await page.getByRole('button', { name: 'Tambahkan soal' }).click();
     await expect(page.getByText('Soal baru ditambahkan.')).toBeVisible();
-    await page.getByRole('button', { name: 'Tutup panel' }).first().click();
+    await page.getByRole('button', { name: 'Tutup panel' }).last().click();
 
     // Periksa & terbitkan aktivitas QUIZ Level 1 + Bab
     await page.getByRole('button', { name: 'Periksa', exact: true }).first().click();

@@ -33,11 +33,13 @@ function getNavItems(role: UserRole): ShellNavItem[] {
     ];
   }
 
-  // Superadmin selalu melihat navigasi Admin yang bersih (tanpa switcher Tampilan Guru dan tanpa duplikat Profil)
+  // Superadmin selalu melihat navigasi Admin yang bersih (5 menu tanpa switcher Tampilan Guru dan tanpa duplikat Profil)
   if (role === 'superadmin') {
     return [
+      { key: 'home', label: APP_COPY.nav.admin.home, href: '/admin', icon: 'home' },
       { key: 'teachers', label: APP_COPY.nav.admin.teachers, href: '/admin/guru', icon: 'shield' },
-      { key: 'content', label: APP_COPY.nav.admin.content, href: '/guru/konten', icon: 'book' },
+      { key: 'students', label: APP_COPY.nav.admin.students, href: '/admin/siswa', icon: 'users' },
+      { key: 'content', label: APP_COPY.nav.admin.content, href: '/admin/konten', icon: 'book' },
       { key: 'system', label: APP_COPY.nav.admin.system, href: '/admin/sistem', icon: 'server' },
     ];
   }
@@ -85,9 +87,14 @@ export async function AppShell({
   const initialTheme = parseThemePreference(cookieStore.get(THEME_COOKIE_NAME)?.value);
   const navItems = getNavItems(role);
   const roleLabel = APP_COPY.roles[role];
-  const accountHref = role === 'teacher' ? '/guru/pengaturan' : '/profil';
+  const accountHref =
+    role === 'teacher' ? '/guru/pengaturan' : role === 'superadmin' ? '/admin/sistem' : '/profil';
   const accountSubtitle =
-    role === 'teacher' ? 'Pengaturan akun' : role === 'superadmin' ? 'Profil akun' : 'Lihat profil';
+    role === 'teacher'
+      ? 'Pengaturan akun'
+      : role === 'superadmin'
+        ? 'Pengaturan sistem & akun'
+        : 'Lihat profil';
 
   return (
     <div

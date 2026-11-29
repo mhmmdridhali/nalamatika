@@ -84,6 +84,8 @@ function revalidateContentPaths(unitId?: string) {
   revalidatePath('/');
   revalidatePath('/unit');
   revalidatePath('/guru/konten');
+  revalidatePath('/admin');
+  revalidatePath('/admin/konten');
   if (unitId) {
     revalidatePath(`/guru/konten/unit/${unitId}`);
   }

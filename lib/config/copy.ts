@@ -20,6 +20,7 @@ export const APP_COPY = {
       settings: 'Pengaturan',
     },
     admin: {
+      home: 'Beranda',
       teachers: 'Guru',
       students: 'Siswa',
       content: 'Konten',
@@ -439,9 +440,17 @@ export const APP_COPY = {
     },
   },
   admin: {
-    title: 'Kelola guru dan siswa',
-    subtitle:
-      'Tambahkan akun guru, atur izin penyuntingan konten, pindahkan siswa antar guru, dan proses penghapusan data siswa.',
+    dashboardTitle: 'Beranda admin',
+    dashboardSubtitle:
+      'Pantau ringkasan pengguna, aktivitas belajar lintas kelas, status kurikulum, dan kesehatan sistem.',
+    title: 'Manajemen guru',
+    subtitle: 'Kelola akun guru, kode undangan, status aktif, dan izin penyuntingan konten.',
+    studentsPageTitle: 'Manajemen siswa',
+    studentsPageSubtitle:
+      'Pantau akun siswa lintas guru, pindahkan pembimbing, atau proses penghapusan data.',
+    contentPageTitle: 'Pantauan konten kurikulum',
+    contentPageSubtitle:
+      'Periksa daftar bab, pembuat dan pemeriksa materi, komposisi soal, serta moderasi darurat bila diperlukan.',
     addTeacherTitle: 'Tambah guru',
     tabPromote: 'Promosikan akun terdaftar',
     tabCreate: 'Buat akun guru baru',

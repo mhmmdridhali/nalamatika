@@ -303,6 +303,8 @@ export async function updateProfileNameAction(
   revalidatePath('/belajar');
   revalidatePath('/guru');
   revalidatePath('/guru/pengaturan');
+  revalidatePath('/admin');
+  revalidatePath('/admin/sistem');
   return { ok: true };
 }
 

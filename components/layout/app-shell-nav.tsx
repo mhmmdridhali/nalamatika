@@ -64,8 +64,8 @@ function NavIcon({ icon, active }: { icon: ShellNavIcon; active: boolean }) {
 }
 
 function isActivePath(currentPath: string, href: string): boolean {
-  if (href === '/guru') {
-    return currentPath === '/guru';
+  if (href === '/guru' || href === '/admin') {
+    return currentPath === href;
   }
   return currentPath === href || currentPath.startsWith(`${href}/`);
 }

@@ -399,7 +399,7 @@ export async function buildStudentReportData(params: {
 }
 
 export function getMasteryLevelShortLabel(level: MasteryLevelCode): string {
-  return `${level} · ${MASTERY_LEVEL_META[level].sub}`;
+  return MASTERY_LEVEL_META[level].fullLabel;
 }
 
 export function getGeneratedDateDisplay(iso: string, timeZone: string): string {

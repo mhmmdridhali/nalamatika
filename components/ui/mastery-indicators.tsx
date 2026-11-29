@@ -17,6 +17,20 @@ const STATUS_LABELS: Record<MasteryDisplayStatus, string> = {
   locked: 'Terkunci',
 };
 
+const LEVEL_PASTEL_SURFACE: Record<MasteryLevelCode, string> = {
+  FND: 'border-[var(--lvl-1-border)] bg-[var(--lvl-1-bg)]',
+  APP: 'border-[var(--lvl-2-border)] bg-[var(--lvl-2-bg)]',
+  ADV: 'border-[var(--lvl-3-border)] bg-[var(--lvl-3-bg)]',
+  MST: 'border-[var(--lvl-4-border)] bg-[var(--lvl-4-bg)]',
+};
+
+const LEVEL_PASTEL_TEXT: Record<MasteryLevelCode, string> = {
+  FND: 'text-[var(--lvl-1-fg)]',
+  APP: 'text-[var(--lvl-2-fg)]',
+  ADV: 'text-[var(--lvl-3-fg)]',
+  MST: 'text-[var(--lvl-4-fg)]',
+};
+
 export interface MasteryIndicatorsRowProps {
   indicators: readonly UnitLevelIndicatorState[];
   variant: 'mini' | 'full';
@@ -127,8 +141,15 @@ export function MasteryIndicatorsRow({
                 className="mt-0.5 shrink-0"
               />
               <div className="min-w-0 flex-1 space-y-0.5 text-left">
-                <p className="font-display text-sm font-bold text-[var(--ink)]">{meta.title}</p>
-                <p className="text-xs text-[var(--ink-muted)]">{meta.sub}</p>
+                <p
+                  className={[
+                    'font-display text-sm font-bold',
+                    isLocked ? 'text-[var(--ink)]' : LEVEL_PASTEL_TEXT[ind.level],
+                  ].join(' ')}
+                >
+                  {meta.title}
+                </p>
+                <p className="text-xs font-medium text-[var(--ink-muted)]">{meta.sub}</p>
                 <p
                   className={[
                     'tabular-nums pt-0.5 text-xs font-semibold',
@@ -140,7 +161,7 @@ export function MasteryIndicatorsRow({
                 </p>
 
                 {ind.unlockedByTeacher && (
-                  <span className="mt-1 inline-flex items-center gap-1 rounded-full border border-[var(--forest)] bg-[var(--forest-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--forest)]">
+                  <span className="mt-1 inline-flex items-center gap-1 rounded-full border border-[var(--forest)] bg-[var(--surface)] px-2 py-0.5 text-[11px] font-semibold text-[var(--forest)]">
                     <Unlock size={11} strokeWidth={2} aria-hidden="true" />
                     <span>{ind.unlockNote ?? 'Dibuka oleh guru'}</span>
                   </span>
@@ -163,9 +184,9 @@ export function MasteryIndicatorsRow({
                 aria-expanded={isSelected}
                 onClick={() => setSelectedLockedLevel(isSelected ? null : ind.level)}
                 className={[
-                  'flex min-h-[44px] w-full items-start gap-2.5 rounded-[12px] border p-3 transition-colors duration-120',
+                  'flex min-h-[44px] w-full items-start gap-2.5 rounded-[14px] border p-3 transition-all duration-150',
                   isSelected
-                    ? 'border-[var(--line-strong)] bg-[var(--surface)]'
+                    ? 'border-[var(--line-strong)] bg-[var(--surface)] shadow-[var(--shadow-sm)]'
                     : 'border-dashed border-[var(--line-strong)] bg-[var(--paper)] hover:bg-[var(--surface)]',
                 ].join(' ')}
               >
@@ -177,7 +198,10 @@ export function MasteryIndicatorsRow({
           return (
             <div
               key={ind.level}
-              className="flex items-start gap-2.5 rounded-[12px] border border-[var(--line)] bg-[var(--paper)] p-3"
+              className={[
+                'flex items-start gap-2.5 rounded-[14px] border p-3 transition-transform duration-150',
+                LEVEL_PASTEL_SURFACE[ind.level],
+              ].join(' ')}
             >
               {cardInner}
             </div>

@@ -5,16 +5,42 @@ export type UnitLevelProgressStatus = 'not_started' | 'in_progress' | 'achieved'
 export type MasteryDisplayStatus = UnitLevelProgressStatus | 'locked';
 
 export interface MasteryLevelMeta {
+  levelNumber: 1 | 2 | 3 | 4;
   title: string;
   sub: string;
+  shortLabel: string;
   fullLabel: string;
 }
 
 export const MASTERY_LEVEL_META: Record<MasteryLevelCode, MasteryLevelMeta> = {
-  FND: { title: 'Foundation', sub: 'Dasar', fullLabel: 'Foundation · Dasar' },
-  APP: { title: 'Application', sub: 'Penerapan', fullLabel: 'Application · Penerapan' },
-  ADV: { title: 'Advanced', sub: 'Lanjutan', fullLabel: 'Advanced · Lanjutan' },
-  MST: { title: 'Mastery', sub: 'Penguasaan', fullLabel: 'Mastery · Penguasaan' },
+  FND: {
+    levelNumber: 1,
+    title: 'Level 1',
+    sub: 'Dasar',
+    shortLabel: 'Lv. 1',
+    fullLabel: 'Level 1: Dasar',
+  },
+  APP: {
+    levelNumber: 2,
+    title: 'Level 2',
+    sub: 'Penerapan',
+    shortLabel: 'Lv. 2',
+    fullLabel: 'Level 2: Penerapan',
+  },
+  ADV: {
+    levelNumber: 3,
+    title: 'Level 3',
+    sub: 'Lanjutan',
+    shortLabel: 'Lv. 3',
+    fullLabel: 'Level 3: Lanjutan',
+  },
+  MST: {
+    levelNumber: 4,
+    title: 'Level 4',
+    sub: 'Mahir',
+    shortLabel: 'Lv. 4',
+    fullLabel: 'Level 4: Mahir',
+  },
 };
 
 export interface XpRewardsConfig {
@@ -135,7 +161,7 @@ export function evaluateLevelAccess(input: {
   return {
     unlocked: false,
     unlockedByTeacher: false,
-    lockReason: `Selesaikan ${MASTERY_LEVEL_META[prev].title} dulu`,
+    lockReason: `Selesaikan ${MASTERY_LEVEL_META[prev].fullLabel} dulu`,
     unlockNote: null,
   };
 }

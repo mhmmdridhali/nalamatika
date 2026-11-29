@@ -1,26 +1,32 @@
 import Link from 'next/link';
-import { Clock, Globe } from 'lucide-react';
+import { ArrowRight, Clock, Globe } from 'lucide-react';
 import { MasteryShapeIcon, type MasteryLevelCode } from '@/components/ui/mastery-icons';
 import { APP_COPY } from '@/lib/config/copy';
 import type { PublicUnitSummary } from '@/lib/server/public-content-service';
 
 const LEVELS: MasteryLevelCode[] = ['FND', 'APP', 'ADV', 'MST'];
 
+function formatGradeRoman(grade: 10 | 11 | 12): string {
+  if (grade === 10) return 'Kelas X';
+  if (grade === 11) return 'Kelas XI';
+  return 'Kelas XII';
+}
+
 /**
- * Kartu unit publik sesuai Design.md bagian 5:
- * kode, judul, ringkasan dua baris, estimasi menit, lencana Terbuka, dan 4 ikon level mini.
+ * Kartu bab publik: menampilkan kode, kelas, ringkasan, estimasi waktu,
+ * 4 ikon level penguasaan, dan tautan baca materi.
  */
 export function UnitCard({ unit }: { unit: PublicUnitSummary }) {
   return (
-    <article className="group flex flex-col justify-between gap-4 rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-5 transition-colors duration-120 hover:border-[var(--forest)]">
+    <article className="group flex flex-col justify-between gap-4 rounded-[20px] border border-[var(--line)] bg-[var(--surface)] p-5 shadow-[var(--shadow-sm)] transition-all duration-200 ease-[var(--ease-out)] hover:-translate-y-0.5 hover:border-[var(--forest)] hover:shadow-[var(--shadow-md)]">
       <div className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="tabular-nums text-xs font-bold text-[var(--forest)]">
-            {unit.code} · Kelas {unit.grade}
+            {unit.code} · {formatGradeRoman(unit.grade)}
           </span>
 
-          <span className="inline-flex items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--forest-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--forest)]">
-            <Globe size={12} strokeWidth={1.75} aria-hidden="true" />
+          <span className="inline-flex items-center gap-1 rounded-full border border-[var(--forest-soft)] bg-[var(--forest-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--forest)]">
+            <Globe size={12} strokeWidth={1.85} aria-hidden="true" />
             <span>{APP_COPY.publicCatalog.openBadge}</span>
           </span>
         </div>
@@ -28,15 +34,14 @@ export function UnitCard({ unit }: { unit: PublicUnitSummary }) {
         <h3 className="font-display text-lg leading-[1.25] font-bold text-[var(--ink)]">
           <Link
             href={`/unit/${unit.code}`}
-            className="inline-flex min-h-[44px] items-center hover:underline"
+            className="inline-flex min-h-[44px] items-center transition-colors group-hover:text-[var(--forest)]"
           >
             {unit.title}
           </Link>
         </h3>
 
-        <p className="line-clamp-2 text-sm leading-[1.5] text-[var(--ink-muted)]">
-          {unit.summary ||
-            'Materi dan contoh terbimbing untuk membantu memahami konsep langkah demi langkah.'}
+        <p className="line-clamp-2 text-sm leading-[1.55] text-[var(--ink-muted)]">
+          {unit.summary || 'Ringkasan konsep dan contoh soal bertahap siap dibaca.'}
         </p>
       </div>
 
@@ -47,7 +52,7 @@ export function UnitCard({ unit }: { unit: PublicUnitSummary }) {
             <span>{unit.estMinutes} menit</span>
           </span>
 
-          <div className="flex items-center gap-1" aria-label="Empat level penguasaan tersedia">
+          <div className="flex items-center gap-1" aria-label="Empat level belajar tersedia">
             {LEVELS.map((lvl) => (
               <MasteryShapeIcon key={lvl} level={lvl} status="not_started" size={16} />
             ))}
@@ -56,9 +61,10 @@ export function UnitCard({ unit }: { unit: PublicUnitSummary }) {
 
         <Link
           href={`/unit/${unit.code}`}
-          className="inline-flex min-h-[44px] items-center rounded-[10px] px-2 text-sm font-semibold text-[var(--forest)] hover:underline"
+          className="inline-flex min-h-[44px] items-center gap-1 rounded-[10px] px-2 text-sm font-semibold text-[var(--forest)] transition-transform duration-150 group-hover:translate-x-0.5 hover:underline"
         >
-          Baca materi
+          <span>Baca materi</span>
+          <ArrowRight size={15} strokeWidth={2} aria-hidden="true" />
         </Link>
       </div>
     </article>

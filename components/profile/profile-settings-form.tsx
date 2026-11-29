@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { LogOut, Monitor, Moon, Sun } from 'lucide-react';
+import { LogOut, Moon, Sun } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { StatusBanner } from '@/components/ui/status-banner';
 import { TextField } from '@/components/ui/text-field';
@@ -52,11 +52,7 @@ export function ProfileSettingsForm({
   function handleSelectTheme(nextTheme: ThemePreference) {
     setTheme(nextTheme);
     setThemeFeedback(null);
-    if (nextTheme === 'system') {
-      document.documentElement.removeAttribute('data-theme');
-    } else {
-      document.documentElement.setAttribute('data-theme', nextTheme);
-    }
+    document.documentElement.setAttribute('data-theme', nextTheme);
 
     startSaveTheme(async () => {
       const res = await setThemePreferenceAction(nextTheme);
@@ -137,10 +133,10 @@ export function ProfileSettingsForm({
           </div>
         )}
 
-        <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+        <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           {APP_COPY.profile.themeOptions.map((option) => {
             const active = theme === option.value;
-            const Icon = option.value === 'light' ? Sun : option.value === 'dark' ? Moon : Monitor;
+            const Icon = option.value === 'dark' ? Moon : Sun;
 
             return (
               <button

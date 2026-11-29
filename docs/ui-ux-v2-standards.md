@@ -1,0 +1,75 @@
+# Standar UI/UX & Catatan Iterasi Nalamatika v2
+
+Dokumen ini mencatat standar desain, interaksi, dan pelajaran iterasi yang terkunci sejak **Fase 0** dan **Fase 1** perombakan UI/UX Nalamatika (`feat/ui-ux-v2`), agar seluruh fase berikutnya konsisten sejak awal tanpa mengulang revisi yang sama.
+
+---
+
+## 1. Standar Terkunci (Fase 0 – Fase 1)
+
+### A. Identitas, Brand, Diksi & Copywriting
+
+1. **Logo & Wordmark:** Gunakan `<NalamatikaLogo dualTone />` (`Nala` warna `--ink`, `Matika` warna `--forest`) lengkap dengan lencana `π` + kacamata emas Nala (`#FFCA28`).
+2. **Tagline Resmi:** **`Bernalar dengan Matematika`**.
+3. **Diksi Global Kurikulum:**
+   - Gunakan kata **"Bab"** (bukan `"Unit"`) di seluruh teks antarmuka pengguna (`Katalog Bab`, `Kembali ke katalog bab`, `Kemajuan per bab`). Nama tabel database tetap `units`.
+   - Jangan pernah menampilkan kode 3 huruf (`FND`, `APP`, `ADV`, `MST`) di UI. Gunakan label resmi dari `MASTERY_LEVEL_META`:
+     - **`Level 1: Dasar`** (`Lv. 1`)
+     - **`Level 2: Penerapan`** (`Lv. 2`)
+     - **`Level 3: Lanjutan`** (`Lv. 3`)
+     - **`Level 4: Mahir`** (`Lv. 4`)
+4. **Copywriting Ringkas (`/humanizer`):**
+   - Singkat, jelas, langsung ke inti, konkret, non-teknis, non-abstrak.
+   - Hindari pola klise AI (_"bukan sekadar X melainkan Y"_, tanda `—` berlebihan, daftar tiga kata sifat paksaan, atau klaim muluk).
+
+### B. Toggle Tema Global
+
+1. **Default Terang (`light`):** Kunjungan pertama selalu memakai Mode Terang (`data-theme="light"`), tanpa opsi mengikuti sistem (`Ikut sistem` dihapus dari `ThemePreference` & `ThemeToggle`).
+2. **2 Pilihan Saja:** `'light' | 'dark'`.
+3. **Visual Tombol Header:** Tombol 1-klik berukuran `44×44px` hanya menampilkan **ikon Matahari (`Sun`) / Bulan (`Moon`)** tanpa label teks.
+4. **Keamanan Kontras:** Seluruh warna teks di atas `--forest` memakai `--on-forest` (bukan `text-white`), di atas `--gold` memakai `--on-gold` (bukan `--ink`), dan di atas kartu level memakai token `--lvl-1..4`.
+
+### C. Navigasi Publik & Shell
+
+1. **Morphing Floating Glass Pill Navbar (Desktop `>= 768px`):**
+   - Menggunakan `<PublicNavbarClient />` berbasis `framer-motion` yang memantau `window.scrollY` & `window.innerWidth` (`{ passive: true }` + sinkronisasi awal via `requestAnimationFrame`).
+   - Saat `isDesktop && scrollY > 80` (`isFloating = true`), navbar berubah mulus dari bar transparan penuh menjadi _floating glass pill_:
+     - `maxWidth`: `1152 → 1024`
+     - `minHeight`: `76 → 64`
+     - `y`: `0 → 14`
+     - `borderRadius`: `0 → 9999`
+     - `transition`: `{ duration: 0.38, ease: [0.16, 1, 0.3, 1] }`
+   - Transisi surface via CSS (`transition-[background-color,border-color,box-shadow,backdrop-filter] duration-300`): transparan di puncak halaman (`!isFloating`), dan `--nav-float-bg` (`rgba(255, 255, 255, 0.85)` di Mode Terang) + border + `shadow-xl backdrop-blur-xl` saat mengambang.
+   - Menu seksi desktop memiliki **garis bawah kontinu meluncur** yang sinkron dengan posisi scroll (`IntersectionObserver`) maupun hover kursor.
+   - Pada rute publik selain `/`, sisipkan spacer tinggi navbar (`h-[72px] md:h-[76px]`) agar judul halaman tidak tertutup header `fixed`.
+2. **Mobile (`< 768px`):**
+   - Bar atas tetap ringkas (Logo, ThemeToggle, tombol Masuk/Ruang Belajar), sementara navigasi seksi menggunakan **Floating Pill Mobile Dock** di bagian bawah layar (tab aktif melebar menampilkan ikon + label).
+   - Footer publik menambahkan `pb-24 md:pb-0` agar konten terbawah tidak tertutup mobile dock.
+
+### D. Maskot Nala & Interaksi
+
+1. **Karakter Resmi:** Nala (`π` hijau `#2F6F57`, kacamata bundar kuning emas `#FFCA28`, sarung tangan & sepatu bot putih `#FFFFFF`, pipi merona coral) pada [`components/brand/nala-mascot.tsx`](../components/brand/nala-mascot.tsx).
+2. **Hero Landing Page:**
+   - Sembunyikan maskot Hero di mobile (`hidden lg:flex`) agar layar mobile langsung fokus pada headline & CTA.
+   - Di desktop, tampilkan Nala menyapa terbuka tanpa kotak card dan tanpa Speech Bubble, dengan **pupil mengikuti kursor** (`pupilOffset`) dan **reaksi pose + partikel simbol matematika acak saat diklik**.
+3. **Aturan Wajib Framer Motion (Anti-Bug Runtime):**
+   - `transition={{ type: 'spring', ... }}` **HANYA** boleh dipakai pada properti nilai tunggal / 2 keyframe (misal `whileHover`, `whileTap`, `layoutId`).
+   - Animasi keyframe array (> 2 nilai, misal `rotate: [-3, 8, -6, 0]`) **WAJIB** menggunakan `type: 'tween'` agar tidak melempar error invariant Framer Motion saat diklik.
+
+### E. Tata Letak Anti-AI-Slop & Simetri
+
+1. **Tanpa Kotak Ikon Berulang / Tumpukan Card Generik:**
+   - Ganti daftar fitur bertumpuk card/kotak-ikon dengan **daftar bernomor polos dipisah garis tipis (`divide-y`)** atau **pratinjau UI produk interaktif 2-tab** (`<TeacherParentShowcase />`).
+2. **Tinggi Kolom Simetris & Statis:**
+   - Pada layout 2 kolom berpasangan (misal Level Penguasaan atau Split Auth), gunakan `items-stretch` dan hindari teks dinamis yang mengubah-ubah tinggi kartu saat hover/klik.
+3. **Judul & Deskripsi Tidak Terpotong Sempit:**
+   - Pada header detail/baca (seperti `/unit/[code]`), biarkan judul dan deskripsi mengalir penuh selebar kartu di atas pemisah prasyarat & tujuan pembelajaran, bukan dikurung dalam sub-kolom sempit.
+
+---
+
+## 2. Log Iterasi Tersimpan (Fase 0 & Fase 1)
+
+| Tahap                  | Masalah / Masukan Awal                                                                                                                                                                                                                                                                                                         | Perbaikan yang Diterapkan                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Fase 0 (Fondasi)**   | Belum ada brand Nala, toggle tema tersembunyi di Profil, kontras Mode Gelap rusak (`text-white`, kuning teks putih), `Button` tidak sejajar `<Link>`, diksi masih `Unit` & `FND/APP/ADV/MST`, menu admin `superadmin` ada `Tampilan Guru` & `Profil` ganda.                                                                    | Dibangun `NalamatikaLogo`, `NalaMascot` (15 mood sesuai Character Sheet resmi), `AppShell` + Floating Pill Mobile Dock, `ToastProvider` (+ Undo 5 detik), `SideDrawer`, `Modal`, `DataTable`, `BabDivider`, diksi `Bab` + `Level 1–4`, hapus `Tampilan Guru`, perbaikan seluruh bug kontras, serta penyesuaian `ThemeToggle` menjadi default Terang (`light`/`dark` saja, ikon Matahari/Bulan).                                             |
+| **Fase 1 (Iterasi 1)** | Tagline terlalu panjang; ilustrasi Hero statis dengan Speech Bubble; kurva level lebih cocok di seksi Level; `/unit/[code]` masih sempit & penuh tombol filter; navbar belum terhubung ke seksi halaman.                                                                                                                       | Tagline diganti **`Bernalar dengan Matematika`**; Hero mengadaptasi atmosfer terbuka [`deepalipathe.com/landing`](https://deepalipathe.com/landing/) dengan awan & simbol matematika mengalir + Nala tanpa Speech Bubble; seksi Level dibuat 2 kolom interaktif (4 bar kiri + kurva sinkron kanan); `/unit/[code]` diperlebar menjadi `1200px` dengan Timeline Vertikal Sticky; navbar ditambah 4 menu garis bawah meluncur sinkron scroll. |
+| **Fase 1 (Iterasi 2)** | Navbar butuh morphing glass pill (`scrollY > 80`); mobile cukup mobile dock; Nala Hero perlu disembunyikan di mobile, pupil ikuti kursor & klik reaksi lucu di desktop; tinggi kartu kurva berubah-ubah; judul bab terpotong; seksi Guru terlalu AI Slop; klik Nala sempat memicu error Framer Motion `spring` multi-keyframe. | Morphing navbar `framer-motion` + Mobile Dock terpasang; `HeroNalaMascot` (`hidden lg:flex`) dengan pelacakan kursor & klik reaksi lucu (`type: 'tween'` untuk keyframe > 2 nilai); teks dinamis di bawah kurva level dihapus agar tinggi kiri-kanan simetris statis; header bab dilepas dari sub-kolom sempit; seksi Guru dirombak menjadi `<TeacherParentShowcase />` 2-tab anti-slop.                                                    |

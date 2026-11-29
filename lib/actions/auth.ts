@@ -61,7 +61,7 @@ const updateNameSchema = z.object({
     .max(80, 'Nama tampilan maksimal 80 karakter.'),
 });
 
-const themeSchema = z.enum(['light', 'dark', 'system']);
+const themeSchema = z.enum(['light', 'dark']);
 
 function extractFieldErrors(error: z.ZodError): Record<string, string> {
   const fieldErrors: Record<string, string> = {};

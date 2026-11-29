@@ -45,7 +45,7 @@ export default async function GuruDashboardPage() {
           <div className="flex flex-wrap items-center gap-2">
             <Link
               href="/guru/siswa"
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[14px] bg-[var(--forest)] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[var(--forest-deep)]"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[14px] bg-[var(--forest)] px-4 py-2.5 text-sm font-semibold text-[var(--on-forest)] transition-colors hover:bg-[var(--forest-press)]"
             >
               <Users size={18} strokeWidth={1.75} aria-hidden="true" />
               <span>{copy.viewAllStudents}</span>

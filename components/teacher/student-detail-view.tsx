@@ -441,7 +441,7 @@ export function StudentDetailView({ detail, initialTab }: StudentDetailViewProps
               className={[
                 'inline-flex min-h-[44px] items-center gap-2 rounded-[12px] px-4 py-2 text-sm font-semibold transition-colors',
                 selected
-                  ? 'bg-[var(--forest)] text-white'
+                  ? 'bg-[var(--forest)] text-[var(--on-forest)]'
                   : 'text-[var(--ink-muted)] hover:bg-[var(--paper)] hover:text-[var(--ink)]',
               ].join(' ')}
             >
@@ -451,7 +451,7 @@ export function StudentDetailView({ detail, initialTab }: StudentDetailViewProps
                   className={[
                     'rounded-full px-2 py-0.5 text-xs font-bold',
                     selected
-                      ? 'bg-white/20 text-white'
+                      ? 'bg-black/15 text-[var(--on-forest)]'
                       : 'bg-[var(--berry-soft)] text-[var(--berry)]',
                   ].join(' ')}
                 >
@@ -507,10 +507,10 @@ export function StudentDetailView({ detail, initialTab }: StudentDetailViewProps
                     }
                     className="min-h-[48px] w-full rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-2 text-base text-[var(--ink)]"
                   >
-                    <option value="ALL">Seluruh unit</option>
+                    <option value="ALL">Seluruh bab</option>
                     {MASTERY_LEVEL_ORDER.map((lvl) => (
                       <option key={lvl} value={lvl}>
-                        {lvl} · {MASTERY_LEVEL_META[lvl].sub}
+                        {MASTERY_LEVEL_META[lvl].fullLabel}
                       </option>
                     ))}
                   </select>

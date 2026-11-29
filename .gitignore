@@ -13,6 +13,15 @@ CLAUDE.md
 .codex/
 .mcp.json
 
+# Dokumen perencanaan & arsip produksi lokal (disimpan lokal, tidak di-push ke GitHub)
+_planning/
+Spec.md
+PRD.md
+Design.md
+docs/milestones.md
+docs/operasional-peluncuran.md
+docs/decisions/
+
 # Environment & secrets
 .env
 .env.*

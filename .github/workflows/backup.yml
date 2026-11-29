@@ -1,6 +1,6 @@
 name: Encrypted Weekly Backup
 
-# Catatan operasional (PRD.md bagian 14):
+# Catatan operasional cadangan mingguan terenkripsi:
 # GitHub Actions menonaktifkan cron terjadwal otomatis jika repo tidak menerima commit selama 60 hari.
 # Jalankan workflow_dispatch secara berkala atau aktifkan kembali di tab Actions bila jeda melebihi 60 hari.
 

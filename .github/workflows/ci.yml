@@ -24,7 +24,7 @@ jobs:
 
       - name: Verify legacy/ and AI agent configs are absent from public repository
         run: |
-          for forbidden in legacy .agents AGENTS.md CLAUDE.md .claude .cursor .gemini .mcp.json; do
+          for forbidden in legacy _planning Spec.md PRD.md Design.md .agents AGENTS.md CLAUDE.md .claude .cursor .gemini .mcp.json; do
             if [ -e "$forbidden" ]; then
               echo "ERROR: $forbidden must never exist in public Git repository!"
               exit 1

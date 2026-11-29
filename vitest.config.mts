@@ -6,7 +6,7 @@ export default defineConfig({
     environment: 'node',
     globals: false,
     include: ['**/*.test.ts', '**/*.test.tsx'],
-    exclude: ['**/node_modules/**', '**/legacy/**', '**/e2e/**', '**/.next/**'],
+    exclude: ['**/node_modules/**', '**/legacy/**', '**/_planning/**', '**/e2e/**', '**/.next/**'],
   },
   resolve: {
     alias: {

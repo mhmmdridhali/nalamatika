@@ -1,5 +1,9 @@
-# Jangan unggah arsip konten lama, dokumen agen lokal, atau berkas tes ke build Vercel
+# Jangan unggah arsip konten lama, dokumen agen lokal, dokumen perencanaan, atau berkas tes ke build Vercel
 legacy/
+_planning/
+Spec.md
+PRD.md
+Design.md
 .agents/
 AGENTS.md
 CLAUDE.md

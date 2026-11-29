@@ -92,16 +92,13 @@
 app/                 Rute App Router, font self-hosted, halaman publik/siswa/guru/admin, & API
 components/          Komponen UI aksesibel WCAG 2.2 AA, ikon level, keypad/editor, 4 widget EkspoLog
 lib/                 Klien Supabase SSR, admin server-only, grading, konten, PDF, StorageProvider
-db/                  Migrasi SQL, tes RLS, seed non-rahasia, dan panduan bootstrap superadmin
-docs/                ADR Spike S1–S5, Kit Petunjuk AI (Nala-MD), panduan operasional, & milestones
+db/                  Migrasi SQL, tes RLS terisolasi, dan panduan database (db/README.md)
+docs/                Kit Petunjuk AI format Nala-MD untuk guru (docs/ai-kit/)
 scripts/             Pemindai rahasia CI, runner RLS, migrator konten lama, & utilitas cadangan AES-GCM
 e2e/                 Pengujian end-to-end Playwright (mode terang/gelap pada lebar 360–1280px)
 ```
 
-## Dokumentasi & Progres
+## Dokumentasi
 
-- Spesifikasi proyek: [`Spec.md`](Spec.md) · [`PRD.md`](PRD.md) · [`Design.md`](Design.md)
-- Panduan operasional & peluncuran: [`docs/operasional-peluncuran.md`](docs/operasional-peluncuran.md)
-- Keputusan arsitektur Spike M0 (`S1`–`S5`): [`docs/decisions/`](docs/decisions)
 - Kit Petunjuk AI (`Nala-MD`): [`docs/ai-kit/`](docs/ai-kit)
-- Status milestone & checklist verifikasi: [`docs/milestones.md`](docs/milestones.md)
+- Panduan Database, Migrasi, & RLS: [`db/README.md`](db/README.md)

@@ -2,8 +2,22 @@ import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const FORBIDDEN_GIT_PREFIXES = ['legacy/', '.agents/', '.claude/', '.cursor/', '.gemini/'];
-const FORBIDDEN_GIT_FILES = new Set(['AGENTS.md', 'CLAUDE.md', '.mcp.json']);
+const FORBIDDEN_GIT_PREFIXES = [
+  'legacy/',
+  '_planning/',
+  '.agents/',
+  '.claude/',
+  '.cursor/',
+  '.gemini/',
+];
+const FORBIDDEN_GIT_FILES = new Set([
+  'AGENTS.md',
+  'CLAUDE.md',
+  '.mcp.json',
+  'Spec.md',
+  'PRD.md',
+  'Design.md',
+]);
 const FORBIDDEN_SECRET_PATTERNS = [
   /SUPABASE_SERVICE_ROLE_KEY/,
   /sb_secret_[A-Za-z0-9_-]{8,}/,

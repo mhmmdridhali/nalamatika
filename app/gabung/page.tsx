@@ -1,18 +1,27 @@
-import Link from 'next/link';
 import { LogOut } from 'lucide-react';
+import { cookies } from 'next/headers';
+import Link from 'next/link';
+import { NalamatikaLogo } from '@/components/brand/nalamatika-logo';
 import { JoinCodeForm } from '@/components/invite/join-code-form';
+import { ThemeToggle } from '@/components/ui/theme-toggle';
 import { signOutAction } from '@/lib/actions/auth';
 import { sanitizeNextPath } from '@/lib/auth/redirect';
 import { APP_COPY } from '@/lib/config/copy';
 import { requireRole } from '@/lib/server/auth';
+import { parseThemePreference, THEME_COOKIE_NAME } from '@/lib/theme/preference';
 
 interface GabungPageProps {
   searchParams: Promise<{ next?: string }>;
 }
 
 export default async function GabungPage({ searchParams }: GabungPageProps) {
-  const profile = await requireRole(['pending'], '/gabung');
-  const params = await searchParams;
+  const [profile, params, cookieStore] = await Promise.all([
+    requireRole(['pending'], '/gabung'),
+    searchParams,
+    cookies(),
+  ]);
+
+  const initialTheme = parseThemePreference(cookieStore.get(THEME_COOKIE_NAME)?.value);
   const safeNext = sanitizeNextPath(params.next);
   const continueTarget =
     safeNext && (safeNext.startsWith('/belajar') || safeNext.startsWith('/kemajuan'))
@@ -20,52 +29,40 @@ export default async function GabungPage({ searchParams }: GabungPageProps) {
       : '/belajar';
 
   return (
-    <div className="bg-graph-paper flex min-h-dvh flex-col">
-      <header className="mx-auto flex w-full max-w-[1080px] items-center justify-between px-4 py-4 sm:px-6">
-        <Link
-          href="/"
-          className="inline-flex min-h-[44px] items-center gap-2.5 rounded-[12px] px-1 text-[var(--ink)]"
-        >
-          <svg
-            width="28"
-            height="24"
-            viewBox="0 0 28 24"
-            fill="none"
-            aria-hidden="true"
-            className="shrink-0"
+    <div className="bg-graph-paper flex min-h-dvh flex-col text-[var(--ink)]">
+      <header className="sticky top-0 z-20 border-b border-[var(--line)] bg-[var(--surface-glass)] backdrop-blur-md">
+        <div className="mx-auto flex min-h-[68px] w-full max-w-[1152px] items-center justify-between gap-2 px-4 py-2 sm:px-6">
+          <Link
+            href="/"
+            className="group inline-flex min-h-[44px] shrink-0 items-center rounded-[12px] px-1"
+            aria-label="Beranda Nalamatika"
           >
-            <path
-              d="M3 19C7 19 9 6 16 6C20 6 22 9 24 9"
-              stroke="var(--forest)"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-            />
-            <circle cx="24" cy="9" r="3.5" fill="var(--berry)" />
-          </svg>
-          <span className="font-display text-xl font-bold tracking-tight">
-            {APP_COPY.brandName}
-          </span>
-        </Link>
+            <NalamatikaLogo size="md" dualTone />
+          </Link>
 
-        <div className="flex items-center gap-2">
-          <span className="hidden text-sm text-[var(--ink-muted)] sm:inline">{profile.email}</span>
-          <form action={signOutAction}>
-            <button
-              type="submit"
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--forest-soft)]"
-            >
-              <LogOut size={16} strokeWidth={1.75} aria-hidden="true" />
-              <span>{APP_COPY.nav.logout}</span>
-            </button>
-          </form>
+          <div className="flex items-center gap-2">
+            <span className="hidden max-w-[200px] truncate text-sm text-[var(--ink-muted)] sm:inline">
+              {profile.email}
+            </span>
+            <ThemeToggle initialTheme={initialTheme} />
+            <form action={signOutAction}>
+              <button
+                type="submit"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 text-sm font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--forest-soft)]"
+              >
+                <LogOut size={16} strokeWidth={1.75} aria-hidden="true" />
+                <span>{APP_COPY.nav.logout}</span>
+              </button>
+            </form>
+          </div>
         </div>
       </header>
 
       <main
         id="konten-utama"
-        className="mx-auto flex w-full max-w-[1080px] flex-1 items-center justify-center px-4 pb-12 sm:px-6"
+        className="mx-auto flex w-full max-w-[1152px] flex-1 items-center justify-center px-4 py-10 sm:px-6"
       >
-        <div className="w-full max-w-[440px] rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-6 sm:p-8">
+        <div className="w-full max-w-[500px] rounded-[24px] border border-[var(--line)] bg-[var(--surface)] p-6 shadow-[var(--shadow-md)] sm:p-8">
           <JoinCodeForm continueTarget={continueTarget} />
         </div>
       </main>

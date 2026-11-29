@@ -1,18 +1,20 @@
-import Link from 'next/link';
+import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { AuthForm } from '@/components/auth/auth-form';
+import { AuthHeader } from '@/components/auth/auth-header';
 import { resolvePostAuthRedirect, sanitizeNextPath } from '@/lib/auth/redirect';
-import { APP_COPY } from '@/lib/config/copy';
 import { getCurrentUserContext } from '@/lib/server/auth';
 import { getSupabasePublicConfig } from '@/lib/supabase/env';
+import { parseThemePreference, THEME_COOKIE_NAME } from '@/lib/theme/preference';
 
 interface AuthPageProps {
-  searchParams: Promise<{ next?: string; error?: string }>;
+  searchParams: Promise<{ next?: string; error?: string; mode?: string }>;
 }
 
 export default async function MasukPage({ searchParams }: AuthPageProps) {
-  const params = await searchParams;
+  const [params, cookieStore] = await Promise.all([searchParams, cookies()]);
   const safeNext = sanitizeNextPath(params.next);
+  const initialTheme = parseThemePreference(cookieStore.get(THEME_COOKIE_NAME)?.value);
 
   if (getSupabasePublicConfig()) {
     const user = await getCurrentUserContext().catch(() => null);
@@ -21,40 +23,17 @@ export default async function MasukPage({ searchParams }: AuthPageProps) {
     }
   }
 
+  const initialMode = params.mode === 'daftar' || params.mode === 'signup' ? 'signup' : 'signin';
+
   return (
-    <div className="bg-graph-paper flex min-h-dvh flex-col">
-      <header className="mx-auto flex w-full max-w-[1080px] items-center justify-between px-4 py-4 sm:px-6">
-        <Link
-          href="/"
-          className="inline-flex min-h-[44px] items-center gap-2.5 rounded-[12px] px-1 text-[var(--ink)]"
-        >
-          <svg
-            width="28"
-            height="24"
-            viewBox="0 0 28 24"
-            fill="none"
-            aria-hidden="true"
-            className="shrink-0"
-          >
-            <path
-              d="M3 19C7 19 9 6 16 6C20 6 22 9 24 9"
-              stroke="var(--forest)"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-            />
-            <circle cx="24" cy="9" r="3.5" fill="var(--berry)" />
-          </svg>
-          <span className="font-display text-xl font-bold tracking-tight">
-            {APP_COPY.brandName}
-          </span>
-        </Link>
-      </header>
+    <div className="bg-graph-paper flex min-h-dvh flex-col text-[var(--ink)]">
+      <AuthHeader initialTheme={initialTheme} />
 
       <main
         id="konten-utama"
-        className="mx-auto flex w-full max-w-[1080px] flex-1 items-center justify-center px-4 pb-12 sm:px-6"
+        className="mx-auto flex w-full max-w-[1152px] flex-1 items-center justify-center px-4 py-5 sm:px-6 lg:py-6"
       >
-        <AuthForm initialMode="signin" safeNext={safeNext} initialErrorCode={params.error} />
+        <AuthForm initialMode={initialMode} safeNext={safeNext} initialErrorCode={params.error} />
       </main>
     </div>
   );

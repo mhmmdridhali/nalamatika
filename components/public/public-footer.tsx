@@ -1,12 +1,20 @@
 import Link from 'next/link';
 import { NalamatikaLogo } from '@/components/brand/nalamatika-logo';
 
+export interface PublicFooterProps {
+  hasMobileDock?: boolean;
+}
+
 /**
  * Footer standar multi-kolom untuk seluruh halaman publik Nalamatika.
  */
-export function PublicFooter() {
+export function PublicFooter({ hasMobileDock = true }: PublicFooterProps) {
   return (
-    <footer className="border-t border-[var(--line)] bg-[var(--surface)] pb-24 text-[var(--ink)] md:pb-0">
+    <footer
+      className={`border-t border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] ${
+        hasMobileDock ? 'pb-24 md:pb-0' : ''
+      }`}
+    >
       <div className="mx-auto w-full max-w-[1152px] px-4 py-10 sm:px-6 lg:py-12">
         <div className="grid grid-cols-1 gap-8 md:grid-cols-12">
           <div className="space-y-3 md:col-span-5">

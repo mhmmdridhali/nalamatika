@@ -1,8 +1,10 @@
 'use client';
 
-import { useActionState, useState } from 'react';
-import Link from 'next/link';
+import { motion } from 'framer-motion';
 import { CheckCircle2 } from 'lucide-react';
+import Link from 'next/link';
+import { useActionState, useState } from 'react';
+import { NalaMascot } from '@/components/brand/nala-mascot';
 import { Button } from '@/components/ui/button';
 import { StatusBanner } from '@/components/ui/status-banner';
 import { TextField } from '@/components/ui/text-field';
@@ -17,8 +19,7 @@ export interface JoinCodeFormProps {
 }
 
 /**
- * Form masukkan kode guru (Design.md A2).
- * Huruf otomatis kapital, dikelompokkan 4-4, dan mendukung tempel langsung.
+ * Form masukkan kode guru: huruf otomatis kapital, format 4-4, dan animasi sukses bersama Nala.
  */
 export function JoinCodeForm({ continueTarget }: JoinCodeFormProps) {
   const [codeValue, setCodeValue] = useState('');
@@ -26,9 +27,18 @@ export function JoinCodeForm({ continueTarget }: JoinCodeFormProps) {
 
   if (state.ok && state.teacherName) {
     return (
-      <div className="space-y-6 text-center">
-        <div className="mx-auto inline-flex h-14 w-14 items-center justify-center rounded-full bg-[var(--ok-soft)] text-[var(--ok)]">
-          <CheckCircle2 size={28} strokeWidth={1.75} aria-hidden="true" />
+      <motion.div
+        initial={{ opacity: 0, scale: 0.96, y: 10 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={{ type: 'tween', duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+        className="space-y-6 text-center"
+      >
+        <div className="flex flex-col items-center gap-3">
+          <NalaMascot mood="excited" size={112} interactive={false} />
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-[var(--ok-soft)] px-3 py-1 text-xs font-bold text-[var(--ok)]">
+            <CheckCircle2 size={15} strokeWidth={2.2} aria-hidden="true" />
+            <span>Terhubung ke kelas</span>
+          </div>
         </div>
 
         <div className="space-y-2">
@@ -42,11 +52,11 @@ export function JoinCodeForm({ continueTarget }: JoinCodeFormProps) {
 
         <Link
           href={continueTarget}
-          className="inline-flex min-h-[48px] w-full items-center justify-center rounded-[12px] border-b-2 border-[var(--forest-press)] bg-[var(--forest)] px-6 py-3 text-base font-semibold text-[var(--on-forest)] transition-transform duration-120 hover:brightness-95 active:translate-y-[1px]"
+          className="inline-flex min-h-[48px] w-full items-center justify-center rounded-[12px] border-b-2 border-[var(--forest-press)] bg-[var(--forest)] px-6 py-3 text-base font-semibold text-[var(--on-forest)] transition-transform duration-150 hover:brightness-95 active:translate-y-[1px]"
         >
           {APP_COPY.join.successButton}
         </Link>
-      </div>
+      </motion.div>
     );
   }
 
@@ -56,7 +66,7 @@ export function JoinCodeForm({ continueTarget }: JoinCodeFormProps) {
         <h1 className="font-display text-[26px] leading-[1.15] font-bold text-[var(--ink)]">
           {APP_COPY.join.title}
         </h1>
-        <p className="text-sm leading-[1.45] text-[var(--ink-muted)]">{APP_COPY.join.subtitle}</p>
+        <p className="text-sm leading-[1.5] text-[var(--ink-muted)]">{APP_COPY.join.subtitle}</p>
       </div>
 
       {state.message && <StatusBanner tone="bad">{state.message}</StatusBanner>}

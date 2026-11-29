@@ -82,6 +82,19 @@ Dokumen ini mencatat standar desain, interaksi, dan pelajaran iterasi yang terku
 4. **Sesi Fokus & Aksesibilitas Shortcut:** Transisi antar-soal memakai `AnimatePresence` + `motion.section` (`type: 'tween'`, hormati `useReducedMotion()`), animasi pop lencana hasil (`type: 'tween'`), langkah pembahasan muncul berurutan (`animate-nala-reveal`), dan shortcut keyboard `Enter` tetap aktif penuh.
 5. **Kemajuan per Bab & Sinkronisasi Tema (`/kemajuan` & `/profil`):** Kartu **Kemajuan per bab** dirender **1 bab per baris penuh** (tidak lagi 2 kolom sempit), sementara `MasteryIndicatorsRow` menampilkan label ringkas vertikal tanpa kalimat `lockReason` panjang yang menabrak batas kartu (alasan kunci ditampilkan di banner bawah saat kartu terkunci diklik). Toggle tema di sidebar/header dan `/profil` tersinkron langsung via `nalamatika:theme-change`.
 
+### H. Area Guru Desktop & Tablet-First (Fase 4)
+
+1. **Dashboard Guru (`/guru`):** 4 KPI interaktif dengan transisi masuk bertahap (`type: 'tween'`) yang langsung tertaut ke aksi relevan, digabungkan dengan Bento Grid **50/50 simetris** (`lg:grid-cols-2`: **Grafik Aktivitas 7 Hari** dengan baseline datar untuk nilai nol + **Kartu Kode Guru & Aksi Cepat**, sejajar sumbu tengah dengan KPI di atas dan antrean uraian/siswa pasif di bawah) yang langsung membuka `SideDrawer` Detail Siswa (`width="xl"`).
+2. **`SideDrawer` Portal & Pratinjau PDF Inline:**
+   - `SideDrawer` dirender melalui `createPortal(..., document.body)` agar terbebas dari `margin-top` kelas `space-y-*` induk serta rata tepi atas/bawah/kanan di desktop (`md:rounded-l-[20px] md:border-y-0 md:border-r-0`).
+   - CSP pada `next.config.ts` mengizinkan `frame-src 'self' blob:` (dengan tetap menjaga `frame-ancestors 'none'` dan `X-Frame-Options: DENY`) agar pratinjau `<iframe src="blob:...">` di `ReportPdfDialog` tidak diblokir browser.
+3. **Navigasi Guru & Admin Tanpa `Profil` Ganda:** Sidebar footer sudah menampung avatar akun, sehingga item menu `Profil` dihapus untuk `teacher` (avatar diarahkan ke `/guru/pengaturan`) dan `superadmin`. Hanya `student` yang menampilkan menu `Profil`.
+4. **Manajemen Siswa & Laporan (`/guru/siswa`):** Memakai `<DataTable pageSize={10}>` (toolbar seragam `40px`, sel `px-3.5 py-3` agar lega di tablet `768px–1024px`) dengan filter pill (`Semua` | `Uraian menunggu` | `Belum aktif 7 hari`) dan 6 kolom praktis (**Siswa**, **Poin**, **Hari belajar**, **Indikator**, **Penilaian uraian**, serta aksi ikon mata `<Eye />` `34×34px`, tanpa `Sorotan Bab`, tanpa badge `"Siswa"`, tanpa ikon `<Flame>`); tombol `Ekspor Excel` (`40px`) membuka Modal Filter Excel (`.xlsx`, tanpa CSV); `ReportPdfDialog` memakai alur **2 langkah dengan pratinjau PDF inline**; hapus catatan/rekomendasi memakai Toast **Undo 5 detik**.
+5. **Kurikulum, Room Chat AI Kit & Pengaturan (`/guru/konten` & `/guru/pengaturan`):**
+   - Toolbar dan kolom `Aksi` tabel memakai tombol kompak (`34px–40px`), Ekspor Excel berupa tombol ikon + tooltip, tanpa tombol Duplikasi Bab di UI agar aksi `Kelola` + Hapus muat 1 baris rapi.
+   - **AI Kit Wawancara** berbentuk **Room Chat Interaktif bersama Nala** (pilihan awal netral belum tersorot, tanya bertahap 1 topik per giliran dengan bahasa jelas `"Jumlah soal di tiap level"`, gelembung jawaban guru + tombol `Ubah`, lalu kartu Prompt + Templat `.xlsx`).
+   - Halaman Pengaturan memakai grid atas **50/50 sejajar (`InviteCodeCard` + `Nama tampilan guru` dengan `h-full justify-between`)**, strip penuh **Unduh rekap data siswa** di bawahnya, serta tombol kompak `38px`.
+
 ---
 
 ## 2. Log Iterasi Tersimpan (Fase 0 – Fase 2)

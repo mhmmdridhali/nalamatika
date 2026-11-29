@@ -5,6 +5,7 @@ import { X } from 'lucide-react';
 import { ActivityContentView } from '@/components/content/activity-content-view';
 import { ContentRenderer, InlineNodesRenderer } from '@/components/content/content-renderer';
 import { Button } from '@/components/ui/button';
+import { MASTERY_LEVEL_META } from '@/lib/mastery/rules';
 import type { TeacherActivityItem } from '@/lib/server/content-service';
 import type { TeacherQuestionItem } from '@/lib/server/question-service';
 
@@ -84,7 +85,8 @@ export function StudentPreviewModal({
             <div className="space-y-4">
               <div className="space-y-1 rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-4">
                 <p className="text-xs font-semibold text-[var(--forest)]">
-                  Level {activity.level} · {questions.length} soal tersimpan
+                  {activity.level ? MASTERY_LEVEL_META[activity.level].fullLabel : 'Latihan'} ·{' '}
+                  {questions.length} soal tersimpan
                 </p>
                 <h3 className="font-display text-xl font-bold text-[var(--ink)]">
                   {activity.title}

@@ -37,8 +37,8 @@ export default async function GuruKontenUnitDetailPage({
           <h1 className="font-display text-[28px] leading-[1.15] font-bold text-[var(--ink)] sm:text-[34px]">
             {unit.code} · {unit.title}
           </h1>
-          <p className="text-base text-[var(--ink-muted)]">
-            Kelola detail unit, prasyarat lunak, aktivitas materi, bank soal, dan status penerbitan.
+          <p className="text-sm text-[var(--ink-muted)] sm:text-base">
+            Kelola detail bab, prasyarat lunak, aktivitas materi, bank soal, dan status penerbitan.
           </p>
         </header>
 

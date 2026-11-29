@@ -4,14 +4,21 @@ import { APP_COPY } from '@/lib/config/copy';
 import { createSupabaseAdminClient } from '@/lib/server/admin-client';
 import { requireRole } from '@/lib/server/auth';
 import { canActorEditContent, listUnitsForTeacher } from '@/lib/server/content-service';
+import { listRecentImportJobs } from '@/lib/server/import-service';
 
-export default async function GuruKontenPage() {
+export default async function GuruKontenPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ impor?: string }>;
+}) {
   const profile = await requireRole(['teacher', 'superadmin'], '/guru/konten');
+  const resolved = await searchParams;
   const adminClient = createSupabaseAdminClient();
 
-  const [units, canEdit] = await Promise.all([
+  const [units, canEdit, recentJobs] = await Promise.all([
     listUnitsForTeacher(adminClient),
     canActorEditContent(adminClient, profile),
+    listRecentImportJobs(adminClient, profile.id),
   ]);
 
   return (
@@ -23,13 +30,20 @@ export default async function GuruKontenPage() {
     >
       <div className="space-y-6">
         <header className="space-y-1">
-          <h1 className="font-display text-[28px] leading-[1.15] font-bold text-[var(--ink)] sm:text-[34px]">
+          <h1 className="font-display text-[28px] leading-[1.15] font-bold text-[var(--ink)] sm:text-[32px]">
             {APP_COPY.contentCms.pageTitle}
           </h1>
-          <p className="text-base text-[var(--ink-muted)]">{APP_COPY.contentCms.pageSubtitle}</p>
+          <p className="text-sm text-[var(--ink-muted)] sm:text-base">
+            {APP_COPY.contentCms.pageSubtitle}
+          </p>
         </header>
 
-        <ContentUnitsView units={units} canEdit={canEdit} />
+        <ContentUnitsView
+          units={units}
+          canEdit={canEdit}
+          recentJobs={recentJobs}
+          initialImportOpen={resolved.impor === '1'}
+        />
       </div>
     </AppShell>
   );

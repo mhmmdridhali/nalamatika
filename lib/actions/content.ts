@@ -7,18 +7,23 @@ import { contentDocumentSchema } from '@/lib/content/schema';
 import { createSupabaseAdminClient } from '@/lib/server/admin-client';
 import { getAuthenticatedActorOrError } from '@/lib/server/auth';
 import {
+  bulkTransitionActivities,
+  bulkTransitionUnits,
   createActivity,
   createUnit,
   deleteActivity,
   deleteUnit,
   duplicateActivity,
   duplicateUnit,
+  reorderActivitiesByIds,
   reorderActivity,
   reorderUnit,
+  reorderUnitsByIds,
   transitionActivityStatus,
   transitionUnitStatus,
   updateActivity,
   updateUnit,
+  type BulkTransitionResult,
 } from '@/lib/server/content-service';
 
 const unitFormSchema = z.object({
@@ -282,6 +287,99 @@ export async function deleteActivityAction(
   const adminClient = createSupabaseAdminClient();
   const res = await deleteActivity(adminClient, actor.profile, parsed.data.id);
   if (res.ok) revalidateContentPaths(unitId);
+  return res;
+}
+
+const bulkStatusSchema = z.object({
+  ids: z.array(z.string().uuid('ID tidak valid.')).min(1).max(200),
+  nextStatus: z.enum(['draft', 'verified', 'published']),
+});
+
+const orderedIdsSchema = z.array(z.string().uuid('ID tidak valid.')).min(1).max(300);
+
+export async function reorderUnitsByIdsAction(
+  orderedIds: string[],
+): Promise<{ ok: boolean; error?: string }> {
+  const actor = await getAuthenticatedActorOrError(['teacher', 'superadmin']);
+  if (!actor.ok) return { ok: false, error: actor.error };
+
+  const parsed = orderedIdsSchema.safeParse(orderedIds);
+  if (!parsed.success) return { ok: false, error: APP_COPY.errors.validation };
+
+  const adminClient = createSupabaseAdminClient();
+  const res = await reorderUnitsByIds(adminClient, actor.profile, parsed.data);
+  if (res.ok) revalidateContentPaths();
+  return res;
+}
+
+export async function bulkTransitionUnitsAction(
+  unitIds: string[],
+  nextStatus: 'draft' | 'verified' | 'published',
+): Promise<BulkTransitionResult> {
+  const actor = await getAuthenticatedActorOrError(['teacher', 'superadmin']);
+  if (!actor.ok) return { ok: false, error: actor.error };
+
+  const parsed = bulkStatusSchema.safeParse({ ids: unitIds, nextStatus });
+  if (!parsed.success) return { ok: false, error: APP_COPY.errors.validation };
+
+  const adminClient = createSupabaseAdminClient();
+  const res = await bulkTransitionUnits(
+    adminClient,
+    actor.profile,
+    parsed.data.ids,
+    parsed.data.nextStatus,
+  );
+  if (res.ok) revalidateContentPaths();
+  return res;
+}
+
+export async function reorderActivitiesByIdsAction(
+  unitId: string,
+  orderedIds: string[],
+): Promise<{ ok: boolean; error?: string }> {
+  const actor = await getAuthenticatedActorOrError(['teacher', 'superadmin']);
+  if (!actor.ok) return { ok: false, error: actor.error };
+
+  const unitCheck = uuidSchema.safeParse({ id: unitId });
+  const idsCheck = orderedIdsSchema.safeParse(orderedIds);
+  if (!unitCheck.success || !idsCheck.success) {
+    return { ok: false, error: APP_COPY.errors.validation };
+  }
+
+  const adminClient = createSupabaseAdminClient();
+  const res = await reorderActivitiesByIds(
+    adminClient,
+    actor.profile,
+    unitCheck.data.id,
+    idsCheck.data,
+  );
+  if (res.ok) revalidateContentPaths(unitCheck.data.id);
+  return res;
+}
+
+export async function bulkTransitionActivitiesAction(
+  unitId: string,
+  activityIds: string[],
+  nextStatus: 'draft' | 'verified' | 'published',
+): Promise<BulkTransitionResult> {
+  const actor = await getAuthenticatedActorOrError(['teacher', 'superadmin']);
+  if (!actor.ok) return { ok: false, error: actor.error };
+
+  const unitCheck = uuidSchema.safeParse({ id: unitId });
+  const parsed = bulkStatusSchema.safeParse({ ids: activityIds, nextStatus });
+  if (!unitCheck.success || !parsed.success) {
+    return { ok: false, error: APP_COPY.errors.validation };
+  }
+
+  const adminClient = createSupabaseAdminClient();
+  const res = await bulkTransitionActivities(
+    adminClient,
+    actor.profile,
+    unitCheck.data.id,
+    parsed.data.ids,
+    parsed.data.nextStatus,
+  );
+  if (res.ok) revalidateContentPaths(unitCheck.data.id);
   return res;
 }
 

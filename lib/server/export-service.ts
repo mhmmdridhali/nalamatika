@@ -8,7 +8,7 @@ import {
   type InlineNode,
 } from '@/lib/content/schema';
 import { answerSpecSchema } from '@/lib/grading/types';
-import { computeStudyStreak, getLocalDateKey } from '@/lib/mastery/streak';
+import { addCalendarDays, computeStudyStreak, getLocalDateKey } from '@/lib/mastery/streak';
 import { writeAuditLog } from '@/lib/server/audit';
 import {
   canActorEditContent,
@@ -393,6 +393,15 @@ export async function buildContentExport(input: {
   };
 }
 
+export type StudentExportSection = 'summary' | 'progress' | 'essays';
+export type StudentExportScope = 'all' | 'active7d' | 'inactive7d' | 'pendingEssays';
+
+export interface StudentGradesExportFilters {
+  studentIds?: string[];
+  sections?: StudentExportSection[];
+  scope?: StudentExportScope;
+}
+
 /**
  * Ekspor rekap nilai siswa milik guru bersangkutan ke XLSX/CSV (FR-IMP-4).
  * Terjamin hanya memuat siswa `active` milik guru itu, dan TIDAK pernah memuat
@@ -402,6 +411,7 @@ export async function buildStudentGradesExport(input: {
   adminClient: ContentAdminClient;
   actor: ContentActor;
   format: ExportFormat;
+  filters?: StudentGradesExportFilters;
 }): Promise<ExportBinaryResult> {
   if (
     !input.actor.isActive ||
@@ -434,7 +444,15 @@ export async function buildStudentGradesExport(input: {
   ]);
 
   const timezone = typeof tzRow?.value === 'string' && tzRow.value ? tzRow.value : 'Asia/Makassar';
-  const studentIds = [...new Set((relations ?? []).map((r) => r.student_id))];
+  const allOwnedStudentIds = [...new Set((relations ?? []).map((r) => r.student_id))];
+  // Keamanan ketat: bila filters.studentIds dikirim, tetap wajib beririsan dengan siswa active milik aktor.
+  const requestedSet =
+    input.filters?.studentIds && input.filters.studentIds.length > 0
+      ? new Set(input.filters.studentIds)
+      : null;
+  const studentIds = requestedSet
+    ? allOwnedStudentIds.filter((id) => requestedSet.has(id))
+    : allOwnedStudentIds;
   const units = unitsData ?? [];
   const unitById = new Map(units.map((u) => [u.id, u]));
 
@@ -478,10 +496,16 @@ export async function buildStudentGradesExport(input: {
   }
 
   const daysByStudent = new Map<string, string[]>();
+  const todayKey = getLocalDateKey(new Date(), timezone);
+  const sevenDaysAgoKey = addCalendarDays(todayKey, -6);
+  const activeWeekStudents = new Set<string>();
   for (const row of studyDaysRes.data ?? []) {
     const list = daysByStudent.get(row.student_id) ?? [];
     list.push(row.day);
     daysByStudent.set(row.student_id, list);
+    if (row.day >= sevenDaysAgoKey) {
+      activeWeekStudents.add(row.student_id);
+    }
   }
 
   const progressByStudent = new Map<string, typeof progressRes.data>();
@@ -498,23 +522,44 @@ export async function buildStudentGradesExport(input: {
     if (att.finished_at && (!cur.lastAt || att.finished_at > cur.lastAt)) {
       cur.lastAt = att.finished_at;
     }
+    if (att.finished_at) {
+      const attDateKey = getLocalDateKey(new Date(att.finished_at), timezone);
+      if (attDateKey >= sevenDaysAgoKey) {
+        activeWeekStudents.add(att.student_id);
+      }
+    }
     sessionsByStudent.set(att.student_id, cur);
   }
 
   const pendingEssaysByStudent = new Map<string, number>();
-  const reviewedEssaysRows: Array<Array<string | number | null>> = [];
   for (const ans of essaysRes.data ?? []) {
     const att = attemptById.get(ans.attempt_id);
     if (!att) continue;
-    const studentProf = profileById.get(att.student_id);
-    const unit = unitById.get(att.unit_id);
-
     if (ans.review_status === 'pending') {
       pendingEssaysByStudent.set(
         att.student_id,
         (pendingEssaysByStudent.get(att.student_id) ?? 0) + 1,
       );
-    } else if (ans.review_status === 'reviewed') {
+    }
+  }
+
+  const scope = input.filters?.scope ?? 'all';
+  const scopedStudentIds = studentIds.filter((sid) => {
+    if (scope === 'active7d') return activeWeekStudents.has(sid);
+    if (scope === 'inactive7d') return !activeWeekStudents.has(sid);
+    if (scope === 'pendingEssays') return (pendingEssaysByStudent.get(sid) ?? 0) > 0;
+    return true;
+  });
+  const scopedStudentSet = new Set(scopedStudentIds);
+
+  const reviewedEssaysRows: Array<Array<string | number | null>> = [];
+  for (const ans of essaysRes.data ?? []) {
+    const att = attemptById.get(ans.attempt_id);
+    if (!att || !scopedStudentSet.has(att.student_id)) continue;
+    const studentProf = profileById.get(att.student_id);
+    const unit = unitById.get(att.unit_id);
+
+    if (ans.review_status === 'reviewed') {
       reviewedEssaysRows.push([
         sanitizeSpreadsheetCell(studentProf?.full_name || 'Siswa'),
         unit?.code ?? '',
@@ -539,13 +584,10 @@ export async function buildStudentGradesExport(input: {
     'aktivitas_terakhir',
   ];
 
-  const summaryRows = studentIds
+  const summaryRows = scopedStudentIds
     .map((sid) => {
       const prof = profileById.get(sid);
-      const streak = computeStudyStreak(
-        daysByStudent.get(sid) ?? [],
-        getLocalDateKey(new Date(), timezone),
-      );
+      const streak = computeStudyStreak(daysByStudent.get(sid) ?? [], todayKey);
       const sess = sessionsByStudent.get(sid) ?? { count: 0, lastAt: null };
       const progList = progressByStudent.get(sid) ?? [];
       const achievedCount = progList.filter((p) => p.status === 'achieved').length;
@@ -566,8 +608,8 @@ export async function buildStudentGradesExport(input: {
 
   const unitProgressHeaders = [
     'nama_siswa',
-    'kode_unit',
-    'judul_unit',
+    'kode_bab',
+    'judul_bab',
     'kelas',
     'level',
     'status',
@@ -577,7 +619,7 @@ export async function buildStudentGradesExport(input: {
   ];
 
   const unitProgressRows: Array<Array<string | number>> = [];
-  for (const sid of studentIds) {
+  for (const sid of scopedStudentIds) {
     const prof = profileById.get(sid);
     const progList = progressByStudent.get(sid) ?? [];
     for (const p of progList) {
@@ -605,10 +647,12 @@ export async function buildStudentGradesExport(input: {
     action: 'student_grades_exported',
     entity: 'teacher_students',
     entityId: input.actor.id,
-    meta: { format: input.format, studentCount: studentIds.length },
+    meta: {
+      format: input.format,
+      studentCount: scopedStudentIds.length,
+      scope,
+    },
   });
-
-  const dateKey = getLocalDateKey(new Date(), timezone);
 
   if (input.format === 'csv') {
     const csvStr = serializeCsv(summaryHeaders, summaryRows);
@@ -616,24 +660,44 @@ export async function buildStudentGradesExport(input: {
       ok: true,
       bytes: new TextEncoder().encode(csvStr),
       mime: 'text/csv; charset=utf-8',
-      filename: `Rekap-Nilai-Siswa_${dateKey}.csv`,
+      filename: `Rekap-Nilai-Siswa_${todayKey}.csv`,
     };
   }
 
-  const xlsxBytes = await writeXlsxWorkbook([
-    { name: 'ringkasan_siswa', headers: summaryHeaders, rows: summaryRows },
-    { name: 'progres_unit', headers: unitProgressHeaders, rows: unitProgressRows },
-    {
+  const chosenSections = new Set<StudentExportSection>(
+    input.filters?.sections && input.filters.sections.length > 0
+      ? input.filters.sections
+      : ['summary', 'progress', 'essays'],
+  );
+
+  const sheets: Array<{
+    name: string;
+    headers: string[];
+    rows: Array<Array<string | number | null>>;
+  }> = [];
+  if (chosenSections.has('summary')) {
+    sheets.push({ name: 'ringkasan_siswa', headers: summaryHeaders, rows: summaryRows });
+  }
+  if (chosenSections.has('progress')) {
+    sheets.push({ name: 'progres_bab', headers: unitProgressHeaders, rows: unitProgressRows });
+  }
+  if (chosenSections.has('essays')) {
+    sheets.push({
       name: 'uraian_dinilai',
-      headers: ['nama_siswa', 'kode_unit', 'level', 'skor_rubrik', 'komentar_guru', 'tanggal'],
+      headers: ['nama_siswa', 'kode_bab', 'level', 'skor_rubrik', 'komentar_guru', 'tanggal'],
       rows: reviewedEssaysRows,
-    },
-  ]);
+    });
+  }
+  if (sheets.length === 0) {
+    sheets.push({ name: 'ringkasan_siswa', headers: summaryHeaders, rows: summaryRows });
+  }
+
+  const xlsxBytes = await writeXlsxWorkbook(sheets);
 
   return {
     ok: true,
     bytes: xlsxBytes,
     mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    filename: `Rekap-Nilai-Siswa_${dateKey}.xlsx`,
+    filename: `Rekap-Nilai-Siswa_${todayKey}.xlsx`,
   };
 }

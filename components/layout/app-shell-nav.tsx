@@ -83,6 +83,8 @@ export interface AppShellCollapsibleSidebarProps {
   fullName: string;
   roleLabel: string;
   initialTheme: ThemePreference;
+  accountHref?: string;
+  accountSubtitle?: string;
 }
 
 /**
@@ -98,6 +100,8 @@ export function AppShellCollapsibleSidebar({
   fullName,
   roleLabel,
   initialTheme,
+  accountHref = '/profil',
+  accountSubtitle = 'Lihat profil',
 }: AppShellCollapsibleSidebarProps) {
   const pathname = usePathname() || fallbackPath;
   const [expanded, setExpanded] = useState(false);
@@ -247,8 +251,8 @@ export function AppShellCollapsibleSidebar({
         </div>
 
         <Link
-          href="/profil"
-          title={!expanded ? `${fullName || 'Pengguna'} · Profil` : undefined}
+          href={accountHref}
+          title={!expanded ? `${fullName || 'Pengguna'} · ${accountSubtitle}` : undefined}
           className="flex min-h-[44px] items-center rounded-[12px] transition-colors hover:bg-[var(--surface-soft)]"
         >
           <span className="flex h-11 w-12 shrink-0 items-center justify-center">
@@ -266,7 +270,7 @@ export function AppShellCollapsibleSidebar({
               {fullName || 'Pengguna'}
             </span>
             <span className="block truncate text-[11px] font-medium text-[var(--ink-muted)]">
-              Lihat profil
+              {accountSubtitle}
             </span>
           </span>
         </Link>

@@ -40,6 +40,11 @@ export interface DataTableProps<T> {
   onSelectionChange?: (keys: string[]) => void;
   bulkActions?: (selectedRows: T[], clearSelection: () => void) => ReactNode;
   onRowClick?: (row: T) => void;
+  getRowProps?: (row: T) => {
+    className?: string;
+    'data-sortable-group'?: string;
+    'data-sortable-id'?: string;
+  };
   emptyState?: ReactNode;
   caption?: string;
 }
@@ -66,6 +71,7 @@ export function DataTable<T>({
   onSelectionChange,
   bulkActions,
   onRowClick,
+  getRowProps,
   emptyState,
   caption,
 }: DataTableProps<T>) {
@@ -166,15 +172,15 @@ export function DataTable<T>({
     <div className="space-y-4">
       {/* Toolbar pencarian, filter & aksi */}
       {(searchable || filterSlot || toolbarActions) && (
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-1 flex-wrap items-center gap-2.5">
+        <div className="flex flex-col gap-2.5 md:flex-row md:flex-wrap md:items-center md:justify-between">
+          <div className="flex flex-1 flex-wrap items-center gap-2">
             {searchable && (
-              <div className="relative min-w-[220px] flex-1 sm:max-w-xs">
+              <div className="relative w-full sm:w-[240px] md:w-[220px] lg:w-[260px]">
                 <Search
-                  size={17}
-                  strokeWidth={1.8}
+                  size={16}
+                  strokeWidth={1.85}
                   aria-hidden="true"
-                  className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[var(--ink-muted)]"
+                  className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[var(--ink-muted)]"
                 />
                 <input
                   type="search"
@@ -182,16 +188,16 @@ export function DataTable<T>({
                   onChange={(event) => setQuery(event.target.value)}
                   placeholder={searchPlaceholder}
                   aria-label={searchPlaceholder}
-                  className="min-h-[44px] w-full rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] py-2 pr-9 pl-10 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--forest)]"
+                  className="min-h-[40px] w-full rounded-[11px] border border-[var(--line-strong)] bg-[var(--surface)] py-1.5 pr-9 pl-9 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--forest)]"
                 />
                 {query && (
                   <button
                     type="button"
                     onClick={() => setQuery('')}
                     aria-label="Hapus pencarian"
-                    className="absolute top-1/2 right-1.5 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-[8px] text-[var(--ink-muted)] hover:bg-[var(--surface-soft)] hover:text-[var(--ink)]"
+                    className="absolute top-1/2 right-1.5 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-[8px] text-[var(--ink-muted)] hover:bg-[var(--surface-soft)] hover:text-[var(--ink)]"
                   >
-                    <X size={15} strokeWidth={2} aria-hidden="true" />
+                    <X size={14} strokeWidth={2} aria-hidden="true" />
                   </button>
                 )}
               </div>
@@ -250,7 +256,7 @@ export function DataTable<T>({
                 <thead className="border-b border-[var(--line)] bg-[var(--surface-soft)]">
                   <tr>
                     {selectable && (
-                      <th scope="col" className="w-12 px-4 py-3.5">
+                      <th scope="col" className="w-11 px-3.5 py-3">
                         <input
                           type="checkbox"
                           checked={allPageSelected}
@@ -274,7 +280,7 @@ export function DataTable<T>({
                           key={col.key}
                           scope="col"
                           className={[
-                            'px-4 py-3.5 text-xs font-bold uppercase tracking-[0.04em] text-[var(--ink-muted)]',
+                            'whitespace-nowrap px-3.5 py-3 text-xs font-bold uppercase tracking-[0.04em] text-[var(--ink-muted)]',
                             alignClass,
                             col.headerClassName ?? '',
                           ]
@@ -308,9 +314,12 @@ export function DataTable<T>({
                   {pageItems.map((row) => {
                     const key = rowKey(row);
                     const checked = selectedSet.has(key);
+                    const extraProps = getRowProps ? getRowProps(row) : undefined;
                     return (
                       <tr
                         key={key}
+                        data-sortable-group={extraProps?.['data-sortable-group']}
+                        data-sortable-id={extraProps?.['data-sortable-id']}
                         onClick={onRowClick ? () => onRowClick(row) : undefined}
                         className={[
                           'transition-colors duration-100',
@@ -318,13 +327,14 @@ export function DataTable<T>({
                             ? 'bg-[var(--forest-soft)]/50'
                             : 'hover:bg-[var(--surface-soft)]/70',
                           onRowClick ? 'cursor-pointer' : '',
+                          extraProps?.className ?? '',
                         ]
                           .filter(Boolean)
                           .join(' ')}
                       >
                         {selectable && (
                           <td
-                            className="w-12 px-4 py-3.5"
+                            className="w-11 px-3.5 py-3"
                             onClick={(event) => event.stopPropagation()}
                           >
                             <input
@@ -348,7 +358,7 @@ export function DataTable<T>({
                             <td
                               key={col.key}
                               className={[
-                                'px-4 py-3.5 align-middle text-[var(--ink)]',
+                                'px-3.5 py-3 align-middle text-[var(--ink)]',
                                 alignClass,
                                 col.cellClassName ?? '',
                               ]

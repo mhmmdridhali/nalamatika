@@ -39,7 +39,6 @@ function getNavItems(role: UserRole): ShellNavItem[] {
       { key: 'teachers', label: APP_COPY.nav.admin.teachers, href: '/admin/guru', icon: 'shield' },
       { key: 'content', label: APP_COPY.nav.admin.content, href: '/guru/konten', icon: 'book' },
       { key: 'system', label: APP_COPY.nav.admin.system, href: '/admin/sistem', icon: 'server' },
-      { key: 'profile', label: APP_COPY.nav.student.profile, href: '/profil', icon: 'user' },
     ];
   }
 
@@ -64,7 +63,6 @@ function getNavItems(role: UserRole): ShellNavItem[] {
         href: '/guru/pengaturan',
         icon: 'settings',
       },
-      { key: 'profile', label: APP_COPY.nav.student.profile, href: '/profil', icon: 'user' },
     ];
   }
 
@@ -87,6 +85,9 @@ export async function AppShell({
   const initialTheme = parseThemePreference(cookieStore.get(THEME_COOKIE_NAME)?.value);
   const navItems = getNavItems(role);
   const roleLabel = APP_COPY.roles[role];
+  const accountHref = role === 'teacher' ? '/guru/pengaturan' : '/profil';
+  const accountSubtitle =
+    role === 'teacher' ? 'Pengaturan akun' : role === 'superadmin' ? 'Profil akun' : 'Lihat profil';
 
   return (
     <div
@@ -102,6 +103,8 @@ export async function AppShell({
         fullName={fullName}
         roleLabel={roleLabel}
         initialTheme={initialTheme}
+        accountHref={accountHref}
+        accountSubtitle={accountSubtitle}
       />
 
       <div className="min-[900px]:pl-[72px]">

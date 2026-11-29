@@ -68,13 +68,17 @@ export async function readXlsxWorkbook(buffer: Uint8Array): Promise<{
   await workbook.xlsx.load(nodeBuf as unknown as Parameters<typeof workbook.xlsx.load>[0]);
 
   const foundSheets = workbook.worksheets.map((ws) => ws.name);
-  const findSheet = (target: string) =>
-    workbook.worksheets.find((ws) => ws.name.trim().toLowerCase() === target);
+  const findSheetByAliases = (aliases: string[]) =>
+    workbook.worksheets.find((ws) => aliases.includes(ws.name.trim().toLowerCase()));
 
   return {
-    unitsRows: readWorksheetRows(findSheet('units')),
-    activitiesRows: readWorksheetRows(findSheet('activities')),
-    questionsRows: readWorksheetRows(findSheet('questions')),
+    unitsRows: readWorksheetRows(findSheetByAliases(['units', 'bab', 'daftar bab', 'unit'])),
+    activitiesRows: readWorksheetRows(
+      findSheetByAliases(['activities', 'aktivitas', 'materi', 'kegiatan']),
+    ),
+    questionsRows: readWorksheetRows(
+      findSheetByAliases(['questions', 'soal', 'bank soal', 'pertanyaan']),
+    ),
     foundSheets,
   };
 }

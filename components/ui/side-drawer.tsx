@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useSyncExternalStore, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { X } from 'lucide-react';
 
@@ -41,6 +42,18 @@ function getIsDesktopServerSnapshot() {
   return false;
 }
 
+function subscribeClientOnly() {
+  return () => {};
+}
+
+function getIsClientSnapshot() {
+  return true;
+}
+
+function getIsClientServerSnapshot() {
+  return false;
+}
+
 /**
  * Panel geser responsif:
  * - Mobile (< 768px): Bottom Sheet naik dari bawah & turun ke bawah (`y: 100% <-> 0`).
@@ -59,6 +72,11 @@ export function SideDrawer({
   const titleId = useId();
   const subtitleId = useId();
   const shouldReduceMotion = useReducedMotion();
+  const isClient = useSyncExternalStore(
+    subscribeClientOnly,
+    getIsClientSnapshot,
+    getIsClientServerSnapshot,
+  );
   const isDesktop = useSyncExternalStore(
     subscribeViewport,
     getIsDesktopSnapshot,
@@ -98,7 +116,9 @@ export function SideDrawer({
       ? { x: '100%', y: 0, opacity: 1 }
       : { x: 0, y: '100%', opacity: 1 };
 
-  return (
+  if (!isClient) return null;
+
+  return createPortal(
     <AnimatePresence>
       {open && (
         <div
@@ -106,7 +126,7 @@ export function SideDrawer({
           aria-modal="true"
           aria-labelledby={titleId}
           aria-describedby={subtitle ? subtitleId : undefined}
-          className="fixed inset-0 z-40 flex items-end justify-center overflow-hidden md:items-stretch md:justify-end"
+          className="fixed inset-0 z-40 m-0 flex items-end justify-center overflow-hidden md:items-stretch md:justify-end"
         >
           {/* Latar belakang gelap transparan */}
           <motion.button
@@ -129,7 +149,7 @@ export function SideDrawer({
             exit={panelExit}
             transition={shouldReduceMotion ? { type: 'tween', duration: 0.05 } : PANEL_TRANSITION}
             className={[
-              'relative z-10 flex max-h-[90dvh] w-full flex-col rounded-t-[24px] border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] shadow-[var(--shadow-md)] will-change-transform md:h-full md:max-h-none md:rounded-t-none md:rounded-l-[24px]',
+              'relative z-10 flex max-h-[92dvh] w-full flex-col rounded-t-[24px] border-x border-t border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] shadow-[var(--shadow-md)] will-change-transform md:h-full md:max-h-none md:rounded-t-none md:rounded-l-[20px] md:border-y-0 md:border-r-0 md:border-l',
               WIDTH_CLASSES[width],
             ].join(' ')}
           >
@@ -171,6 +191,7 @@ export function SideDrawer({
           </motion.div>
         </div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   );
 }

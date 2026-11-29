@@ -153,4 +153,82 @@ describe('Spreadsheet (CSV/XLSX) import parser & validator (M7)', () => {
     expect(parsed.payload.questions).toHaveLength(1);
     expect(parsed.payload.questions[0]?.options.map((o) => o.is_correct)).toEqual([false, true]);
   });
+
+  it('supports Indonesian Excel headers and Level 1-4 aliases (BE-7)', () => {
+    const res = parseSpreadsheetTables({
+      unitsRows: [
+        {
+          rowNumber: 2,
+          data: {
+            'Kode Bab': 'XI-01',
+            Kelas: 'XI',
+            'Judul Bab': 'Matriks',
+            Ringkasan: 'Operasi dasar matriks',
+            'Tujuan Pembelajaran': 'Menentukan ordo matriks;Mengalikan dua matriks',
+            'Estimasi Menit': '40',
+            'Terbuka Publik': 'ya',
+          },
+        },
+      ],
+      activitiesRows: [
+        {
+          rowNumber: 2,
+          data: {
+            'Kode Bab': 'XI-01',
+            Jenis: 'Materi',
+            'Judul Aktivitas': 'Pengenalan Matriks',
+            Subbab: 'XI-01.01',
+            'Estimasi Menit': '12',
+            'Isi Materi': 'Matriks adalah susunan bilangan berbentuk persegi panjang.',
+          },
+        },
+      ],
+      questionsRows: [
+        {
+          rowNumber: 2,
+          data: {
+            'Kode Bab': 'XI-01',
+            'Level (1-4)': '1',
+            'Tipe Soal': 'pilihan_ganda',
+            Pertanyaan: 'Jika $2+3=x$, nilai $x$ adalah ...',
+            'Opsi A': '4',
+            'Opsi B': '5',
+            Kunci: 'B',
+            Pembahasan: 'Karena $2+3=5$.',
+            'Tag Topik': 'matriks-dasar',
+          },
+        },
+        {
+          rowNumber: 3,
+          data: {
+            'Kode Bab': 'XI-01',
+            'Level (1-4)': 'Penerapan',
+            'Tipe Soal': 'isian_singkat',
+            Pertanyaan: 'Tentukan $a$.',
+            'Jawaban Isian': 'a=7',
+            Pembahasan: 'Nilai $a = 7$.',
+            'Tag Topik': 'matriks-dasar',
+          },
+        },
+        {
+          rowNumber: 4,
+          data: {
+            'Kode Bab': 'XI-01',
+            'Level (1-4)': 'Level 4: Mahir',
+            'Tipe Soal': 'uraian',
+            Pertanyaan: 'Jelaskan syarat perkalian matriks.',
+            'Rubrik 1': 'Belum tepat',
+            'Rubrik 2': 'Memadai',
+            'Rubrik 3': 'Baik',
+            'Tag Topik': 'perkalian-matriks',
+          },
+        },
+      ],
+    });
+
+    expect(res.ok).toBe(true);
+    expect(res.payload.units[0]).toMatchObject({ code: 'XI-01', grade: 11, title: 'Matriks' });
+    expect(res.payload.activities[0]).toMatchObject({ kind: 'MAT', unit_code: 'XI-01' });
+    expect(res.payload.questions.map((q) => q.level)).toEqual(['FND', 'APP', 'MST']);
+  });
 });

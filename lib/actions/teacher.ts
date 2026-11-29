@@ -8,11 +8,13 @@ import { getAuthenticatedActorOrError } from '@/lib/server/auth';
 import {
   createStudentRecommendation,
   deleteTeacherNote,
+  getTeacherStudentDetail,
   reviewStudentEssay,
   revokeStudentLevelUnlock,
   saveTeacherNote,
   unlockStudentLevel,
   updateStudentRecommendation,
+  type TeacherStudentDetailData,
 } from '@/lib/server/teacher-service';
 
 export type TeacherActionResult =
@@ -287,6 +289,33 @@ export async function deleteTeacherNoteAction(rawInput: {
 
   revalidatePath(`/guru/siswa/${parsed.data.studentId}`);
   return { ok: true, message: 'Catatan pribadi dihapus.' };
+}
+
+export async function getTeacherStudentDetailAction(
+  studentId: string,
+): Promise<{ ok: true; data: TeacherStudentDetailData } | { ok: false; error: string }> {
+  const actor = await getAuthenticatedActorOrError(['teacher', 'superadmin']);
+  if (!actor.ok) {
+    return { ok: false, error: actor.error };
+  }
+
+  const parsedId = z.string().uuid('ID siswa tidak valid.').safeParse(studentId);
+  if (!parsedId.success) {
+    return { ok: false, error: 'ID siswa tidak valid.' };
+  }
+
+  const adminClient = createSupabaseAdminClient();
+  const res = await getTeacherStudentDetail({
+    adminClient,
+    actor: actor.profile,
+    studentId: parsedId.data,
+  });
+
+  if (!res.ok) {
+    return { ok: false, error: res.error };
+  }
+
+  return { ok: true, data: res.data };
 }
 
 export async function reviewStudentEssayAction(rawInput: {

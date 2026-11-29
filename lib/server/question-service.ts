@@ -25,6 +25,7 @@ import { containsRawHtmlOrScript } from '@/lib/math/latex';
 import { writeAuditLog } from '@/lib/server/audit';
 import {
   canActorEditContent,
+  type BulkTransitionResult,
   type ContentActor,
   type ContentAdminClient,
   type ContentServiceResult,
@@ -997,4 +998,150 @@ export async function transitionQuestionStatus(
   });
 
   return { ok: true };
+}
+
+/**
+ * Mengurutkan ulang daftar soal dalam aktivitas kuis berdasarkan array ID (BE-5).
+ */
+export async function reorderQuestionsByIds(
+  adminClient: ContentAdminClient,
+  actor: ContentActor,
+  activityId: string,
+  orderedIds: string[],
+): Promise<ContentServiceResult> {
+  if (!(await canActorEditContent(adminClient, actor))) {
+    return { ok: false, error: QUESTION_PERMISSION_ERROR };
+  }
+
+  const uniqueOrderedIds = [...new Set(orderedIds)];
+  if (uniqueOrderedIds.length === 0) {
+    return { ok: true };
+  }
+
+  const { data: list } = await adminClient
+    .from('questions')
+    .select('id, sort_order, created_at')
+    .eq('activity_id', activityId)
+    .order('sort_order', { ascending: true })
+    .order('created_at', { ascending: true });
+
+  const items = list ?? [];
+  if (items.length === 0) return { ok: true };
+
+  const byId = new Map(items.map((q) => [q.id, q]));
+  const orderedExisting = uniqueOrderedIds
+    .map((id) => byId.get(id))
+    .filter((q): q is NonNullable<typeof q> => Boolean(q));
+
+  if (orderedExisting.length < 2) {
+    return { ok: true };
+  }
+
+  const orderedSet = new Set(orderedExisting.map((q) => q.id));
+  let cursor = 0;
+  const finalList = items.map((q) => {
+    if (orderedSet.has(q.id)) {
+      const replacement = orderedExisting[cursor]!;
+      cursor += 1;
+      return replacement;
+    }
+    return q;
+  });
+
+  await Promise.all(
+    finalList.map((q, position) =>
+      adminClient
+        .from('questions')
+        .update({ sort_order: position + 1 })
+        .eq('id', q.id),
+    ),
+  );
+
+  await writeAuditLog(adminClient, {
+    actorId: actor.id,
+    action: 'questions_reordered_batch',
+    entity: 'questions',
+    entityId: activityId,
+    meta: { activityId, count: orderedExisting.length },
+  });
+
+  return { ok: true };
+}
+
+/**
+ * Mengubah status banyak soal sekaligus dalam aktivitas kuis (BE-6).
+ */
+export async function bulkTransitionQuestions(
+  adminClient: ContentAdminClient,
+  actor: ContentActor,
+  activityId: string,
+  questionIds: string[],
+  nextStatus: ContentStatus,
+): Promise<BulkTransitionResult> {
+  if (!(await canActorEditContent(adminClient, actor))) {
+    return { ok: false, error: QUESTION_PERMISSION_ERROR };
+  }
+
+  const uniqueIds = [...new Set(questionIds)];
+  if (uniqueIds.length === 0) {
+    return { ok: true, updatedCount: 0, skippedCount: 0, errors: [] };
+  }
+
+  const { data: rows } = await adminClient
+    .from('questions')
+    .select('id, unit_id, activity_id, status')
+    .eq('activity_id', activityId)
+    .in('id', uniqueIds);
+
+  const nowIso = new Date().toISOString();
+  let updatedCount = 0;
+  let skippedCount = 0;
+  const errors: string[] = [];
+
+  for (const question of rows ?? []) {
+    if (question.status === nextStatus) {
+      skippedCount += 1;
+      continue;
+    }
+
+    const check = validateStatusTransition({
+      entity: 'question',
+      currentStatus: question.status,
+      nextStatus,
+    });
+    if (!check.ok) {
+      skippedCount += 1;
+      errors.push(check.error);
+      continue;
+    }
+
+    const patch: Database['public']['Tables']['questions']['Update'] = { status: nextStatus };
+    if (nextStatus === 'draft') {
+      patch.verified_by = null;
+      patch.verified_at = null;
+    } else if (nextStatus === 'verified') {
+      patch.verified_by = actor.id;
+      patch.verified_at = nowIso;
+    }
+
+    const { error } = await adminClient.from('questions').update(patch).eq('id', question.id);
+    if (error) {
+      skippedCount += 1;
+      errors.push('Gagal memperbarui status salah satu soal.');
+    } else {
+      updatedCount += 1;
+    }
+  }
+
+  if (updatedCount > 0) {
+    await writeAuditLog(adminClient, {
+      actorId: actor.id,
+      action: 'questions_status_bulk_changed',
+      entity: 'questions',
+      entityId: activityId,
+      meta: { activityId, to: nextStatus, updatedCount, skippedCount },
+    });
+  }
+
+  return { ok: true, updatedCount, skippedCount, errors };
 }

@@ -361,9 +361,9 @@ export const APP_COPY = {
     removeDialogDescription:
       'Siswa ini tidak akan lagi muncul di daftar siswa aktif Anda, dan akunnya akan kembali ke status menunggu kode agar dapat bergabung ke guru lain.',
     removeDialogConfirm: 'Keluarkan siswa',
-    exportTitle: 'Unduh data siswa',
+    exportTitle: 'Unduh rekap data siswa',
     exportDescription:
-      'Unduh salinan rekap nilai, indikator penguasaan, dan uraian siswa aktif Anda dalam format XLSX atau CSV. Catatan pribadi guru dan kunci soal tidak pernah ikut diekspor.',
+      'Unduh salinan rekap nilai, indikator penguasaan, dan uraian siswa aktif Anda dalam format Excel (.xlsx). Catatan pribadi guru dan kunci soal tidak pernah ikut diekspor.',
     exportButton: 'Unduh data siswa',
     exportDisabledReason: '',
     dashboard: {

@@ -3,8 +3,12 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 
 import {
+  bulkTransitionActivities,
+  bulkTransitionUnits,
   deleteActivity,
   duplicateUnit,
+  reorderActivitiesByIds,
+  reorderUnitsByIds,
   transitionActivityStatus,
   transitionUnitStatus,
   updateActivity,
@@ -590,5 +594,72 @@ describe('CMS content service & public isolation (M3)', () => {
     expect(db.queriedTables).not.toContain('questions');
     expect(db.queriedTables).not.toContain('question_options');
     expect(db.queriedTables).not.toContain('question_keys');
+  });
+
+  it('reorders units & activities preserving untouched slots and runs bulk status transitions cleanly (BE-5, BE-6)', async () => {
+    const db = createMockContentClient({
+      teacher_settings: [{ teacher_id: TEACHER_EDITOR.id, can_edit_content: true }],
+      units: [
+        { id: 'u1', code: 'X-01', sort_order: 1, status: 'draft' },
+        { id: 'u2', code: 'X-02', sort_order: 2, status: 'verified' },
+        { id: 'u3', code: 'X-03', sort_order: 3, status: 'draft' },
+      ],
+      activities: [
+        { id: 'a1', unit_id: 'u1', kind: 'MAT', title: 'Materi 1', sort_order: 1, status: 'draft' },
+        {
+          id: 'a2',
+          unit_id: 'u1',
+          kind: 'EX',
+          title: 'Contoh 1',
+          sort_order: 2,
+          status: 'verified',
+        },
+        {
+          id: 'a3',
+          unit_id: 'u1',
+          kind: 'QUIZ',
+          title: 'Latihan Kosong',
+          sort_order: 3,
+          status: 'draft',
+        },
+      ],
+    });
+
+    // Subset reorder: swap u3 before u1 while u2 remains in slot 2
+    const reorderRes = await reorderUnitsByIds(db.client, TEACHER_EDITOR, ['u3', 'u1']);
+    expect(reorderRes.ok).toBe(true);
+    const sortById = new Map(db.state.units.map((u) => [u.id, u.sort_order]));
+    expect(sortById.get('u3')).toBe(1);
+    expect(sortById.get('u2')).toBe(2);
+    expect(sortById.get('u1')).toBe(3);
+
+    const reorderActRes = await reorderActivitiesByIds(db.client, TEACHER_EDITOR, 'u1', [
+      'a2',
+      'a1',
+    ]);
+    expect(reorderActRes.ok).toBe(true);
+    const actOrderById = new Map(db.state.activities.map((a) => [a.id, a.sort_order]));
+    expect(actOrderById.get('a2')).toBe(1);
+    expect(actOrderById.get('a1')).toBe(2);
+    expect(actOrderById.get('a3')).toBe(3);
+
+    // Bulk publish units: u2 (verified) succeeds, u1 & u3 (draft) skipped cleanly
+    const bulkUnits = await bulkTransitionUnits(
+      db.client,
+      TEACHER_EDITOR,
+      ['u1', 'u2', 'u3'],
+      'published',
+    );
+    expect(bulkUnits).toMatchObject({ ok: true, updatedCount: 1, skippedCount: 2 });
+
+    // Bulk verify activities: a1 succeeds, a2 (already verified) & a3 (empty QUIZ) skipped
+    const bulkActs = await bulkTransitionActivities(
+      db.client,
+      TEACHER_EDITOR,
+      'u1',
+      ['a1', 'a2', 'a3'],
+      'verified',
+    );
+    expect(bulkActs).toMatchObject({ ok: true, updatedCount: 1, skippedCount: 2 });
   });
 });

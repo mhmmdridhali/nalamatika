@@ -95,6 +95,10 @@ export interface TeacherUnitDetail {
 export type ContentServiceResult<T = void> =
   ([T] extends [void] ? { ok: true } : { ok: true; data: T }) | { ok: false; error: string };
 
+export type BulkTransitionResult =
+  | { ok: true; updatedCount: number; skippedCount: number; errors: string[] }
+  | { ok: false; error: string };
+
 const CONTENT_PERMISSION_ERROR =
   'Akun guru Anda belum memiliki izin menyunting konten. Hubungi pengelola utama untuk mengaktifkannya.';
 
@@ -1140,4 +1144,308 @@ export async function transitionActivityStatus(
   });
 
   return { ok: true };
+}
+
+/**
+ * Mengurutkan ulang daftar bab berdasarkan array ID (untuk drag-and-drop maupun subset filter).
+ */
+export async function reorderUnitsByIds(
+  adminClient: ContentAdminClient,
+  actor: ContentActor,
+  orderedIds: string[],
+): Promise<ContentServiceResult> {
+  if (!(await canActorEditContent(adminClient, actor))) {
+    return { ok: false, error: CONTENT_PERMISSION_ERROR };
+  }
+
+  const uniqueOrderedIds = [...new Set(orderedIds)];
+  if (uniqueOrderedIds.length === 0) {
+    return { ok: true };
+  }
+
+  const { data: units } = await adminClient
+    .from('units')
+    .select('id, sort_order, code')
+    .order('sort_order', { ascending: true })
+    .order('code', { ascending: true });
+
+  const list = units ?? [];
+  if (list.length === 0) return { ok: true };
+
+  const byId = new Map(list.map((u) => [u.id, u]));
+  const orderedExisting = uniqueOrderedIds
+    .map((id) => byId.get(id))
+    .filter((u): u is NonNullable<typeof u> => Boolean(u));
+
+  if (orderedExisting.length < 2) {
+    return { ok: true };
+  }
+
+  const orderedSet = new Set(orderedExisting.map((u) => u.id));
+  let cursor = 0;
+  const finalList = list.map((u) => {
+    if (orderedSet.has(u.id)) {
+      const replacement = orderedExisting[cursor]!;
+      cursor += 1;
+      return replacement;
+    }
+    return u;
+  });
+
+  await Promise.all(
+    finalList.map((u, position) =>
+      adminClient
+        .from('units')
+        .update({ sort_order: position + 1 })
+        .eq('id', u.id),
+    ),
+  );
+
+  await writeAuditLog(adminClient, {
+    actorId: actor.id,
+    action: 'units_reordered_batch',
+    entity: 'units',
+    entityId: orderedExisting[0]!.id,
+    meta: { count: orderedExisting.length },
+  });
+
+  return { ok: true };
+}
+
+/**
+ * Mengubah status banyak bab sekaligus (`draft` / `verified` / `published`).
+ */
+export async function bulkTransitionUnits(
+  adminClient: ContentAdminClient,
+  actor: ContentActor,
+  unitIds: string[],
+  nextStatus: ContentStatus,
+): Promise<BulkTransitionResult> {
+  if (!(await canActorEditContent(adminClient, actor))) {
+    return { ok: false, error: CONTENT_PERMISSION_ERROR };
+  }
+
+  const uniqueIds = [...new Set(unitIds)];
+  if (uniqueIds.length === 0) {
+    return { ok: true, updatedCount: 0, skippedCount: 0, errors: [] };
+  }
+
+  const { data: rows } = await adminClient
+    .from('units')
+    .select('id, code, status')
+    .in('id', uniqueIds);
+
+  const nowIso = new Date().toISOString();
+  let updatedCount = 0;
+  let skippedCount = 0;
+  const errors: string[] = [];
+
+  for (const unit of rows ?? []) {
+    if (unit.status === nextStatus) {
+      skippedCount += 1;
+      continue;
+    }
+
+    const check = validateStatusTransition({
+      entity: 'unit',
+      currentStatus: unit.status,
+      nextStatus,
+    });
+    if (!check.ok) {
+      skippedCount += 1;
+      errors.push(`${unit.code}: ${check.error}`);
+      continue;
+    }
+
+    const patch: Database['public']['Tables']['units']['Update'] = { status: nextStatus };
+    if (nextStatus === 'draft') {
+      patch.verified_by = null;
+      patch.verified_at = null;
+      patch.published_at = null;
+    } else if (nextStatus === 'verified') {
+      patch.verified_by = actor.id;
+      patch.verified_at = nowIso;
+      patch.published_at = null;
+    } else if (nextStatus === 'published') {
+      patch.published_at = nowIso;
+    }
+
+    const { error } = await adminClient.from('units').update(patch).eq('id', unit.id);
+    if (error) {
+      skippedCount += 1;
+      errors.push(`${unit.code}: gagal memperbarui status.`);
+    } else {
+      updatedCount += 1;
+    }
+  }
+
+  if (updatedCount > 0) {
+    await writeAuditLog(adminClient, {
+      actorId: actor.id,
+      action: 'units_status_bulk_changed',
+      entity: 'units',
+      entityId: uniqueIds[0]!,
+      meta: { to: nextStatus, updatedCount, skippedCount },
+    });
+  }
+
+  return { ok: true, updatedCount, skippedCount, errors };
+}
+
+/**
+ * Mengurutkan ulang aktivitas dalam satu bab berdasarkan array ID (BE-5).
+ */
+export async function reorderActivitiesByIds(
+  adminClient: ContentAdminClient,
+  actor: ContentActor,
+  unitId: string,
+  orderedIds: string[],
+): Promise<ContentServiceResult> {
+  if (!(await canActorEditContent(adminClient, actor))) {
+    return { ok: false, error: CONTENT_PERMISSION_ERROR };
+  }
+
+  const uniqueOrderedIds = [...new Set(orderedIds)];
+  if (uniqueOrderedIds.length === 0) {
+    return { ok: true };
+  }
+
+  const { data: activities } = await adminClient
+    .from('activities')
+    .select('id, sort_order, created_at')
+    .eq('unit_id', unitId)
+    .order('sort_order', { ascending: true })
+    .order('created_at', { ascending: true });
+
+  const list = activities ?? [];
+  if (list.length === 0) return { ok: true };
+
+  const byId = new Map(list.map((a) => [a.id, a]));
+  const orderedExisting = uniqueOrderedIds
+    .map((id) => byId.get(id))
+    .filter((a): a is NonNullable<typeof a> => Boolean(a));
+
+  if (orderedExisting.length < 2) {
+    return { ok: true };
+  }
+
+  const orderedSet = new Set(orderedExisting.map((a) => a.id));
+  let cursor = 0;
+  const finalList = list.map((a) => {
+    if (orderedSet.has(a.id)) {
+      const replacement = orderedExisting[cursor]!;
+      cursor += 1;
+      return replacement;
+    }
+    return a;
+  });
+
+  await Promise.all(
+    finalList.map((act, position) =>
+      adminClient
+        .from('activities')
+        .update({ sort_order: position + 1 })
+        .eq('id', act.id),
+    ),
+  );
+
+  await writeAuditLog(adminClient, {
+    actorId: actor.id,
+    action: 'activities_reordered_batch',
+    entity: 'activities',
+    entityId: unitId,
+    meta: { unitId, count: orderedExisting.length },
+  });
+
+  return { ok: true };
+}
+
+/**
+ * Mengubah status banyak aktivitas sekaligus dalam satu bab (BE-6).
+ */
+export async function bulkTransitionActivities(
+  adminClient: ContentAdminClient,
+  actor: ContentActor,
+  unitId: string,
+  activityIds: string[],
+  nextStatus: ContentStatus,
+): Promise<BulkTransitionResult> {
+  if (!(await canActorEditContent(adminClient, actor))) {
+    return { ok: false, error: CONTENT_PERMISSION_ERROR };
+  }
+
+  const uniqueIds = [...new Set(activityIds)];
+  if (uniqueIds.length === 0) {
+    return { ok: true, updatedCount: 0, skippedCount: 0, errors: [] };
+  }
+
+  const [{ data: activities }, { data: questions }] = await Promise.all([
+    adminClient
+      .from('activities')
+      .select('id, unit_id, title, kind, status')
+      .eq('unit_id', unitId)
+      .in('id', uniqueIds),
+    adminClient.from('questions').select('id, activity_id, type').in('activity_id', uniqueIds),
+  ]);
+
+  const autoCounts = new Map<string, number>();
+  for (const q of questions ?? []) {
+    if (isAutomaticQuestionType(q.type)) {
+      autoCounts.set(q.activity_id, (autoCounts.get(q.activity_id) ?? 0) + 1);
+    }
+  }
+
+  const nowIso = new Date().toISOString();
+  let updatedCount = 0;
+  let skippedCount = 0;
+  const errors: string[] = [];
+
+  for (const act of activities ?? []) {
+    if (act.status === nextStatus) {
+      skippedCount += 1;
+      continue;
+    }
+
+    const check = validateStatusTransition({
+      entity: 'activity',
+      currentStatus: act.status,
+      nextStatus,
+      activityKind: act.kind,
+      automaticQuestionCount: autoCounts.get(act.id) ?? 0,
+    });
+    if (!check.ok) {
+      skippedCount += 1;
+      errors.push(`${act.title}: ${check.error}`);
+      continue;
+    }
+
+    const patch: Database['public']['Tables']['activities']['Update'] = { status: nextStatus };
+    if (nextStatus === 'draft') {
+      patch.verified_by = null;
+      patch.verified_at = null;
+    } else if (nextStatus === 'verified') {
+      patch.verified_by = actor.id;
+      patch.verified_at = nowIso;
+    }
+
+    const { error } = await adminClient.from('activities').update(patch).eq('id', act.id);
+    if (error) {
+      skippedCount += 1;
+      errors.push(`${act.title}: gagal memperbarui status.`);
+    } else {
+      updatedCount += 1;
+    }
+  }
+
+  if (updatedCount > 0) {
+    await writeAuditLog(adminClient, {
+      actorId: actor.id,
+      action: 'activities_status_bulk_changed',
+      entity: 'activities',
+      entityId: unitId,
+      meta: { unitId, to: nextStatus, updatedCount, skippedCount },
+    });
+  }
+
+  return { ok: true, updatedCount, skippedCount, errors };
 }

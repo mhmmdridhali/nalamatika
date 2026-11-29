@@ -20,6 +20,7 @@ const reportBodySchema = z.object({
   preset: z.enum(['30d', 'semester', 'all', 'custom']).default('30d'),
   periodStart: z.string().trim().optional().nullable(),
   periodEnd: z.string().trim().optional().nullable(),
+  preview: z.boolean().default(false),
   comment: z
     .string()
     .trim()
@@ -42,6 +43,7 @@ async function handleReportRequest(
     periodEnd?: string | null;
     comment?: string | null;
     persistParentComment: boolean;
+    previewOnly: boolean;
   },
 ) {
   const profile = await getCurrentUserContext();
@@ -107,34 +109,37 @@ async function handleReportRequest(
 
   const exportTeacherId = access.isOwnerTeacher ? profile.id : (access.teacher?.id ?? profile.id);
 
-  await adminClient.from('report_exports').insert({
-    student_id: studentId,
-    teacher_id: exportTeacherId,
-    period_start: reportData.periodStart,
-    period_end: reportData.periodEnd,
-    generated_at: reportData.generatedAtIso,
-  });
-
-  if (profile.role === 'superadmin') {
-    await writeAuditLog(adminClient, {
-      actorId: profile.id,
-      action: 'report.export',
-      entity: 'report_exports',
-      entityId: studentId,
-      meta: {
-        periodStart: reportData.periodStart,
-        periodEnd: reportData.periodEnd,
-        filename: reportData.filename,
-      },
+  if (!options.previewOnly) {
+    await adminClient.from('report_exports').insert({
+      student_id: studentId,
+      teacher_id: exportTeacherId,
+      period_start: reportData.periodStart,
+      period_end: reportData.periodEnd,
+      generated_at: reportData.generatedAtIso,
     });
+
+    if (profile.role === 'superadmin') {
+      await writeAuditLog(adminClient, {
+        actorId: profile.id,
+        action: 'report.export',
+        entity: 'report_exports',
+        entityId: studentId,
+        meta: {
+          periodStart: reportData.periodStart,
+          periodEnd: reportData.periodEnd,
+          filename: reportData.filename,
+        },
+      });
+    }
   }
 
   void request;
+  const disposition = options.previewOnly ? 'inline' : 'attachment';
   return new Response(new Uint8Array(pdfBuffer), {
     status: 200,
     headers: {
       'Content-Type': 'application/pdf',
-      'Content-Disposition': `attachment; filename="${reportData.filename}"`,
+      'Content-Disposition': `${disposition}; filename="${reportData.filename}"`,
       'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff',
     },
@@ -153,6 +158,7 @@ export async function GET(request: Request, context: { params: Promise<{ student
     periodStart: searchParams.get('start'),
     periodEnd: searchParams.get('end'),
     persistParentComment: false,
+    previewOnly: searchParams.get('preview') === 'true',
   });
 }
 
@@ -173,11 +179,14 @@ export async function POST(request: Request, context: { params: Promise<{ studen
     );
   }
 
+  const isPreview = parsed.data.preview;
   return handleReportRequest(request, studentId, {
     preset: parsed.data.preset,
     periodStart: parsed.data.periodStart ?? null,
     periodEnd: parsed.data.periodEnd ?? null,
     comment: parsed.data.comment ?? null,
-    persistParentComment: Boolean(parsed.data.comment && parsed.data.comment.trim().length > 0),
+    persistParentComment:
+      !isPreview && Boolean(parsed.data.comment && parsed.data.comment.trim().length > 0),
+    previewOnly: isPreview,
   });
 }

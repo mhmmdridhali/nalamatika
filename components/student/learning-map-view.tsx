@@ -856,6 +856,7 @@ export function LearningMapView({
               </div>
               <Link
                 href={`/belajar/${activeDrawerDetail.code}/${drawerNextStep.id}`}
+                prefetch={false}
                 className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-[12px] border border-transparent border-b-2 border-b-[var(--forest-press)] bg-[var(--forest)] px-5 py-2 text-sm font-semibold text-[var(--on-forest)] hover:brightness-95 active:translate-y-[1px]"
               >
                 <span>

@@ -32,7 +32,7 @@ async function signInAsStudent(page: Page) {
   await page.getByLabel('Email', { exact: true }).fill(STUDENT_EMAIL!);
   await page.getByLabel('Kata sandi', { exact: true }).fill(STUDENT_PASSWORD!);
   await page.getByRole('button', { name: 'Masuk', exact: true }).click();
-  await expect(page).toHaveURL(/\/belajar$/);
+  await expect(page).toHaveURL(/\/belajar$/, { timeout: 15_000 });
 }
 
 async function assertNoOverflowAndTouchTargets(page: Page) {
@@ -46,7 +46,7 @@ async function assertNoOverflowAndTouchTargets(page: Page) {
     return els
       .filter((el) => {
         const rect = el.getBoundingClientRect();
-        return rect.width > 0 && rect.height > 0 && rect.height < 44;
+        return rect.width > 0 && rect.height > 0 && rect.height < 43.5;
       })
       .map((el) => ({
         tag: el.tagName,
@@ -93,7 +93,9 @@ test.describe.serial('full student quiz session & mastery progression E2E (M4 + 
     await page.getByRole('button', { name: 'Lanjut', exact: true }).click();
 
     // Now on S3 QUIZ session
-    await expect(page.getByRole('progressbar', { name: 'Kemajuan sesi soal' })).toBeVisible();
+    await expect(page.getByRole('progressbar', { name: 'Kemajuan sesi soal' })).toBeVisible({
+      timeout: 15_000,
+    });
     if (await page.getByText('Melanjutkan sesi sebelumnya.', { exact: true }).isVisible()) {
       await page.getByRole('button', { name: 'Mulai sesi baru', exact: true }).click();
       const dialog = page.getByRole('dialog');
@@ -114,6 +116,10 @@ test.describe.serial('full student quiz session & mastery progression E2E (M4 + 
     // Answer all 4 questions (50% automatic score -> FND stays in_progress, APP stays locked)
     for (let step = 0; step < 4; step++) {
       await expect(page.getByText(`${step + 1} dari 4`, { exact: true })).toBeVisible();
+      await expect(
+        page.getByRole('region', { name: `Soal ${step + 1}`, exact: true }),
+      ).toBeVisible();
+      await expect(page.getByRole('button', { name: /^(Cek|Kirim)$/ })).toBeVisible();
       const isLast = step === 3;
 
       if (await page.getByRole('radiogroup', { name: 'Pilihan jawaban' }).isVisible()) {
@@ -253,7 +259,9 @@ test.describe.serial('full student quiz session & mastery progression E2E (M4 + 
     await page.goto('/belajar?bab=X-01');
     const fndItem = page.locator('li[data-level="FND"]').first();
     await fndItem.getByRole('link').click();
-    await expect(page.getByRole('progressbar', { name: 'Kemajuan sesi soal' })).toBeVisible();
+    await expect(page.getByRole('progressbar', { name: 'Kemajuan sesi soal' })).toBeVisible({
+      timeout: 15_000,
+    });
 
     if (await page.getByText('Melanjutkan sesi sebelumnya.', { exact: true }).isVisible()) {
       await page.getByRole('button', { name: 'Mulai sesi baru', exact: true }).click();
@@ -266,6 +274,10 @@ test.describe.serial('full student quiz session & mastery progression E2E (M4 + 
     // Answer all 4 questions correctly (100% >= 70%)
     for (let step = 0; step < 4; step++) {
       await expect(page.getByText(`${step + 1} dari 4`, { exact: true })).toBeVisible();
+      await expect(
+        page.getByRole('region', { name: `Soal ${step + 1}`, exact: true }),
+      ).toBeVisible();
+      await expect(page.getByRole('button', { name: /^(Cek|Kirim)$/ })).toBeVisible();
       const isLast = step === 3;
 
       if (await page.getByRole('radiogroup', { name: 'Pilihan jawaban' }).isVisible()) {

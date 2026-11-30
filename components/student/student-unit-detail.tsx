@@ -268,6 +268,7 @@ export function StudentUnitDetailContent({
                         <>
                           <Link
                             href={href}
+                            prefetch={false}
                             aria-label={`${actionLabel}: ${step.title}`}
                             title={actionLabel}
                             className={[
@@ -292,6 +293,7 @@ export function StudentUnitDetailContent({
 
                           <Link
                             href={href}
+                            prefetch={false}
                             className={[
                               'hidden min-h-[44px] items-center justify-center gap-1.5 rounded-[12px] px-4 py-2 text-sm font-semibold transition-[transform,filter,background-color] duration-120 active:translate-y-[1px] sm:inline-flex',
                               isPrimaryAction

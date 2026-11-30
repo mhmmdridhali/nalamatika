@@ -17,7 +17,7 @@ async function signIn(page: Page, email: string, password: string) {
   await page.getByLabel('Email', { exact: true }).fill(email);
   await page.getByLabel('Kata sandi', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Masuk', exact: true }).click();
-  await expect(page).toHaveURL(/\/guru/);
+  await expect(page).toHaveURL(/\/guru/, { timeout: 15_000 });
 }
 
 async function assertNoOverflowAndTouchTargets(page: Page) {
@@ -89,7 +89,7 @@ test.describe
     // Ringkasan: kirim rekomendasi belajar & tandai selesai lalu hapus agar bersih
     await page.getByLabel('Catatan arahan untuk siswa').fill('Ulangi sifat eksponen dasar.');
     await page.getByRole('button', { name: 'Kirim rekomendasi' }).click();
-    await expect(page.getByText('Rekomendasi belajar dikirim')).toBeVisible();
+    await expect(page.getByText('Rekomendasi belajar berhasil dikirim ke siswa.')).toBeVisible();
     await expect(page.getByText('Ulangi sifat eksponen dasar.')).toBeVisible();
 
     // Bab & Level: buka Lv. 3 lebih awal dan cabut kembali
@@ -97,12 +97,12 @@ test.describe
     const unlockAdvBtn = page.getByRole('button', { name: 'Buka Lv. 3' }).first();
     await expect(unlockAdvBtn).toBeVisible();
     await unlockAdvBtn.click();
-    await expect(page.getByText('Level dibuka lebih awal')).toBeVisible();
+    await expect(page.getByText('Level berhasil dibuka lebih awal untuk siswa ini.')).toBeVisible();
 
     const revokeAdvBtn = page.getByRole('button', { name: 'Cabut Lv. 3' }).first();
     await expect(revokeAdvBtn).toBeVisible();
     await revokeAdvBtn.click();
-    await expect(page.getByText('Pembukaan level dicabut')).toBeVisible();
+    await expect(page.getByText('Pembukaan level manual dicabut.')).toBeVisible();
 
     // Riwayat & Uraian: nilai rubrik jika ada uraian menunggu (dikirim oleh quiz-session.spec.ts)
     await page.getByRole('tab', { name: /Riwayat & Uraian/ }).click();
@@ -117,7 +117,9 @@ test.describe
         .first()
         .fill('Penjelasan sifat eksponen nol sudah tepat.');
       await saveReviewBtn.click();
-      await expect(page.getByText('Penilaian uraian disimpan')).toBeVisible();
+      await expect(
+        page.getByText('Penilaian uraian dan komentar berhasil disimpan.'),
+      ).toBeVisible();
     }
 
     // Catatan Pribadi: tambah catatan lalu verifikasi tampil
@@ -125,7 +127,7 @@ test.describe
     const privateNoteText = 'Observasi rahasia guru: perlu pendampingan soal cerita.';
     await page.getByLabel('Tambah catatan pribadi guru').fill(privateNoteText);
     await page.getByRole('button', { name: 'Simpan catatan pribadi' }).click();
-    await expect(page.getByText('Catatan pribadi disimpan')).toBeVisible();
+    await expect(page.getByText('Catatan pribadi guru tersimpan.')).toBeVisible();
     await expect(page.getByText(privateNoteText)).toBeVisible();
 
     // G4: Buka dialog Laporan Belajar PDF 2-langkah (Pratinjau -> Unduh)

@@ -390,7 +390,7 @@ export async function startOrResumeQuizSession(
       return { ok: false, error: 'Gagal menghentikan sesi sebelumnya.' };
     }
   } else if (existingInProgress && !forceNew) {
-    return hydrateSessionState(adminClient, {
+    return hydrateInProgressAttemptWithRetry(adminClient, {
       attemptId: existingInProgress.id,
       activityId: activity.id,
       unitId: unit.id,
@@ -485,6 +485,35 @@ export async function startOrResumeQuizSession(
     .single();
 
   if (attemptInsertErr || !insertedAttempt) {
+    if (attemptInsertErr?.code === '23505') {
+      const { data: concurrentInProgress } = await adminClient
+        .from('attempts')
+        .select('id')
+        .eq('student_id', studentId)
+        .eq('activity_id', activityId)
+        .eq('status', 'in_progress')
+        .maybeSingle();
+
+      if (concurrentInProgress) {
+        const hydrated = await hydrateInProgressAttemptWithRetry(adminClient, {
+          attemptId: concurrentInProgress.id,
+          activityId: activity.id,
+          unitId: unit.id,
+          unitCode: unit.code,
+          unitTitle: unit.title,
+          activityTitle: activity.title,
+          level: activity.level,
+          status: 'in_progress',
+          resumed: false,
+        });
+        if (hydrated.ok) {
+          return {
+            ok: true,
+            data: { ...hydrated.data, resumed: hydrated.data.answeredCount > 0 },
+          };
+        }
+      }
+    }
     return { ok: false, error: 'Gagal memulai sesi latihan baru.' };
   }
 
@@ -567,6 +596,24 @@ export async function startOrResumeQuizSession(
       summary: null,
     },
   };
+}
+
+async function hydrateInProgressAttemptWithRetry(
+  adminClient: SessionAdminClient,
+  meta: Parameters<typeof hydrateSessionState>[1],
+): Promise<SessionServiceResult<SafeSessionState>> {
+  let lastResult: SessionServiceResult<SafeSessionState> = {
+    ok: false,
+    error: 'Sesi latihan tidak memiliki soal.',
+  };
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    lastResult = await hydrateSessionState(adminClient, meta);
+    if (lastResult.ok || attempt === 5) {
+      return lastResult;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 60));
+  }
+  return lastResult;
 }
 
 async function hydrateSessionState(

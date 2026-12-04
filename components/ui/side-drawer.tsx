@@ -90,7 +90,7 @@ export function SideDrawer({
     document.body.style.overflow = 'hidden';
 
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape' && !busy) {
+      if (event.key === 'Escape' && !busy && !document.querySelector('dialog[open]')) {
         onClose();
       }
     }

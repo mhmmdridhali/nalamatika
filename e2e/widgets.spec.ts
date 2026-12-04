@@ -29,7 +29,7 @@ async function assertNoOverflowAndTouchTargets(page: Page) {
   expect(smallTargets).toEqual([]);
 }
 
-test.describe('EkspoLog interactive widgets E2E (M8)', () => {
+test.describe('EkspoLog & Kelas X interactive widgets E2E', () => {
   test.skip(!process.env.E2E_STUDENT_EMAIL, 'Membutuhkan seed E2E lokal (CI).');
 
   for (const colorScheme of ['light', 'dark'] as const) {
@@ -77,6 +77,67 @@ test.describe('EkspoLog interactive widgets E2E (M8)', () => {
 
         await page.getByRole('button', { name: 'Basis 3', exact: true }).click();
         await expect(page.getByText(/P\(1; 3\)/i)).toBeVisible();
+      });
+
+      test(`X-03, X-04, X-05, and X-08 interactive widgets render cleanly without overflow or small targets (${vp.name}, ${colorScheme})`, async ({
+        page,
+      }) => {
+        await page.emulateMedia({ colorScheme });
+        await page.setViewportSize({ width: vp.width, height: vp.height });
+
+        // 3. Unit X-03: Barisan dan Deret
+        await page.goto('/unit/X-03');
+        await expect(
+          page.getByRole('heading', { name: /Eksplorasi barisan dan deret/i }),
+        ).toBeVisible();
+        await expect(page.locator('.katex').first()).toBeVisible();
+        await expect(page.locator('svg[role="img"]').first()).toBeVisible();
+        await assertNoOverflowAndTouchTargets(page);
+
+        await page.getByRole('button', { name: 'Geometri konvergen' }).click();
+        await expect(page.getByText(/Konvergen \(\|r\| = 0,5 < 1\)/i)).toBeVisible();
+        await page.getByRole('button', { name: 'Panduan' }).first().click();
+        await expect(page.getByText(/Cara kustomisasi widget/i)).toBeVisible();
+        await assertNoOverflowAndTouchTargets(page);
+
+        // 4. Unit X-04: Garis Bilangan Pertidaksamaan & Nilai Mutlak
+        await page.goto('/unit/X-04');
+        await expect(
+          page.getByRole('heading', { name: /Garis bilangan pertidaksamaan & nilai mutlak/i }),
+        ).toBeVisible();
+        await expect(page.locator('.katex').first()).toBeVisible();
+        await expect(page.locator('svg[role="img"]').first()).toBeVisible();
+        await assertNoOverflowAndTouchTargets(page);
+
+        await page.getByRole('button', { name: /\|x - 2\| < 3/i }).click();
+        await expect(page.getByText(/Memenuhi HP/i)).toBeVisible();
+        await assertNoOverflowAndTouchTargets(page);
+
+        // 5. Unit X-05: SPLDV & PtLDV
+        await page.goto('/unit/X-05');
+        await expect(
+          page.getByRole('heading', { name: /Eksplorasi SPLDV dan daerah penyelesaian PtLDV/i }),
+        ).toBeVisible();
+        await expect(page.locator('.katex').first()).toBeVisible();
+        await expect(page.locator('svg[role="img"]').first()).toBeVisible();
+        await assertNoOverflowAndTouchTargets(page);
+
+        await page.getByRole('button', { name: 'DHP 2 pertidaksamaan' }).click();
+        await expect(page.getByText(/Titik Uji di Dalam DHP/i)).toBeVisible();
+        await assertNoOverflowAndTouchTargets(page);
+
+        // 6. Unit X-08: Lingkaran Satuan & Sudut Istimewa
+        await page.goto('/unit/X-08');
+        await expect(
+          page.getByRole('heading', { name: /Lingkaran satuan dan sudut istimewa/i }),
+        ).toBeVisible();
+        await expect(page.locator('.katex').first()).toBeVisible();
+        await expect(page.locator('svg[role="img"]').first()).toBeVisible();
+        await assertNoOverflowAndTouchTargets(page);
+
+        await page.getByRole('button', { name: '90°', exact: true }).click();
+        await expect(page.getByText(/Tak terdefinisi/i)).toBeVisible();
+        await assertNoOverflowAndTouchTargets(page);
       });
     }
   }

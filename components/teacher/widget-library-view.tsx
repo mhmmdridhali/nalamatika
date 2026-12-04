@@ -1,0 +1,264 @@
+'use client';
+
+import Link from 'next/link';
+import { useMemo, useState } from 'react';
+import { ArrowRight, CheckCircle2, Eye, Lightbulb, Search, SlidersHorizontal } from 'lucide-react';
+import { Modal } from '@/components/ui/modal';
+import {
+  getWidgetUnitOptions,
+  REGISTERED_WIDGETS,
+  WidgetBlockView,
+  type RegisteredWidgetMeta,
+} from '@/components/widgets/registry';
+import { WidgetThumbnail } from '@/components/widgets/widget-thumbnail';
+
+/**
+ * Halaman Pustaka Widget Interaktif khusus Guru (Operate Mode):
+ * menampilkan katalog visual seluruh widget terdaftar, fungsi, fitur interaksi,
+ * dan sandbox uji coba langsung sebelum disematkan ke materi di CMS.
+ */
+export function WidgetLibraryView() {
+  const widgetList = useMemo(() => Object.values(REGISTERED_WIDGETS), []);
+  const unitOptions = useMemo(() => getWidgetUnitOptions(), []);
+
+  const [unitFilter, setUnitFilter] = useState<string>('all');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [activeWidget, setActiveWidget] = useState<RegisteredWidgetMeta | null>(null);
+
+  const filteredWidgets = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return widgetList.filter((item) => {
+      if (unitFilter !== 'all' && item.unitCode !== unitFilter) return false;
+      if (!q) return true;
+      return (
+        item.title.toLowerCase().includes(q) ||
+        item.topic.toLowerCase().includes(q) ||
+        item.unitCode.toLowerCase().includes(q) ||
+        item.description.toLowerCase().includes(q) ||
+        item.usageHint.toLowerCase().includes(q) ||
+        item.features.some((f) => f.toLowerCase().includes(q))
+      );
+    });
+  }, [searchQuery, unitFilter, widgetList]);
+
+  return (
+    <div className="space-y-5">
+      {/* Bar filter ringkas: pencarian + dropdown bab */}
+      <section
+        aria-label="Filter pustaka widget"
+        className="flex flex-col gap-3 rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-3.5 sm:flex-row sm:items-center sm:p-4"
+      >
+        <div className="relative flex-1">
+          <Search
+            size={16}
+            strokeWidth={1.75}
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[var(--ink-muted)]"
+          />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Cari judul, topik, atau fitur widget..."
+            aria-label="Cari widget di pustaka"
+            className="min-h-[44px] w-full rounded-[12px] border border-[var(--line-strong)] bg-[var(--paper)] pr-3 pl-9 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)]"
+          />
+        </div>
+
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+          <select
+            value={unitFilter}
+            onChange={(e) => setUnitFilter(e.target.value)}
+            aria-label="Filter berdasarkan bab"
+            className="h-[44px] w-full rounded-[12px] border border-[var(--line-strong)] bg-[var(--paper)] px-3 py-2 text-sm font-semibold text-[var(--ink)] sm:w-[195px]"
+          >
+            <option value="all">Semua bab ({widgetList.length})</option>
+            {unitOptions.map((opt) => (
+              <option key={opt.unitCode} value={opt.unitCode}>
+                {opt.unitCode} ({opt.count} widget)
+              </option>
+            ))}
+          </select>
+
+          <span className="tabular-nums shrink-0 text-xs font-semibold text-[var(--ink-muted)]">
+            {filteredWidgets.length} dari {widgetList.length} widget
+          </span>
+        </div>
+      </section>
+
+      {/* Grid Kartu Pustaka Widget */}
+      {filteredWidgets.length === 0 ? (
+        <div className="rounded-[16px] border border-dashed border-[var(--line-strong)] bg-[var(--surface)] px-5 py-10 text-center">
+          <p className="font-display text-base font-bold text-[var(--ink)]">
+            Widget tidak ditemukan
+          </p>
+          <p className="mt-1 text-sm text-[var(--ink-muted)]">
+            Ubah kata kunci pencarian atau pilih &ldquo;Semua bab&rdquo; pada dropdown filter.
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {filteredWidgets.map((item) => (
+            <article
+              key={item.key}
+              className="flex flex-col justify-between gap-4 rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-4 transition-colors duration-150 hover:border-[var(--line-strong)] motion-reduce:transition-none"
+            >
+              <div className="space-y-3">
+                <WidgetThumbnail widgetKey={item.key} className="h-[116px] w-full" />
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="rounded-full border border-[var(--forest)] bg-[var(--forest-soft)] px-2.5 py-0.5 text-xs font-bold text-[var(--forest)]">
+                    {item.unitCode}
+                  </span>
+                  <span className="rounded-full border border-[var(--line)] bg-[var(--paper)] px-2.5 py-0.5 text-xs font-semibold text-[var(--ink-muted)]">
+                    {item.topic}
+                  </span>
+                </div>
+
+                <div className="space-y-1">
+                  <h2 className="font-display text-base font-bold leading-snug text-[var(--ink)]">
+                    {item.title}
+                  </h2>
+                  <p className="text-sm leading-relaxed text-[var(--ink-muted)]">
+                    {item.description}
+                  </p>
+                </div>
+
+                <div className="rounded-[12px] border border-[var(--line)] bg-[var(--paper)] p-3 text-xs">
+                  <p className="flex items-start gap-1.5 font-semibold text-[var(--ink)]">
+                    <Lightbulb
+                      size={14}
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                      className="mt-0.5 shrink-0 text-[var(--forest)]"
+                    />
+                    <span>{item.usageHint}</span>
+                  </p>
+                  <ul className="mt-2 space-y-1 text-[var(--ink-muted)]">
+                    {item.features.map((feat, idx) => (
+                      <li key={idx} className="flex items-start gap-1.5">
+                        <CheckCircle2
+                          size={13}
+                          strokeWidth={1.75}
+                          aria-hidden="true"
+                          className="mt-0.5 shrink-0 text-[var(--forest)]"
+                        />
+                        <span>{feat}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setActiveWidget(item)}
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[12px] border-b-2 border-[var(--forest-press)] bg-[var(--forest)] px-4 text-sm font-semibold text-[var(--on-forest)] transition-colors duration-150 hover:bg-[var(--forest-press)] active:translate-y-px motion-reduce:transition-none"
+              >
+                <Eye size={16} strokeWidth={1.75} aria-hidden="true" />
+                <span>Coba &amp; lihat detail</span>
+              </button>
+            </article>
+          ))}
+        </div>
+      )}
+
+      {/* Modal Detail & Sandbox Uji Coba Widget */}
+      <Modal
+        open={Boolean(activeWidget)}
+        onClose={() => setActiveWidget(null)}
+        title={activeWidget ? activeWidget.title : 'Detail widget'}
+        description={
+          activeWidget
+            ? `${activeWidget.unitCode} · ${activeWidget.topic} — coba interaksi widget secara langsung sebelum disisipkan ke materi.`
+            : undefined
+        }
+        size="xl"
+        footer={
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Link
+              href="/guru/konten"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--paper)]"
+            >
+              <span>Buka manajemen konten</span>
+              <ArrowRight size={15} strokeWidth={1.75} aria-hidden="true" />
+            </Link>
+            <button
+              type="button"
+              onClick={() => setActiveWidget(null)}
+              className="inline-flex min-h-[44px] items-center justify-center rounded-[12px] bg-[var(--forest)] px-4 text-sm font-semibold text-[var(--on-forest)] hover:bg-[var(--forest-press)]"
+            >
+              Tutup
+            </button>
+          </div>
+        }
+      >
+        {activeWidget && (
+          <div className="space-y-5">
+            <WidgetBlockView widgetKey={activeWidget.key} />
+
+            <div className="grid grid-cols-1 gap-4 rounded-[14px] border border-[var(--line)] bg-[var(--paper)] p-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <p className="flex items-center gap-1.5 text-xs font-bold text-[var(--forest)]">
+                  <SlidersHorizontal size={14} strokeWidth={1.75} aria-hidden="true" />
+                  <span>Fungsi &amp; fitur utama</span>
+                </p>
+                <p className="text-xs leading-relaxed text-[var(--ink)]">
+                  {activeWidget.usageHint}
+                </p>
+                <ul className="space-y-1.5 text-xs text-[var(--ink-muted)]">
+                  {activeWidget.features.map((feat, idx) => (
+                    <li key={idx} className="flex items-start gap-1.5">
+                      <CheckCircle2
+                        size={14}
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                        className="mt-0.5 shrink-0 text-[var(--forest)]"
+                      />
+                      <span className="text-[var(--ink)]">{feat}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-xs font-bold text-[var(--ink)]">
+                  Cara menyematkan ke materi pelajaran
+                </p>
+                <ol className="space-y-1.5 text-xs text-[var(--ink-muted)]">
+                  <li className="flex items-start gap-2">
+                    <span className="tabular-nums mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[var(--forest-soft)] text-[10px] font-bold text-[var(--forest)]">
+                      1
+                    </span>
+                    <span className="text-[var(--ink)]">
+                      Buka menu <strong>Konten</strong> lalu sunting aktivitas materi pada bab{' '}
+                      <strong>{activeWidget.unitCode}</strong>.
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <span className="tabular-nums mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[var(--forest-soft)] text-[10px] font-bold text-[var(--forest)]">
+                      2
+                    </span>
+                    <span className="text-[var(--ink)]">
+                      Klik tombol <strong>Widget</strong> pada toolbar editor TipTap, lalu tekan{' '}
+                      <strong>Ganti widget</strong>.
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <span className="tabular-nums mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[var(--forest-soft)] text-[10px] font-bold text-[var(--forest)]">
+                      3
+                    </span>
+                    <span className="text-[var(--ink)]">
+                      Pilih kartu <strong>{activeWidget.title}</strong> dari popup galeri visual dan
+                      simpan aktivitas.
+                    </span>
+                  </li>
+                </ol>
+              </div>
+            </div>
+          </div>
+        )}
+      </Modal>
+    </div>
+  );
+}

@@ -16,13 +16,12 @@ import {
   Info,
   Lightbulb,
   Plus,
-  SlidersHorizontal,
   Table2,
   Trash2,
 } from 'lucide-react';
 import { InlineNodesRenderer } from '@/components/content/content-renderer';
 import { MathFormula } from '@/components/math/math-formula';
-import { REGISTERED_WIDGETS } from '@/components/widgets/registry';
+import { WidgetPickerPanel } from '@/components/widgets/widget-picker-panel';
 import type { CalloutVariant, InlineNode } from '@/lib/content/schema';
 
 export interface OpenMathModalRequest {
@@ -1052,46 +1051,21 @@ export const TableBlockExtension = Node.create({
 
 function WidgetBlockNodeView({ node, updateAttributes, deleteNode, editor }: NodeViewProps) {
   const widgetKey = typeof node.attrs.widget_key === 'string' ? node.attrs.widget_key : '';
+  const params =
+    node.attrs.params && typeof node.attrs.params === 'object'
+      ? (node.attrs.params as Record<string, string | number | boolean>)
+      : undefined;
   const disabled = !editor.isEditable;
-  const widgetList = Object.values(REGISTERED_WIDGETS);
-  const selectedMeta = REGISTERED_WIDGETS[widgetKey] ?? null;
 
   return (
-    <NodeViewWrapper className="my-3 rounded-[14px] border border-[var(--line)] bg-[var(--forest-soft)] p-4">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--forest)]">
-          <SlidersHorizontal size={14} strokeWidth={1.75} aria-hidden="true" />
-          <span>Widget interaktif terdaftar</span>
-        </span>
-        {!disabled && (
-          <button
-            type="button"
-            onClick={deleteNode}
-            aria-label="Hapus blok widget"
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[10px] border border-[var(--bad)] bg-[var(--bad-soft)] text-[var(--bad)]"
-          >
-            <Trash2 size={15} strokeWidth={1.75} aria-hidden="true" />
-          </button>
-        )}
-      </div>
-
-      <select
+    <NodeViewWrapper>
+      <WidgetPickerPanel
+        widgetKey={widgetKey}
+        params={params}
         disabled={disabled}
-        value={widgetKey}
-        onChange={(e) => updateAttributes({ widget_key: e.target.value })}
-        aria-label="Pilih komponen interaktif"
-        className="min-h-[44px] w-full rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-sm font-semibold text-[var(--ink)]"
-      >
-        {widgetList.map((item) => (
-          <option key={item.key} value={item.key}>
-            {item.title}
-          </option>
-        ))}
-      </select>
-
-      {selectedMeta && (
-        <p className="mt-2 text-xs text-[var(--ink-muted)]">{selectedMeta.description}</p>
-      )}
+        onSelectWidget={(nextKey) => updateAttributes({ widget_key: nextKey, params: null })}
+        onDelete={deleteNode}
+      />
     </NodeViewWrapper>
   );
 }

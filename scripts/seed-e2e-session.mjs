@@ -236,6 +236,115 @@ async function main() {
     }
   }
 
+  // Pastikan unit X-03, X-04, X-05, X-08 memiliki aktivitas MAT dummy sintetis terbit untuk E2E widget (K-14)
+  const stage2aSeedUnits = [
+    {
+      code: 'X-03',
+      subunitCode: 'X-03.01',
+      title: 'Pengantar Barisan dan Deret Dummy',
+      legacyRef: 'e2e-x03-mat-1',
+      objective: 'Membedakan barisan aritmetika dan geometri.',
+      intro: 'Barisan bilangan memiliki pola selisih tetap atau rasio tetap.',
+      widgetKey: 'sequence-series-explorer',
+      params: { initialMode: 'arithmetic', initialA: 2, initialDiff: 3, initialN: 5 },
+    },
+    {
+      code: 'X-04',
+      subunitCode: 'X-04.01',
+      title: 'Pengantar Pertidaksamaan Dummy',
+      legacyRef: 'e2e-x04-mat-1',
+      objective: 'Menentukan himpunan penyelesaian PtLSV dan nilai mutlak pada garis bilangan.',
+      intro: 'Himpunan penyelesaian pertidaksamaan dapat digambarkan pada garis bilangan.',
+      widgetKey: 'inequality-numberline-explorer',
+      params: {
+        initialMode: 'ptlsv',
+        initialOp: 'lte',
+        initialA: -2,
+        initialB: 4,
+        initialC: 2,
+        initialTestX: 2,
+      },
+    },
+    {
+      code: 'X-05',
+      subunitCode: 'X-05.01',
+      title: 'Pengantar SPLDV dan PtLDV Dummy',
+      legacyRef: 'e2e-x05-mat-1',
+      objective: 'Menafsirkan perpotongan garis SPLDV dan daerah penyelesaian PtLDV.',
+      intro: 'Dua persamaan linear dapat berpotongan, sejajar, atau berimpit di bidang Kartesius.',
+      widgetKey: 'linear-system-region-explorer',
+      params: { initialMode: 'spldv' },
+    },
+    {
+      code: 'X-08',
+      subunitCode: 'X-08.01',
+      title: 'Pengantar Lingkaran Satuan Dummy',
+      legacyRef: 'e2e-x08-mat-1',
+      objective: 'Membaca nilai sinus, kosinus, dan tangen sudut istimewa pada lingkaran satuan.',
+      intro:
+        'Koordinat titik pada lingkaran berjari-jari satu menyatakan pasangan kosinus dan sinus.',
+      widgetKey: 'trigonometry-unit-circle',
+      params: { initialAngle: 30 },
+    },
+  ];
+
+  for (const cfg of stage2aSeedUnits) {
+    const { data: stageUnit } = await supabase
+      .from('units')
+      .update({
+        status: 'published',
+        is_public: true,
+        learning_objectives: [cfg.objective],
+        published_at: new Date().toISOString(),
+      })
+      .eq('code', cfg.code)
+      .select('id')
+      .single();
+
+    if (!stageUnit) continue;
+
+    const stageContentJson = {
+      version: 1,
+      blocks: [
+        {
+          type: 'paragraph',
+          children: [{ type: 'text', text: cfg.intro }],
+        },
+        {
+          type: 'widget',
+          widget_key: cfg.widgetKey,
+          params: cfg.params,
+        },
+      ],
+    };
+
+    const { data: existingStageMat } = await supabase
+      .from('activities')
+      .select('id')
+      .eq('unit_id', stageUnit.id)
+      .eq('legacy_ref', cfg.legacyRef)
+      .maybeSingle();
+
+    if (!existingStageMat) {
+      await supabase.from('activities').insert({
+        unit_id: stageUnit.id,
+        subunit_code: cfg.subunitCode,
+        kind: 'MAT',
+        title: cfg.title,
+        sort_order: 1,
+        est_minutes: 5,
+        status: 'published',
+        legacy_ref: cfg.legacyRef,
+        content_json: stageContentJson,
+      });
+    } else {
+      await supabase
+        .from('activities')
+        .update({ content_json: stageContentJson, status: 'published' })
+        .eq('id', existingStageMat.id);
+    }
+  }
+
   // Tambahkan rekomendasi guru aktif pada X-01 (level FND) untuk diuji di S1, S2, dan auto-complete M5
   await supabase.from('recommendations').insert({
     student_id: studentId,

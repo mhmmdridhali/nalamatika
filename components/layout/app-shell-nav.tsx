@@ -11,6 +11,7 @@ import {
   Server,
   Settings,
   ShieldCheck,
+  SlidersHorizontal,
   TrendingUp,
   User,
   Users,
@@ -22,7 +23,16 @@ import { APP_COPY } from '@/lib/config/copy';
 import type { ThemePreference } from '@/lib/theme/preference';
 
 export type ShellNavIcon =
-  'compass' | 'trending' | 'user' | 'home' | 'users' | 'book' | 'settings' | 'shield' | 'server';
+  | 'compass'
+  | 'trending'
+  | 'user'
+  | 'home'
+  | 'users'
+  | 'book'
+  | 'sliders'
+  | 'settings'
+  | 'shield'
+  | 'server';
 
 export interface ShellNavItem {
   key: string;
@@ -54,6 +64,8 @@ function NavIcon({ icon, active }: { icon: ShellNavIcon; active: boolean }) {
       return <Users {...props} />;
     case 'book':
       return <BookOpen {...props} />;
+    case 'sliders':
+      return <SlidersHorizontal {...props} />;
     case 'settings':
       return <Settings {...props} />;
     case 'shield':

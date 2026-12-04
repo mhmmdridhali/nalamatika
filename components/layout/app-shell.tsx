@@ -60,6 +60,12 @@ function getNavItems(role: UserRole): ShellNavItem[] {
         icon: 'book',
       },
       {
+        key: 'widgets',
+        label: APP_COPY.nav.teacher.widgets,
+        href: '/guru/widget',
+        icon: 'sliders',
+      },
+      {
         key: 'settings',
         label: APP_COPY.nav.teacher.settings,
         href: '/guru/pengaturan',

@@ -17,6 +17,7 @@ export const APP_COPY = {
       home: 'Beranda',
       students: 'Siswa',
       content: 'Konten',
+      widgets: 'Widget',
       settings: 'Pengaturan',
     },
     admin: {

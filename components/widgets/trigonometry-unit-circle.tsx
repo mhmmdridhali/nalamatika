@@ -1,16 +1,19 @@
 'use client';
 
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { AlertCircle, Compass } from 'lucide-react';
 import { MathFormula } from '@/components/math/math-formula';
 import { formatIndoNumber, parseNumericParam, snapStepNumber } from './math-utils';
 import { computeUnitCircleModel } from './stage2-math-utils';
 import {
   StepperSliderControl,
+  svgClientToViewBox,
   WidgetChipButton,
+  WidgetDirectHint,
   WidgetGuideDrawer,
   WidgetGuideToggleButton,
   WidgetLiveTip,
+  WidgetPrecisionPanel,
 } from './widget-controls';
 
 const SIZE = 280;
@@ -22,9 +25,9 @@ const ARC_RADIUS = 26;
 const QUICK_ANGLES = [0, 30, 45, 60, 90, 120, 135, 150, 180, 225, 270, 315, 360] as const;
 
 const GUIDE_STEPS = [
-  'Ketuk salah satu sudut istimewa (0°–360°) atau geser slider Sudut θ dengan kelipatan 15°.',
+  'Seret langsung titik merah P mengelilingi lingkaran satuan (otomatis menempel ke kelipatan 15°) atau ketuk Sudut istimewa.',
   'Amati garis mendatar hijau untuk nilai cos θ dan garis tegak merah untuk nilai sin θ pada lingkaran r = 1.',
-  'Bandingkan nilai eksak akar, bentuk radian, serta sudut berelasi di Kuadran I–IV pada panel hasil.',
+  'Buka "Atur nilai presisi" jika ingin menggeser sudut θ dengan slider/stepper.',
 ] as const;
 
 export interface TrigonometryUnitCircleProps {
@@ -40,8 +43,34 @@ export function TrigonometryUnitCircle({ params }: TrigonometryUnitCircleProps) 
 
   const [angleDeg, setAngleDeg] = useState<number>(initialAngle);
   const [guideOpen, setGuideOpen] = useState<boolean>(false);
+  const [draggingPoint, setDraggingPoint] = useState<boolean>(false);
+  const svgRef = useRef<SVGSVGElement | null>(null);
 
   const model = useMemo(() => computeUnitCircleModel(angleDeg), [angleDeg]);
+
+  function updateAngleFromPointer(clientX: number, clientY: number) {
+    if (!svgRef.current) return;
+    const pt = svgClientToViewBox(svgRef.current, clientX, clientY, SIZE, SIZE);
+    const rawDeg = (Math.atan2(CY - pt.y, pt.x - CX) * 180) / Math.PI;
+    const wrapped = rawDeg < 0 ? rawDeg + 360 : rawDeg;
+    setAngleDeg(snapStepNumber(wrapped, 0, 360, 15));
+  }
+
+  function startPointDrag(e: React.PointerEvent<SVGElement>) {
+    e.stopPropagation();
+    setDraggingPoint(true);
+    svgRef.current?.setPointerCapture(e.pointerId);
+    updateAngleFromPointer(e.clientX, e.clientY);
+  }
+
+  function movePointDrag(e: React.PointerEvent<SVGSVGElement>) {
+    if (!draggingPoint) return;
+    updateAngleFromPointer(e.clientX, e.clientY);
+  }
+
+  function endPointDrag() {
+    setDraggingPoint(false);
+  }
 
   const rad = (model.angleDeg * Math.PI) / 180;
   const px = Number((CX + RADIUS * Math.cos(rad)).toFixed(1));
@@ -119,12 +148,17 @@ export function TrigonometryUnitCircle({ params }: TrigonometryUnitCircleProps) 
         </div>
       </div>
 
-      {/* Visualisasi SVG lingkaran satuan */}
+      {/* Visualisasi SVG lingkaran satuan (seret titik P atau lintasan lingkaran) */}
       <div className="rounded-[12px] border border-[var(--line)] bg-[var(--surface)] p-3">
+        <WidgetDirectHint text="Seret titik P mengelilingi lingkaran satuan (kelipatan 15°) atau pilih sudut istimewa." />
         <svg
+          ref={svgRef}
           viewBox={`0 0 ${SIZE} ${SIZE}`}
           role="img"
           aria-label={`Lingkaran satuan sudut ${model.angleDeg} derajat pada ${model.quadrantLabel}, cosinus ${formatIndoNumber(model.cosVal, 3)}, sinus ${formatIndoNumber(model.sinVal, 3)}`}
+          onPointerMove={movePointDrag}
+          onPointerUp={endPointDrag}
+          onPointerCancel={endPointDrag}
           className="mx-auto block h-auto w-full max-w-[296px] select-none"
         >
           {/* Label kuadran + aturan tanda Semua-Sin-Tan-Cos */}
@@ -187,7 +221,7 @@ export function TrigonometryUnitCircle({ params }: TrigonometryUnitCircleProps) 
             strokeWidth={1.3}
           />
 
-          {/* Lingkaran r = 1 */}
+          {/* Lingkaran r = 1 (cincin lintasan interaktif untuk memutar sudut) */}
           <circle
             cx={CX}
             cy={CY}
@@ -195,6 +229,17 @@ export function TrigonometryUnitCircle({ params }: TrigonometryUnitCircleProps) 
             fill="none"
             stroke="var(--line-strong)"
             strokeWidth={1.6}
+          />
+          <circle
+            cx={CX}
+            cy={CY}
+            r={RADIUS}
+            fill="none"
+            stroke="transparent"
+            strokeWidth={22}
+            onPointerDown={startPointDrag}
+            style={{ touchAction: 'none' }}
+            className={draggingPoint ? 'cursor-grabbing' : 'cursor-pointer'}
           />
 
           {/* Label batas 1 & -1 */}
@@ -265,16 +310,32 @@ export function TrigonometryUnitCircle({ params }: TrigonometryUnitCircleProps) 
             strokeLinecap="round"
           />
 
-          {/* Titik pusat O & titik P */}
+          {/* Titik pusat O & titik P (pegangan seret langsung) */}
           <circle cx={CX} cy={CY} r={3.5} fill="var(--ink)" />
-          <circle
-            cx={px}
-            cy={py}
-            r={6}
-            fill="var(--berry)"
-            stroke="var(--surface)"
-            strokeWidth={2}
-          />
+          <g
+            onPointerDown={startPointDrag}
+            style={{ touchAction: 'none' }}
+            className={draggingPoint ? 'cursor-grabbing' : 'cursor-grab'}
+          >
+            <circle cx={px} cy={py} r={22} fill="transparent" />
+            <circle
+              cx={px}
+              cy={py}
+              r={10.5}
+              fill="none"
+              stroke="var(--berry)"
+              strokeWidth={1.3}
+              strokeOpacity="0.45"
+            />
+            <circle
+              cx={px}
+              cy={py}
+              r={6}
+              fill="var(--berry)"
+              stroke="var(--surface)"
+              strokeWidth={2}
+            />
+          </g>
 
           {/* Label sudut dan titik P (diposisikan aman di dalam viewBox tanpa menabrak sumbu) */}
           {(() => {
@@ -318,8 +379,8 @@ export function TrigonometryUnitCircle({ params }: TrigonometryUnitCircleProps) 
         </div>
       </div>
 
-      {/* Slider sudut 0..360 */}
-      <div className="rounded-[12px] border border-[var(--line)] bg-[var(--surface)] p-3">
+      {/* Slider sudut presisi 0..360 (Opsi A: terlipat) */}
+      <WidgetPrecisionPanel id={`${uid}-precision`} summaryText={`θ = ${model.angleDeg}°`}>
         <StepperSliderControl
           id={`${uid}-angle`}
           label="Sudut θ"
@@ -330,7 +391,7 @@ export function TrigonometryUnitCircle({ params }: TrigonometryUnitCircleProps) 
           valueDisplay={`${model.angleDeg}°`}
           onChange={setAngleDeg}
         />
-      </div>
+      </WidgetPrecisionPanel>
 
       {/* Tip kontekstual */}
       <WidgetLiveTip text={liveTip} />

@@ -98,6 +98,11 @@ test.describe('EkspoLog & Kelas X interactive widgets E2E', () => {
         await expect(page.getByText(/Konvergen \(\|r\| = 0,5 < 1\)/i)).toBeVisible();
         await page.getByRole('button', { name: 'Panduan' }).first().click();
         await expect(page.getByText(/Cara kustomisasi widget/i)).toBeVisible();
+        await page
+          .getByRole('button', { name: /Atur nilai presisi/i })
+          .first()
+          .click();
+        await expect(page.getByLabel(/Suku pertama a/i)).toBeVisible();
         await assertNoOverflowAndTouchTargets(page);
 
         // 4. Unit X-04: Garis Bilangan Pertidaksamaan & Nilai Mutlak
@@ -137,6 +142,66 @@ test.describe('EkspoLog & Kelas X interactive widgets E2E', () => {
 
         await page.getByRole('button', { name: '90°', exact: true }).click();
         await expect(page.getByText(/Tak terdefinisi/i)).toBeVisible();
+        await assertNoOverflowAndTouchTargets(page);
+      });
+
+      test(`X-06, X-07, X-09, and X-10 interactive widgets render cleanly without overflow or small targets (${vp.name}, ${colorScheme})`, async ({
+        page,
+      }) => {
+        await page.emulateMedia({ colorScheme });
+        await page.setViewportSize({ width: vp.width, height: vp.height });
+
+        // 7. Unit X-06: Relasi, Fungsi, dan Grafik
+        await page.goto('/unit/X-06');
+        await expect(
+          page.getByRole('heading', { name: /Eksplorasi relasi, fungsi, dan grafik/i }),
+        ).toBeVisible();
+        await expect(page.locator('.katex').first()).toBeVisible();
+        await expect(page.locator('svg[role="img"]').first()).toBeVisible();
+        await assertNoOverflowAndTouchTargets(page);
+
+        await page.getByRole('button', { name: 'Uji Garis Vertikal' }).click();
+        await page.getByRole('button', { name: /Lingkaran/i }).click();
+        await expect(page.getByText(/Gagal Uji Garis Vertikal/i)).toBeVisible();
+        await assertNoOverflowAndTouchTargets(page);
+
+        // 8. Unit X-07: Grafik Fungsi Kuadrat
+        await page.goto('/unit/X-07');
+        await expect(
+          page.getByRole('heading', { name: /Eksplorasi grafik fungsi kuadrat/i }),
+        ).toBeVisible();
+        await expect(page.locator('.katex').first()).toBeVisible();
+        await expect(page.locator('svg[role="img"]').first()).toBeVisible();
+        await assertNoOverflowAndTouchTargets(page);
+
+        await page.getByRole('button', { name: /D = 0/i }).click();
+        await expect(page.getByText(/menyinggung sumbu-x/i)).toBeVisible();
+        await assertNoOverflowAndTouchTargets(page);
+
+        // 9. Unit X-09: Statistika & Sebaran Data
+        await page.goto('/unit/X-09');
+        await expect(
+          page.getByRole('heading', { name: /Eksplorasi statistika dan sebaran data/i }),
+        ).toBeVisible();
+        await expect(page.locator('.katex').first()).toBeVisible();
+        await expect(page.locator('svg[role="img"]').first()).toBeVisible();
+        await assertNoOverflowAndTouchTargets(page);
+
+        await page.getByRole('button', { name: /Uji pencilan/i }).click();
+        await expect(page.getByText(/Condong ke kanan/i)).toBeVisible();
+        await assertNoOverflowAndTouchTargets(page);
+
+        // 10. Unit X-10: Simulasi Peluang Dasar
+        await page.goto('/unit/X-10');
+        await expect(
+          page.getByRole('heading', { name: /Simulasi lempar koin, dadu, dan peluang dasar/i }),
+        ).toBeVisible();
+        await expect(page.locator('.katex').first()).toBeVisible();
+        await expect(page.locator('svg[role="img"]').first()).toBeVisible();
+        await assertNoOverflowAndTouchTargets(page);
+
+        await page.getByRole('button', { name: 'Lempar 10×' }).click();
+        await expect(page.getByText(/N = 10 percobaan/i)).toBeVisible();
         await assertNoOverflowAndTouchTargets(page);
       });
     }

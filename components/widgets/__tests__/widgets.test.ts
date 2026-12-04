@@ -8,6 +8,15 @@ import {
   evaluateExponentCurvePoints,
   formatIndoNumber,
 } from '../math-utils';
+import {
+  analyzeMappingRelation,
+  analyzeVerticalLineTest,
+  computeProbabilitySummary,
+  computeQuadraticModel,
+  computeStatisticsModel,
+  getProbabilityBins,
+  simulateProbabilityTrials,
+} from '../kelas-x-part2-math-utils';
 import { getWidgetUnitOptions, isRegisteredWidgetKey, REGISTERED_WIDGETS } from '../registry';
 import {
   computeInequalityNumberlineModel,
@@ -19,15 +28,19 @@ import {
 } from '../stage2-math-utils';
 
 describe('EkspoLog & Kelas X interactive widgets registry and math helpers', () => {
-  it('registers all 8 interactive widgets and rejects unknown keys', () => {
+  it('registers all 12 interactive widgets and rejects unknown keys', () => {
     expect(Object.keys(REGISTERED_WIDGETS).sort()).toEqual([
       'exponent-division-tree',
       'exponent-growth-explorer',
       'exponent-log-bridge',
+      'function-mapping-explorer',
       'inequality-numberline-explorer',
       'linear-system-region-explorer',
       'logarithm-inverse-explorer',
+      'probability-simulator-explorer',
+      'quadratic-parabola-explorer',
       'sequence-series-explorer',
+      'statistics-distribution-explorer',
       'trigonometry-unit-circle',
     ]);
 
@@ -46,7 +59,11 @@ describe('EkspoLog & Kelas X interactive widgets registry and math helpers', () 
       { unitCode: 'X-03', count: 1 },
       { unitCode: 'X-04', count: 1 },
       { unitCode: 'X-05', count: 1 },
+      { unitCode: 'X-06', count: 1 },
+      { unitCode: 'X-07', count: 1 },
       { unitCode: 'X-08', count: 1 },
+      { unitCode: 'X-09', count: 1 },
+      { unitCode: 'X-10', count: 1 },
     ]);
 
     expect(isRegisteredWidgetKey('unknown-widget')).toBe(false);
@@ -385,5 +402,143 @@ describe('Stage 2A Kelas X widgets math helpers & KaTeX validation', () => {
     expect(deg135.sinLatex).toBe('\\frac{\\sqrt{2}}{2}');
     expect(deg135.cosLatex).toBe('-\\frac{\\sqrt{2}}{2}');
     expect(deg135.tanLatex).toBe('-1');
+  });
+});
+
+describe('Kelas X Part 2 widgets math & probability simulation helpers', () => {
+  it('classifies mapping relations (bijective, injective, surjective, not-function) and vertical line test', () => {
+    const bij = analyzeMappingRelation(
+      ['1', '2', '3'],
+      ['a', 'b', 'c'],
+      [
+        ['1', 'a'],
+        ['2', 'b'],
+        ['3', 'c'],
+      ],
+    );
+    expect(bij.isFunction).toBe(true);
+    expect(bij.isBijective).toBe(true);
+    expect(validateLatex(bij.relationLatex).ok).toBe(true);
+    expect(validateLatex(bij.rangeLatex).ok).toBe(true);
+
+    const inj = analyzeMappingRelation(
+      ['1', '2'],
+      ['a', 'b', 'c'],
+      [
+        ['1', 'a'],
+        ['2', 'c'],
+      ],
+    );
+    expect(inj.isInjective).toBe(true);
+    expect(inj.isSurjective).toBe(false);
+
+    const surj = analyzeMappingRelation(
+      ['1', '2', '3'],
+      ['a', 'b'],
+      [
+        ['1', 'a'],
+        ['2', 'b'],
+        ['3', 'b'],
+      ],
+    );
+    expect(surj.isSurjective).toBe(true);
+    expect(surj.isInjective).toBe(false);
+
+    const bad = analyzeMappingRelation(
+      ['1', '2', '3'],
+      ['a', 'b'],
+      [
+        ['1', 'a'],
+        ['1', 'b'],
+      ],
+    );
+    expect(bad.isFunction).toBe(false);
+    expect(bad.multiMappedDomain).toEqual(['1']);
+    expect(bad.unmappedDomain).toEqual(['2', '3']);
+
+    const vParabola = analyzeVerticalLineTest('parabola', 2);
+    expect(vParabola.isCurveFunction).toBe(true);
+    expect(vParabola.intersections).toHaveLength(1);
+    expect(validateLatex(vParabola.resultLatex).ok).toBe(true);
+
+    const vCircle = analyzeVerticalLineTest('circle', 0);
+    expect(vCircle.isCurveFunction).toBe(false);
+    expect(vCircle.intersections).toHaveLength(2);
+    expect(validateLatex(vCircle.resultLatex).ok).toBe(true);
+  });
+
+  it('computes quadratic parabola vertex, discriminant cases, and roots with valid KaTeX', () => {
+    const twoRoots = computeQuadraticModel(1, -2, -3);
+    expect(twoRoots.discriminantKind).toBe('two-roots');
+    expect(twoRoots.roots).toEqual([-1, 3]);
+    expect(twoRoots.vertexX).toBe(1);
+    expect(twoRoots.vertexY).toBe(-4);
+    expect(validateLatex(twoRoots.standardLatex).ok).toBe(true);
+    expect(validateLatex(twoRoots.vertexFormLatex).ok).toBe(true);
+    expect(validateLatex(twoRoots.discriminantLatex).ok).toBe(true);
+    expect(validateLatex(twoRoots.rootsLatex).ok).toBe(true);
+
+    const oneRoot = computeQuadraticModel(1, -4, 4);
+    expect(oneRoot.discriminantKind).toBe('one-root');
+    expect(oneRoot.roots).toEqual([2]);
+    expect(oneRoot.discriminantLatex).toBe('D = (-4)^2 - 4(1)(4) = 0');
+    expect(validateLatex(oneRoot.discriminantLatex).ok).toBe(true);
+
+    const negDef = computeQuadraticModel(-1, 0, -2);
+    expect(negDef.opensUp).toBe(false);
+    expect(negDef.discriminantKind).toBe('no-real-roots');
+    expect(negDef.roots).toEqual([]);
+    expect(validateLatex(negDef.rootsLatex).ok).toBe(true);
+  });
+
+  it('computes statistics mean, median, mode, quartiles, IQR, and outlier skew', () => {
+    const sym = computeStatisticsModel([6, 8, 9, 10, 10, 11, 12, 14]);
+    expect(sym.mean).toBe(10);
+    expect(sym.median).toBe(10);
+    expect(sym.modes).toEqual([10]);
+    expect(sym.q1).toBe(8.5);
+    expect(sym.q3).toBe(11.5);
+    expect(sym.iqr).toBe(3);
+    expect(sym.skewKind).toBe('symmetric');
+    expect(validateLatex(sym.meanLatex).ok).toBe(true);
+    expect(validateLatex(sym.medianLatex).ok).toBe(true);
+    expect(validateLatex(sym.quartilesLatex).ok).toBe(true);
+    expect(validateLatex(sym.spreadLatex).ok).toBe(true);
+
+    const withOutlier = computeStatisticsModel([5, 6, 7, 7, 8, 9, 10, 20]);
+    expect(withOutlier.mean).toBeGreaterThan(withOutlier.median);
+    expect(withOutlier.skewKind).toBe('right-skewed');
+  });
+
+  it('simulates probability trials deterministically and validates theoretical/empirical KaTeX', () => {
+    const seq = [0.1, 0.9, 0.2, 0.8];
+    let idx = 0;
+    const fakeRng = () => seq[idx++ % seq.length]!;
+
+    const coinBatch = simulateProbabilityTrials('coin1', 4, fakeRng);
+    expect(coinBatch.outcomes).toHaveLength(4);
+    expect(coinBatch.binIncrements).toEqual({ A: 2, G: 2 });
+    expect(coinBatch.eventHitIncrements.angka).toBe(2);
+
+    const summaryCoin = computeProbabilitySummary('coin1', 'angka', 4, 2);
+    expect(summaryCoin.theoreticalProb).toBe(0.5);
+    expect(summaryCoin.empiricalProb).toBe(0.5);
+    expect(summaryCoin.expectedFrequency).toBe(2);
+    expect(validateLatex(summaryCoin.theoreticalLatex).ok).toBe(true);
+    expect(validateLatex(summaryCoin.complementLatex).ok).toBe(true);
+    expect(validateLatex(summaryCoin.empiricalLatex).ok).toBe(true);
+    expect(validateLatex(summaryCoin.expectedFreqLatex).ok).toBe(true);
+
+    const die2Bins = getProbabilityBins('die2');
+    expect(die2Bins).toHaveLength(11);
+    const totalProb = die2Bins.reduce((acc, b) => acc + b.theoreticalProb, 0);
+    expect(totalProb).toBeCloseTo(1, 6);
+
+    const summaryDie2 = computeProbabilitySummary('die2', 'sum-7', 36, 5);
+    expect(summaryDie2.theoreticalFrac.display).toBe('1/6');
+    expect(summaryDie2.complementFrac.display).toBe('5/6');
+    expect(summaryDie2.expectedFrequency).toBe(6);
+    expect(validateLatex(summaryDie2.theoreticalLatex).ok).toBe(true);
+    expect(validateLatex(summaryDie2.expectedFreqLatex).ok).toBe(true);
   });
 });

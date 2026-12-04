@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Equal,
@@ -21,10 +21,13 @@ import {
 } from './stage2-math-utils';
 import {
   StepperSliderControl,
+  svgClientToViewBox,
   WidgetChipButton,
+  WidgetDirectHint,
   WidgetGuideDrawer,
   WidgetGuideToggleButton,
   WidgetLiveTip,
+  WidgetPrecisionPanel,
   WidgetSegmentedControl,
 } from './widget-controls';
 
@@ -35,8 +38,8 @@ const PAD = 24;
 
 const GUIDE_STEPS = [
   'Pilih mode SPLDV (mencari titik potong dua garis) atau PtLDV (daerah himpunan penyelesaian/DHP).',
-  'Atur gradien m dan intersep c pada Garis 1 dan Garis 2 untuk melihat kondisi berpotongan, sejajar, atau berimpit.',
-  'Di mode PtLDV, atur tanda pertidaksamaan (<, ≤, >, ≥), batas kuadran I, dan geser titik uji (x, y).',
+  'Seret langsung titik potong sumbu-y (c₁, c₂) pada grafik atau seret titik uji U(x, y) di mode PtLDV.',
+  'Buka "Atur nilai presisi" untuk mengubah gradien m₁, m₂ dan angka koordinat secara eksak.',
 ] as const;
 
 function toSvgX(x: number): number {
@@ -47,6 +50,16 @@ function toSvgX(x: number): number {
 function toSvgY(y: number): number {
   const ratio = (y - MIN_COORD) / (MAX_COORD - MIN_COORD);
   return Number((SIZE - PAD - ratio * (SIZE - PAD * 2)).toFixed(1));
+}
+
+function svgToCoordX(sx: number): number {
+  const ratio = (sx - PAD) / (SIZE - PAD * 2);
+  return MIN_COORD + ratio * (MAX_COORD - MIN_COORD);
+}
+
+function svgToCoordY(sy: number): number {
+  const ratio = (SIZE - PAD - sy) / (SIZE - PAD * 2);
+  return MIN_COORD + ratio * (MAX_COORD - MIN_COORD);
 }
 
 function toPolygonPoints(poly: Point2D[]): string {
@@ -84,6 +97,34 @@ export function LinearSystemRegionExplorer({ params }: LinearSystemRegionExplore
   const [testX, setTestX] = useState<number>(2);
   const [testY, setTestY] = useState<number>(2);
   const [guideOpen, setGuideOpen] = useState<boolean>(false);
+  const [dragTarget, setDragTarget] = useState<'test' | 'c1' | 'c2' | null>(null);
+  const svgRef = useRef<SVGSVGElement | null>(null);
+
+  function startDrag(target: 'test' | 'c1' | 'c2', e: React.PointerEvent<SVGGElement>) {
+    e.stopPropagation();
+    setDragTarget(target);
+    svgRef.current?.setPointerCapture(e.pointerId);
+  }
+
+  function handleSvgPointerMove(e: React.PointerEvent<SVGSVGElement>) {
+    if (!dragTarget || !svgRef.current) return;
+    const pt = svgClientToViewBox(svgRef.current, e.clientX, e.clientY, SIZE, SIZE);
+    const cx = svgToCoordX(pt.x);
+    const cy = svgToCoordY(pt.y);
+
+    if (dragTarget === 'test') {
+      setTestX(snapStepNumber(cx, -5, 5, 0.5));
+      setTestY(snapStepNumber(cy, -5, 5, 0.5));
+    } else if (dragTarget === 'c1') {
+      setC1(snapStepNumber(cy, -5, 5, 1));
+    } else if (dragTarget === 'c2') {
+      setC2(snapStepNumber(cy, -5, 5, 1));
+    }
+  }
+
+  function endDrag() {
+    setDragTarget(null);
+  }
 
   const model = useMemo(
     () =>
@@ -298,12 +339,23 @@ export function LinearSystemRegionExplorer({ params }: LinearSystemRegionExplore
         </div>
       </div>
 
-      {/* Bidang Kartesius SVG */}
+      {/* Bidang Kartesius SVG (interaktif seret langsung) */}
       <div className="rounded-[12px] border border-[var(--line)] bg-[var(--surface)] p-3">
+        <WidgetDirectHint
+          text={
+            model.mode === 'ptldv'
+              ? 'Seret titik uji U(x; y) atau titik potong sumbu-y (c₁, c₂) langsung pada grafik.'
+              : 'Seret titik potong sumbu-y (c₁, c₂) pada sumbu tegak untuk menggeser posisi garis.'
+          }
+        />
         <svg
+          ref={svgRef}
           viewBox={`0 0 ${SIZE} ${SIZE}`}
           role="img"
           aria-label={`Bidang Kartesius minus 6 sampai 6 menampilkan ${model.mode === 'spldv' ? 'dua garis linear' : 'daerah himpunan penyelesaian dua pertidaksamaan'} dengan status ${statusBadge.text}`}
+          onPointerMove={handleSvgPointerMove}
+          onPointerUp={endDrag}
+          onPointerCancel={endDrag}
           className="mx-auto block h-auto w-full max-w-[310px] select-none"
         >
           <defs>
@@ -547,9 +599,23 @@ export function LinearSystemRegionExplorer({ params }: LinearSystemRegionExplore
               </g>
             )}
 
-          {/* Titik uji PtLDV */}
+          {/* Titik uji PtLDV (seret langsung) */}
           {model.mode === 'ptldv' && (
-            <g>
+            <g
+              onPointerDown={(e) => startDrag('test', e)}
+              style={{ touchAction: 'none' }}
+              className={dragTarget === 'test' ? 'cursor-grabbing' : 'cursor-grab'}
+            >
+              <circle cx={toSvgX(model.testX)} cy={toSvgY(model.testY)} r={18} fill="transparent" />
+              <circle
+                cx={toSvgX(model.testX)}
+                cy={toSvgY(model.testY)}
+                r={9}
+                fill="none"
+                stroke={model.inDhp ? 'var(--ok)' : 'var(--bad)'}
+                strokeWidth={1.2}
+                strokeOpacity="0.45"
+              />
               <circle
                 cx={toSvgX(model.testX)}
                 cy={toSvgY(model.testY)}
@@ -561,8 +627,8 @@ export function LinearSystemRegionExplorer({ params }: LinearSystemRegionExplore
               <text
                 x={
                   toSvgX(model.testX) > SIZE - 90
-                    ? toSvgX(model.testX) - 9
-                    : toSvgX(model.testX) + 9
+                    ? toSvgX(model.testX) - 10
+                    : toSvgX(model.testX) + 10
                 }
                 y={Math.max(PAD + 12, toSvgY(model.testY) - 8)}
                 textAnchor={toSvgX(model.testX) > SIZE - 90 ? 'end' : 'start'}
@@ -577,6 +643,43 @@ export function LinearSystemRegionExplorer({ params }: LinearSystemRegionExplore
               </text>
             </g>
           )}
+
+          {/* Pegangan seret intersep sumbu-y (c1 & c2) */}
+          <g
+            onPointerDown={(e) => startDrag('c1', e)}
+            style={{ touchAction: 'none' }}
+            className={dragTarget === 'c1' ? 'cursor-ns-resize' : 'cursor-grab'}
+          >
+            <circle cx={axisOriginX} cy={toSvgY(model.c1)} r={15} fill="transparent" />
+            <circle
+              cx={axisOriginX}
+              cy={toSvgY(model.c1)}
+              r={4.5}
+              fill="var(--surface)"
+              stroke="var(--forest)"
+              strokeWidth={2.2}
+            />
+          </g>
+          <g
+            onPointerDown={(e) => startDrag('c2', e)}
+            style={{ touchAction: 'none' }}
+            className={dragTarget === 'c2' ? 'cursor-ns-resize' : 'cursor-grab'}
+          >
+            <circle
+              cx={model.c1 === model.c2 ? axisOriginX + 10 : axisOriginX}
+              cy={toSvgY(model.c2)}
+              r={15}
+              fill="transparent"
+            />
+            <circle
+              cx={model.c1 === model.c2 ? axisOriginX + 10 : axisOriginX}
+              cy={toSvgY(model.c2)}
+              r={4.5}
+              fill="var(--surface)"
+              stroke="var(--berry)"
+              strokeWidth={2.2}
+            />
+          </g>
         </svg>
 
         {/* Legenda */}
@@ -604,31 +707,10 @@ export function LinearSystemRegionExplorer({ params }: LinearSystemRegionExplore
         </div>
       </div>
 
-      {/* Kontrol Garis 1 & Garis 2 */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      {/* Kontrol tanda & kuadran khusus PtLDV (tetap ringkas di atas) */}
+      {model.mode === 'ptldv' && (
         <div className="space-y-2.5 rounded-[12px] border border-[var(--line)] bg-[var(--surface)] p-3">
-          <p className="text-xs font-bold text-[var(--forest)]">Garis 1 (y = m₁x + c₁)</p>
-          <StepperSliderControl
-            id={`${uid}-m1`}
-            label="Gradien m₁"
-            value={model.m1}
-            min={-3}
-            max={3}
-            step={0.5}
-            valueDisplay={formatIndoNumber(model.m1, 1)}
-            onChange={setM1}
-          />
-          <StepperSliderControl
-            id={`${uid}-c1`}
-            label="Intersep c₁"
-            value={model.c1}
-            min={-5}
-            max={5}
-            step={1}
-            valueDisplay={formatIndoNumber(model.c1, 0)}
-            onChange={setC1}
-          />
-          {model.mode === 'ptldv' && (
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <WidgetSegmentedControl
               label="Tanda garis 1"
               ariaLabel="Tanda pertidaksamaan 1"
@@ -640,32 +722,6 @@ export function LinearSystemRegionExplorer({ params }: LinearSystemRegionExplore
               }))}
               onChange={setOp1}
             />
-          )}
-        </div>
-
-        <div className="space-y-2.5 rounded-[12px] border border-[var(--line)] bg-[var(--surface)] p-3">
-          <p className="text-xs font-bold text-[var(--berry)]">Garis 2 (y = m₂x + c₂)</p>
-          <StepperSliderControl
-            id={`${uid}-m2`}
-            label="Gradien m₂"
-            value={model.m2}
-            min={-3}
-            max={3}
-            step={0.5}
-            valueDisplay={formatIndoNumber(model.m2, 1)}
-            onChange={setM2}
-          />
-          <StepperSliderControl
-            id={`${uid}-c2`}
-            label="Intersep c₂"
-            value={model.c2}
-            min={-5}
-            max={5}
-            step={1}
-            valueDisplay={formatIndoNumber(model.c2, 0)}
-            onChange={setC2}
-          />
-          {model.mode === 'ptldv' && (
             <WidgetSegmentedControl
               label="Tanda garis 2"
               ariaLabel="Tanda pertidaksamaan 2"
@@ -678,17 +734,10 @@ export function LinearSystemRegionExplorer({ params }: LinearSystemRegionExplore
               }))}
               onChange={setOp2}
             />
-          )}
-        </div>
-      </div>
+          </div>
 
-      {/* Kontrol tambahan PtLDV */}
-      {model.mode === 'ptldv' && (
-        <div className="space-y-2.5 rounded-[12px] border border-[var(--line)] bg-[var(--surface)] p-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-[var(--ink-muted)]">
-              Uji titik dan batas kuadran I
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-2">
+            <span className="text-xs font-semibold text-[var(--ink-muted)]">Pembatas kuadran</span>
             <WidgetChipButton
               active={model.firstQuadrantOnly}
               onClick={() => setFirstQuadrantOnly((prev) => !prev)}
@@ -697,31 +746,91 @@ export function LinearSystemRegionExplorer({ params }: LinearSystemRegionExplore
               <span>Batasi x ≥ 0, y ≥ 0</span>
             </WidgetChipButton>
           </div>
-
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            <StepperSliderControl
-              id={`${uid}-tx`}
-              label="Titik uji x"
-              value={model.testX}
-              min={-5}
-              max={5}
-              step={0.5}
-              valueDisplay={formatIndoNumber(model.testX, 1)}
-              onChange={setTestX}
-            />
-            <StepperSliderControl
-              id={`${uid}-ty`}
-              label="Titik uji y"
-              value={model.testY}
-              min={-5}
-              max={5}
-              step={0.5}
-              valueDisplay={formatIndoNumber(model.testY, 1)}
-              onChange={setTestY}
-            />
-          </div>
         </div>
       )}
+
+      {/* Kontrol angka presisi (Opsi A: ringkas terlipat) */}
+      <WidgetPrecisionPanel
+        id={`${uid}-precision`}
+        summaryText={`m₁=${formatIndoNumber(model.m1, 1)}, c₁=${model.c1} · m₂=${formatIndoNumber(model.m2, 1)}, c₂=${model.c2}`}
+      >
+        <div className="space-y-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="space-y-2 rounded-[10px] border border-[var(--line)] bg-[var(--paper)] p-2.5">
+              <p className="text-xs font-bold text-[var(--forest)]">Garis 1 (y = m₁x + c₁)</p>
+              <StepperSliderControl
+                id={`${uid}-m1`}
+                label="Gradien m₁"
+                value={model.m1}
+                min={-3}
+                max={3}
+                step={0.5}
+                valueDisplay={formatIndoNumber(model.m1, 1)}
+                onChange={setM1}
+              />
+              <StepperSliderControl
+                id={`${uid}-c1`}
+                label="Intersep c₁"
+                value={model.c1}
+                min={-5}
+                max={5}
+                step={1}
+                valueDisplay={formatIndoNumber(model.c1, 0)}
+                onChange={setC1}
+              />
+            </div>
+
+            <div className="space-y-2 rounded-[10px] border border-[var(--line)] bg-[var(--paper)] p-2.5">
+              <p className="text-xs font-bold text-[var(--berry)]">Garis 2 (y = m₂x + c₂)</p>
+              <StepperSliderControl
+                id={`${uid}-m2`}
+                label="Gradien m₂"
+                value={model.m2}
+                min={-3}
+                max={3}
+                step={0.5}
+                valueDisplay={formatIndoNumber(model.m2, 1)}
+                onChange={setM2}
+              />
+              <StepperSliderControl
+                id={`${uid}-c2`}
+                label="Intersep c₂"
+                value={model.c2}
+                min={-5}
+                max={5}
+                step={1}
+                valueDisplay={formatIndoNumber(model.c2, 0)}
+                onChange={setC2}
+              />
+            </div>
+          </div>
+
+          {model.mode === 'ptldv' && (
+            <div className="grid grid-cols-1 gap-2.5 border-t border-[var(--line)] pt-2.5 sm:grid-cols-2">
+              <StepperSliderControl
+                id={`${uid}-tx`}
+                label="Titik uji x"
+                value={model.testX}
+                min={-5}
+                max={5}
+                step={0.5}
+                valueDisplay={formatIndoNumber(model.testX, 1)}
+                onChange={setTestX}
+              />
+              <StepperSliderControl
+                id={`${uid}-ty`}
+                label="Titik uji y"
+                value={model.testY}
+                min={-5}
+                max={5}
+                step={0.5}
+                valueDisplay={formatIndoNumber(model.testY, 1)}
+                onChange={setTestY}
+              />
+            </div>
+          )}
+        </div>
+      </WidgetPrecisionPanel>
 
       {/* Tip kontekstual */}
       <WidgetLiveTip text={liveTip} />

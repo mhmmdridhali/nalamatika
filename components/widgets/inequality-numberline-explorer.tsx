@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, MoveHorizontal, XCircle } from 'lucide-react';
 import { MathFormula } from '@/components/math/math-formula';
 import { formatIndoNumber, parseNumericParam, snapStepNumber } from './math-utils';
@@ -14,15 +14,18 @@ import {
 } from './stage2-math-utils';
 import {
   StepperSliderControl,
+  svgClientToViewBox,
   WidgetChipButton,
+  WidgetDirectHint,
   WidgetGuideDrawer,
   WidgetGuideToggleButton,
   WidgetLiveTip,
+  WidgetPrecisionPanel,
   WidgetSegmentedControl,
 } from './widget-controls';
 
 const VIEWBOX_WIDTH = 360;
-const VIEWBOX_HEIGHT = 136;
+const VIEWBOX_HEIGHT = 140;
 const MIN_X = -10;
 const MAX_X = 10;
 const PAD_X = 24;
@@ -30,14 +33,19 @@ const AXIS_Y = 76;
 
 const GUIDE_STEPS = [
   'Pilih bentuk pertidaksamaan (PtLSV atau Nilai Mutlak) serta tanda pembanding (<, ≤, >, ≥).',
-  'Gunakan Contoh cepat atau geser parameter a, b, c (atau p, k) untuk melihat perubahan batas interval.',
-  'Geser Titik uji x untuk mengecek secara langsung apakah nilai tersebut masuk himpunan penyelesaian.',
+  'Seret langsung pin uji atau titik batas (dan titik pusat p pada mode Nilai Mutlak) di sepanjang garis bilangan.',
+  'Buka "Atur nilai presisi" jika ingin mengubah koefisien a, b, c atau titik uji menggunakan slider/stepper.',
 ] as const;
 
 function toSvgX(x: number): number {
   const clamped = Math.min(MAX_X, Math.max(MIN_X, x));
   const ratio = (clamped - MIN_X) / (MAX_X - MIN_X);
   return Number((PAD_X + ratio * (VIEWBOX_WIDTH - PAD_X * 2)).toFixed(1));
+}
+
+function svgXToVal(sx: number): number {
+  const ratio = (sx - PAD_X) / (VIEWBOX_WIDTH - PAD_X * 2);
+  return MIN_X + ratio * (MAX_X - MIN_X);
 }
 
 export interface InequalityNumberlineExplorerProps {
@@ -77,6 +85,46 @@ export function InequalityNumberlineExplorer({ params }: InequalityNumberlineExp
   const [k, setK] = useState<number>(initialK);
   const [testX, setTestX] = useState<number>(initialTestX);
   const [guideOpen, setGuideOpen] = useState<boolean>(false);
+  const [dragTarget, setDragTarget] = useState<
+    'test' | 'ptlsv-boundary' | 'abs-center' | 'abs-radius' | null
+  >(null);
+  const svgRef = useRef<SVGSVGElement | null>(null);
+
+  function startDrag(
+    target: 'test' | 'ptlsv-boundary' | 'abs-center' | 'abs-radius',
+    e: React.PointerEvent<SVGGElement>,
+  ) {
+    e.stopPropagation();
+    setDragTarget(target);
+    svgRef.current?.setPointerCapture(e.pointerId);
+  }
+
+  function handleSvgPointerMove(e: React.PointerEvent<SVGSVGElement>) {
+    if (!dragTarget || !svgRef.current) return;
+    const pt = svgClientToViewBox(
+      svgRef.current,
+      e.clientX,
+      e.clientY,
+      VIEWBOX_WIDTH,
+      VIEWBOX_HEIGHT,
+    );
+    const rawVal = svgXToVal(pt.x);
+
+    if (dragTarget === 'test') {
+      setTestX(snapStepNumber(rawVal, -10, 10, 0.5));
+    } else if (dragTarget === 'ptlsv-boundary') {
+      const snappedX = snapStepNumber(rawVal, -8, 8, 0.5);
+      setC(snapStepNumber(a * snappedX + b, -10, 10, 1));
+    } else if (dragTarget === 'abs-center') {
+      setP(snapStepNumber(rawVal, -5, 5, 1));
+    } else if (dragTarget === 'abs-radius') {
+      setK(snapStepNumber(Math.abs(rawVal - p), 0, 6, 1));
+    }
+  }
+
+  function endDrag() {
+    setDragTarget(null);
+  }
 
   const model = useMemo(
     () =>
@@ -226,12 +274,23 @@ export function InequalityNumberlineExplorer({ params }: InequalityNumberlineExp
         </div>
       </div>
 
-      {/* Garis Bilangan SVG */}
+      {/* Garis Bilangan SVG (seret pin uji & titik batas langsung) */}
       <div className="rounded-[12px] border border-[var(--line)] bg-[var(--surface)] p-2.5 sm:p-3">
+        <WidgetDirectHint
+          text={
+            model.mode === 'abs'
+              ? 'Seret pin uji, titik pusat (kuning), atau titik batas jarak k di garis bilangan.'
+              : 'Seret pin uji atau titik batas di sepanjang garis bilangan.'
+          }
+        />
         <svg
+          ref={svgRef}
           viewBox={`0 0 ${VIEWBOX_WIDTH} ${VIEWBOX_HEIGHT}`}
           role="img"
           aria-label={`Garis bilangan dari minus 10 sampai 10 dengan titik uji x sama dengan ${formatIndoNumber(model.testX, 1)} yang ${model.satisfiesTest ? 'memenuhi' : 'tidak memenuhi'} himpunan penyelesaian`}
+          onPointerMove={handleSvgPointerMove}
+          onPointerUp={endDrag}
+          onPointerCancel={endDrag}
           className="h-auto w-full max-w-full select-none"
         >
           {/* Sumbu dasar */}
@@ -312,8 +371,13 @@ export function InequalityNumberlineExplorer({ params }: InequalityNumberlineExp
             );
           })}
 
-          {/* Pin titik uji x_uji (dirender sebelum label batas agar halo label batas tetap bersih) */}
-          <g>
+          {/* Pin titik uji x_uji (dapat diseret horizontal) */}
+          <g
+            onPointerDown={(e) => startDrag('test', e)}
+            style={{ touchAction: 'none' }}
+            className={dragTarget === 'test' ? 'cursor-ew-resize' : 'cursor-grab'}
+          >
+            <rect x={testSvgX - 18} y={6} width={36} height={AXIS_Y - 12} fill="transparent" />
             <line
               x1={testSvgX}
               y1={32}
@@ -324,7 +388,7 @@ export function InequalityNumberlineExplorer({ params }: InequalityNumberlineExp
               strokeDasharray="3 2"
             />
             <polygon
-              points={`${testSvgX - 6},24 ${testSvgX + 6},24 ${testSvgX},34`}
+              points={`${testSvgX - 6.5},24 ${testSvgX + 6.5},24 ${testSvgX},35`}
               fill={model.satisfiesTest ? 'var(--ok)' : 'var(--berry)'}
             />
             <text
@@ -344,15 +408,39 @@ export function InequalityNumberlineExplorer({ params }: InequalityNumberlineExp
             </text>
           </g>
 
-          {/* Titik batas penuh (<=, >=) atau berongga (<, >) dengan offset otomatis saat dekat titik uji */}
+          {/* Pegangan pusat p khusus mode Nilai Mutlak */}
+          {model.mode === 'abs' && (
+            <g
+              onPointerDown={(e) => startDrag('abs-center', e)}
+              style={{ touchAction: 'none' }}
+              className={dragTarget === 'abs-center' ? 'cursor-ew-resize' : 'cursor-grab'}
+            >
+              <circle cx={toSvgX(model.p)} cy={AXIS_Y} r={16} fill="transparent" />
+              <polygon
+                points={`${toSvgX(model.p)},${AXIS_Y + 6} ${toSvgX(model.p) + 5},${AXIS_Y + 12} ${toSvgX(model.p)},${AXIS_Y + 18} ${toSvgX(model.p) - 5},${AXIS_Y + 12}`}
+                fill="var(--gold)"
+                stroke="var(--ink)"
+                strokeWidth={1.4}
+              />
+            </g>
+          )}
+
+          {/* Titik batas penuh (<=, >=) atau berongga (<, >) dengan offset & seret langsung */}
           {model.boundaries.map((bPt, idx) => {
             const bx = toSvgX(bPt.value);
             const nearTest = Math.abs(bx - testSvgX) < 16;
             const shiftRight = bx < VIEWBOX_WIDTH - 56;
             const labelX = nearTest ? (shiftRight ? bx + 13 : bx - 13) : bx;
             const anchor = nearTest ? (shiftRight ? 'start' : 'end') : 'middle';
+            const boundaryTarget = model.mode === 'ptlsv' ? 'ptlsv-boundary' : 'abs-radius';
             return (
-              <g key={`b-${idx}`}>
+              <g
+                key={`b-${idx}`}
+                onPointerDown={(e) => startDrag(boundaryTarget, e)}
+                style={{ touchAction: 'none' }}
+                className={dragTarget === boundaryTarget ? 'cursor-ew-resize' : 'cursor-grab'}
+              >
+                <circle cx={bx} cy={AXIS_Y} r={16} fill="transparent" />
                 <circle
                   cx={bx}
                   cy={AXIS_Y}
@@ -398,77 +486,86 @@ export function InequalityNumberlineExplorer({ params }: InequalityNumberlineExp
         </div>
       </div>
 
-      {/* Kontrol parameter */}
-      <div className="grid grid-cols-1 gap-2.5 rounded-[12px] border border-[var(--line)] bg-[var(--surface)] p-3 sm:grid-cols-2">
-        {model.mode === 'ptlsv' ? (
-          <>
-            <StepperSliderControl
-              id={`${uid}-a`}
-              label="Koefisien a (a ≠ 0)"
-              value={model.a}
-              min={-4}
-              max={4}
-              step={1}
-              valueDisplay={formatIndoNumber(model.a, 0)}
-              onChange={(next) => setA((prev) => normalizeNonZeroA(next, prev))}
-            />
-            <StepperSliderControl
-              id={`${uid}-b`}
-              label="Konstanta b"
-              value={model.b}
-              min={-8}
-              max={8}
-              step={1}
-              valueDisplay={formatIndoNumber(model.b, 0)}
-              onChange={setB}
-            />
-            <StepperSliderControl
-              id={`${uid}-c`}
-              label="Ruas kanan c"
-              value={model.c}
-              min={-10}
-              max={10}
-              step={1}
-              valueDisplay={formatIndoNumber(model.c, 0)}
-              onChange={setC}
-            />
-          </>
-        ) : (
-          <>
-            <StepperSliderControl
-              id={`${uid}-p`}
-              label="Pusat p"
-              value={model.p}
-              min={-5}
-              max={5}
-              step={1}
-              valueDisplay={formatIndoNumber(model.p, 0)}
-              onChange={setP}
-            />
-            <StepperSliderControl
-              id={`${uid}-k`}
-              label="Jarak k"
-              value={model.k}
-              min={0}
-              max={6}
-              step={1}
-              valueDisplay={formatIndoNumber(model.k, 0)}
-              onChange={setK}
-            />
-          </>
-        )}
+      {/* Kontrol parameter presisi (Opsi A: ringkas terlipat) */}
+      <WidgetPrecisionPanel
+        id={`${uid}-precision`}
+        summaryText={
+          model.mode === 'ptlsv'
+            ? `a=${model.a}, b=${model.b}, c=${model.c} · uji=${formatIndoNumber(model.testX, 1)}`
+            : `p=${model.p}, k=${model.k} · uji=${formatIndoNumber(model.testX, 1)}`
+        }
+      >
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          {model.mode === 'ptlsv' ? (
+            <>
+              <StepperSliderControl
+                id={`${uid}-a`}
+                label="Koefisien a (a ≠ 0)"
+                value={model.a}
+                min={-4}
+                max={4}
+                step={1}
+                valueDisplay={formatIndoNumber(model.a, 0)}
+                onChange={(next) => setA((prev) => normalizeNonZeroA(next, prev))}
+              />
+              <StepperSliderControl
+                id={`${uid}-b`}
+                label="Konstanta b"
+                value={model.b}
+                min={-8}
+                max={8}
+                step={1}
+                valueDisplay={formatIndoNumber(model.b, 0)}
+                onChange={setB}
+              />
+              <StepperSliderControl
+                id={`${uid}-c`}
+                label="Ruas kanan c"
+                value={model.c}
+                min={-10}
+                max={10}
+                step={1}
+                valueDisplay={formatIndoNumber(model.c, 0)}
+                onChange={setC}
+              />
+            </>
+          ) : (
+            <>
+              <StepperSliderControl
+                id={`${uid}-p`}
+                label="Pusat p"
+                value={model.p}
+                min={-5}
+                max={5}
+                step={1}
+                valueDisplay={formatIndoNumber(model.p, 0)}
+                onChange={setP}
+              />
+              <StepperSliderControl
+                id={`${uid}-k`}
+                label="Jarak k"
+                value={model.k}
+                min={0}
+                max={6}
+                step={1}
+                valueDisplay={formatIndoNumber(model.k, 0)}
+                onChange={setK}
+              />
+            </>
+          )}
 
-        <StepperSliderControl
-          id={`${uid}-test-x`}
-          label="Titik uji x"
-          value={model.testX}
-          min={-10}
-          max={10}
-          step={0.5}
-          valueDisplay={formatIndoNumber(model.testX, 1)}
-          onChange={setTestX}
-        />
-      </div>
+          <StepperSliderControl
+            id={`${uid}-test-x`}
+            label="Titik uji x"
+            value={model.testX}
+            min={-10}
+            max={10}
+            step={0.5}
+            valueDisplay={formatIndoNumber(model.testX, 1)}
+            onChange={setTestX}
+          />
+        </div>
+      </WidgetPrecisionPanel>
 
       {/* Tip kontekstual */}
       <WidgetLiveTip text={liveTip} />

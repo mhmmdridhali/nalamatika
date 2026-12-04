@@ -2,7 +2,15 @@
 
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
-import { ArrowRight, CheckCircle2, Eye, Lightbulb, Search, SlidersHorizontal } from 'lucide-react';
+import {
+  ArrowRight,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Eye,
+  Search,
+  SlidersHorizontal,
+} from 'lucide-react';
 import { Modal } from '@/components/ui/modal';
 import {
   getWidgetUnitOptions,
@@ -11,6 +19,8 @@ import {
   type RegisteredWidgetMeta,
 } from '@/components/widgets/registry';
 import { WidgetThumbnail } from '@/components/widgets/widget-thumbnail';
+
+const PAGE_SIZE = 6;
 
 /**
  * Halaman Pustaka Widget Interaktif khusus Guru (Operate Mode):
@@ -23,6 +33,7 @@ export function WidgetLibraryView() {
 
   const [unitFilter, setUnitFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [currentPage, setCurrentPage] = useState<number>(1);
   const [activeWidget, setActiveWidget] = useState<RegisteredWidgetMeta | null>(null);
 
   const filteredWidgets = useMemo(() => {
@@ -41,6 +52,12 @@ export function WidgetLibraryView() {
     });
   }, [searchQuery, unitFilter, widgetList]);
 
+  const totalPages = Math.max(1, Math.ceil(filteredWidgets.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const startIdx = (safePage - 1) * PAGE_SIZE;
+  const endIdx = Math.min(startIdx + PAGE_SIZE, filteredWidgets.length);
+  const paginatedWidgets = filteredWidgets.slice(startIdx, endIdx);
+
   return (
     <div className="space-y-5">
       {/* Bar filter ringkas: pencarian + dropdown bab */}
@@ -58,7 +75,10 @@ export function WidgetLibraryView() {
           <input
             type="search"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setCurrentPage(1);
+            }}
             placeholder="Cari judul, topik, atau fitur widget..."
             aria-label="Cari widget di pustaka"
             className="min-h-[44px] w-full rounded-[12px] border border-[var(--line-strong)] bg-[var(--paper)] pr-3 pl-9 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)]"
@@ -68,7 +88,10 @@ export function WidgetLibraryView() {
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
           <select
             value={unitFilter}
-            onChange={(e) => setUnitFilter(e.target.value)}
+            onChange={(e) => {
+              setUnitFilter(e.target.value);
+              setCurrentPage(1);
+            }}
             aria-label="Filter berdasarkan bab"
             className="h-[44px] w-full rounded-[12px] border border-[var(--line-strong)] bg-[var(--paper)] px-3 py-2 text-sm font-semibold text-[var(--ink)] sm:w-[195px]"
           >
@@ -97,69 +120,100 @@ export function WidgetLibraryView() {
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {filteredWidgets.map((item) => (
-            <article
-              key={item.key}
-              className="flex flex-col justify-between gap-4 rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-4 transition-colors duration-150 hover:border-[var(--line-strong)] motion-reduce:transition-none"
-            >
-              <div className="space-y-3">
-                <WidgetThumbnail widgetKey={item.key} className="h-[116px] w-full" />
-
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="rounded-full border border-[var(--forest)] bg-[var(--forest-soft)] px-2.5 py-0.5 text-xs font-bold text-[var(--forest)]">
-                    {item.unitCode}
-                  </span>
-                  <span className="rounded-full border border-[var(--line)] bg-[var(--paper)] px-2.5 py-0.5 text-xs font-semibold text-[var(--ink-muted)]">
-                    {item.topic}
-                  </span>
-                </div>
-
-                <div className="space-y-1">
-                  <h2 className="font-display text-base font-bold leading-snug text-[var(--ink)]">
-                    {item.title}
-                  </h2>
-                  <p className="text-sm leading-relaxed text-[var(--ink-muted)]">
-                    {item.description}
-                  </p>
-                </div>
-
-                <div className="rounded-[12px] border border-[var(--line)] bg-[var(--paper)] p-3 text-xs">
-                  <p className="flex items-start gap-1.5 font-semibold text-[var(--ink)]">
-                    <Lightbulb
-                      size={14}
-                      strokeWidth={1.75}
-                      aria-hidden="true"
-                      className="mt-0.5 shrink-0 text-[var(--forest)]"
-                    />
-                    <span>{item.usageHint}</span>
-                  </p>
-                  <ul className="mt-2 space-y-1 text-[var(--ink-muted)]">
-                    {item.features.map((feat, idx) => (
-                      <li key={idx} className="flex items-start gap-1.5">
-                        <CheckCircle2
-                          size={13}
-                          strokeWidth={1.75}
-                          aria-hidden="true"
-                          className="mt-0.5 shrink-0 text-[var(--forest)]"
-                        />
-                        <span>{feat}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setActiveWidget(item)}
-                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[12px] border-b-2 border-[var(--forest-press)] bg-[var(--forest)] px-4 text-sm font-semibold text-[var(--on-forest)] transition-colors duration-150 hover:bg-[var(--forest-press)] active:translate-y-px motion-reduce:transition-none"
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {paginatedWidgets.map((item) => (
+              <article
+                key={item.key}
+                className="flex flex-col justify-between gap-3 rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-4 transition-colors duration-150 hover:border-[var(--line-strong)] motion-reduce:transition-none"
               >
-                <Eye size={16} strokeWidth={1.75} aria-hidden="true" />
-                <span>Coba &amp; lihat detail</span>
-              </button>
-            </article>
-          ))}
+                <div className="space-y-2.5">
+                  <WidgetThumbnail widgetKey={item.key} className="h-[96px] w-full" />
+
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="shrink-0 rounded-full border border-[var(--forest)] bg-[var(--forest-soft)] px-2.5 py-0.5 text-xs font-bold text-[var(--forest)]">
+                      {item.unitCode}
+                    </span>
+                    <span className="min-w-0 truncate rounded-full border border-[var(--line)] bg-[var(--paper)] px-2.5 py-0.5 text-right text-xs font-semibold text-[var(--ink-muted)]">
+                      {item.topic}
+                    </span>
+                  </div>
+
+                  <div className="space-y-1">
+                    <h2 className="font-display text-base font-bold leading-snug text-[var(--ink)]">
+                      {item.title}
+                    </h2>
+                    <p className="line-clamp-2 text-xs leading-relaxed text-[var(--ink-muted)]">
+                      {item.description}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveWidget(item)}
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[12px] border-b-2 border-[var(--forest-press)] bg-[var(--forest)] px-4 text-sm font-semibold text-[var(--on-forest)] transition-colors duration-150 hover:bg-[var(--forest-press)] active:translate-y-px motion-reduce:transition-none"
+                >
+                  <Eye size={16} strokeWidth={1.75} aria-hidden="true" />
+                  <span>Coba &amp; lihat detail</span>
+                </button>
+              </article>
+            ))}
+          </div>
+
+          <nav
+            aria-label="Navigasi halaman pustaka widget"
+            className="flex flex-col items-center justify-between gap-3 rounded-[16px] border border-[var(--line)] bg-[var(--surface)] px-4 py-3 sm:flex-row"
+          >
+            <p className="tabular-nums text-xs font-semibold text-[var(--ink-muted)]">
+              Menampilkan {startIdx + 1}–{endIdx} dari {filteredWidgets.length} widget
+            </p>
+
+            {totalPages > 1 && (
+              <div className="flex flex-wrap items-center justify-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
+                  disabled={safePage <= 1}
+                  className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-[12px] border border-[var(--line-strong)] bg-[var(--paper)] px-3 text-xs font-semibold text-[var(--ink)] transition-colors duration-150 hover:bg-[var(--forest-soft)] disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none"
+                >
+                  <ChevronLeft size={15} strokeWidth={1.75} aria-hidden="true" />
+                  <span>Sebelumnya</span>
+                </button>
+
+                {Array.from({ length: totalPages }, (_, idx) => idx + 1).map((pageNum) => {
+                  const isActive = pageNum === safePage;
+                  return (
+                    <button
+                      key={pageNum}
+                      type="button"
+                      onClick={() => setCurrentPage(pageNum)}
+                      aria-label={`Halaman ${pageNum}`}
+                      aria-current={isActive ? 'page' : undefined}
+                      className={[
+                        'tabular-nums inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[12px] border px-3 text-xs font-bold transition-colors duration-150 motion-reduce:transition-none',
+                        isActive
+                          ? 'border-[var(--forest)] bg-[var(--forest)] text-[var(--on-forest)]'
+                          : 'border-[var(--line-strong)] bg-[var(--paper)] text-[var(--ink)] hover:bg-[var(--forest-soft)]',
+                      ].join(' ')}
+                    >
+                      {pageNum}
+                    </button>
+                  );
+                })}
+
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
+                  disabled={safePage >= totalPages}
+                  className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-[12px] border border-[var(--line-strong)] bg-[var(--paper)] px-3 text-xs font-semibold text-[var(--ink)] transition-colors duration-150 hover:bg-[var(--forest-soft)] disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none"
+                >
+                  <span>Berikutnya</span>
+                  <ChevronRight size={15} strokeWidth={1.75} aria-hidden="true" />
+                </button>
+              </div>
+            )}
+          </nav>
         </div>
       )}
 

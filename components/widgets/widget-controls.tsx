@@ -1,6 +1,15 @@
 'use client';
 
-import { HelpCircle, Lightbulb, Minus, Plus } from 'lucide-react';
+import { useState } from 'react';
+import {
+  ChevronDown,
+  Hand,
+  HelpCircle,
+  Lightbulb,
+  Minus,
+  Plus,
+  SlidersHorizontal,
+} from 'lucide-react';
 import { formatIndoNumber, snapStepNumber } from './math-utils';
 
 export interface StepperSliderControlProps {
@@ -286,6 +295,110 @@ export function WidgetLiveTip({ text }: { text: string }) {
         className="mt-0.5 shrink-0 text-[var(--forest)]"
       />
       <span>{text}</span>
+    </div>
+  );
+}
+
+/**
+ * Mengonversi koordinat klien pointer ke sistem koordinat SVG viewBox.
+ */
+export function svgClientToViewBox(
+  svgEl: SVGSVGElement,
+  clientX: number,
+  clientY: number,
+  vbW: number,
+  vbH: number,
+): { x: number; y: number } {
+  const rect = svgEl.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return { x: 0, y: 0 };
+  return {
+    x: ((clientX - rect.left) / rect.width) * vbW,
+    y: ((clientY - rect.top) / rect.height) * vbH,
+  };
+}
+
+/**
+ * Petunjuk ringkas interaksi langsung pada kanvas SVG.
+ */
+export function WidgetDirectHint({ text }: { text: string }) {
+  return (
+    <p className="mb-1.5 flex items-center justify-center gap-1.5 text-center text-[11px] font-medium text-[var(--ink-muted)]">
+      <Hand
+        size={13}
+        strokeWidth={1.75}
+        aria-hidden="true"
+        className="shrink-0 text-[var(--forest)]"
+      />
+      <span>{text}</span>
+    </p>
+  );
+}
+
+export interface WidgetPrecisionPanelProps {
+  id: string;
+  label?: string;
+  openLabel?: string;
+  summaryText?: string;
+  defaultOpen?: boolean;
+  children: React.ReactNode;
+}
+
+/**
+ * Panel kontrol presisi lipat-tutup (Opsi A): menjaga antarmuka awal minimalis
+ * sambil tetap menyediakan slider/stepper lengkap bagi aksesibilitas keyboard & presisi.
+ */
+export function WidgetPrecisionPanel({
+  id,
+  label = 'Atur nilai presisi',
+  openLabel = 'Tutup nilai presisi',
+  summaryText,
+  defaultOpen = false,
+  children,
+}: WidgetPrecisionPanelProps) {
+  const [open, setOpen] = useState<boolean>(defaultOpen);
+
+  return (
+    <div className="space-y-2">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen((prev) => !prev)}
+        className="group flex min-h-[44px] w-full items-center justify-between gap-2 rounded-[12px] border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-left transition-colors duration-150 hover:border-[var(--line-strong)] hover:bg-[var(--paper)] motion-reduce:transition-none"
+      >
+        <span className="inline-flex min-w-0 items-center gap-2 text-xs font-semibold text-[var(--ink)]">
+          <SlidersHorizontal
+            size={14}
+            strokeWidth={1.75}
+            aria-hidden="true"
+            className="shrink-0 text-[var(--forest)]"
+          />
+          <span className="truncate">{open ? openLabel : label}</span>
+        </span>
+
+        <span className="inline-flex shrink-0 items-center gap-2">
+          {summaryText && (
+            <span className="tabular-nums hidden rounded-full border border-[var(--line)] bg-[var(--paper)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ink-muted)] sm:inline-block">
+              {summaryText}
+            </span>
+          )}
+          <ChevronDown
+            size={15}
+            strokeWidth={1.75}
+            aria-hidden="true"
+            className={[
+              'text-[var(--ink-muted)] transition-transform duration-150 motion-reduce:transition-none',
+              open ? 'rotate-180' : '',
+            ].join(' ')}
+          />
+        </span>
+      </button>
+
+      {open && (
+        <div id={id} className="rounded-[12px] border border-[var(--line)] bg-[var(--surface)] p-3">
+          {children}
+        </div>
+      )}
     </div>
   );
 }

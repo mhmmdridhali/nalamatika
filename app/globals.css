@@ -419,6 +419,145 @@ h3,
   animation: nala-reveal 360ms var(--ease-out) both;
 }
 
+@keyframes nala-toss {
+  0% {
+    transform: translateY(0) scale(0.92) rotate(-8deg);
+  }
+  45% {
+    transform: translateY(-10px) scale(1.06) rotate(8deg);
+  }
+  100% {
+    transform: translateY(0) scale(1) rotate(0deg);
+  }
+}
+
+.animate-nala-toss {
+  animation: nala-toss 320ms var(--ease-out) both;
+}
+
+/* Simulasi semi-3D koin & dadu (Unit X-10) */
+.nala-stage-3d {
+  perspective: 720px;
+}
+
+.nala-coin-3d {
+  position: relative;
+  width: 60px;
+  height: 60px;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.nala-coin-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.nala-coin-face-back {
+  transform: rotateY(180deg);
+}
+
+.nala-coin-rest-g {
+  transform: rotateY(180deg);
+}
+
+@keyframes nala-coin-flip-a {
+  0% {
+    transform: translateY(0) rotateX(0deg) rotateY(0deg) rotateZ(0deg) scale(0.95);
+  }
+  36% {
+    transform: translateY(-42px) rotateX(400deg) rotateY(180deg) rotateZ(-12deg) scale(1.1);
+  }
+  76% {
+    transform: translateY(3px) rotateX(720deg) rotateY(360deg) rotateZ(4deg) scale(1.04, 0.94);
+  }
+  88% {
+    transform: translateY(-6px) rotateX(720deg) rotateY(360deg) rotateZ(-2deg) scale(0.98, 1.02);
+  }
+  100% {
+    transform: translateY(0) rotateX(720deg) rotateY(360deg) rotateZ(0deg) scale(1);
+  }
+}
+
+@keyframes nala-coin-flip-g {
+  0% {
+    transform: translateY(0) rotateX(0deg) rotateY(0deg) rotateZ(0deg) scale(0.95);
+  }
+  36% {
+    transform: translateY(-42px) rotateX(400deg) rotateY(90deg) rotateZ(12deg) scale(1.1);
+  }
+  76% {
+    transform: translateY(3px) rotateX(720deg) rotateY(180deg) rotateZ(-4deg) scale(1.04, 0.94);
+  }
+  88% {
+    transform: translateY(-6px) rotateX(720deg) rotateY(180deg) rotateZ(2deg) scale(0.98, 1.02);
+  }
+  100% {
+    transform: translateY(0) rotateX(720deg) rotateY(180deg) rotateZ(0deg) scale(1);
+  }
+}
+
+@keyframes nala-die-tumble-3d {
+  0% {
+    transform: translateY(0) rotateX(0deg) rotateY(0deg) rotateZ(0deg) scale(0.94);
+  }
+  35% {
+    transform: translateY(-38px) rotateX(210deg) rotateY(180deg) rotateZ(95deg) scale(1.12);
+  }
+  76% {
+    transform: translateY(3px) rotateX(360deg) rotateY(360deg) rotateZ(180deg) scale(1.06, 0.93);
+  }
+  89% {
+    transform: translateY(-5px) rotateX(360deg) rotateY(360deg) rotateZ(180deg) scale(0.98, 1.03);
+  }
+  100% {
+    transform: translateY(0) rotateX(360deg) rotateY(360deg) rotateZ(180deg) scale(1);
+  }
+}
+
+@keyframes nala-toss-shadow {
+  0% {
+    transform: scale(1);
+    opacity: 0.35;
+  }
+  36% {
+    transform: scale(0.44);
+    opacity: 0.16;
+  }
+  76% {
+    transform: scale(1.08);
+    opacity: 0.4;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 0.3;
+  }
+}
+
+.animate-nala-coin-a {
+  animation: nala-coin-flip-a 640ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-nala-coin-g {
+  animation: nala-coin-flip-g 640ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-nala-die-3d {
+  transform-style: preserve-3d;
+  will-change: transform;
+  animation: nala-die-tumble-3d 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-nala-toss-shadow {
+  animation: nala-toss-shadow 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.nala-toss-delay-1 {
+  animation-delay: 75ms;
+}
+
 /* Penyunting ProseMirror / TipTap khusus rute CMS guru */
 .nala-prosemirror h2 {
   font-family: var(--font-heading), system-ui, sans-serif;

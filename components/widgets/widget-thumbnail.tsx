@@ -233,6 +233,123 @@ function renderThumbnailGraphic(widgetKey: string) {
         </>
       );
 
+    case 'function-mapping-explorer':
+      return (
+        <>
+          <rect
+            x="16"
+            y="10"
+            width="24"
+            height="48"
+            rx="12"
+            fill="var(--paper)"
+            stroke="var(--line-strong)"
+            strokeWidth="1.2"
+          />
+          <rect
+            x="80"
+            y="10"
+            width="24"
+            height="48"
+            rx="12"
+            fill="var(--paper)"
+            stroke="var(--line-strong)"
+            strokeWidth="1.2"
+          />
+          <line x1="31" y1="22" x2="86" y2="22" stroke="var(--forest)" strokeWidth="2" />
+          <line x1="31" y1="34" x2="86" y2="46" stroke="var(--forest)" strokeWidth="2" />
+          <line x1="31" y1="46" x2="86" y2="34" stroke="var(--berry)" strokeWidth="2" />
+          <circle cx="28" cy="22" r="3" fill="var(--forest)" />
+          <circle cx="28" cy="34" r="3" fill="var(--forest)" />
+          <circle cx="28" cy="46" r="3" fill="var(--forest)" />
+          <circle cx="92" cy="22" r="3" fill="var(--berry)" />
+          <circle cx="92" cy="34" r="3" fill="var(--berry)" />
+          <circle cx="92" cy="46" r="3" fill="var(--berry)" />
+        </>
+      );
+
+    case 'quadratic-parabola-explorer':
+      return (
+        <>
+          <line x1="14" y1="46" x2="106" y2="46" stroke="var(--line-strong)" strokeWidth="1.2" />
+          <line x1="60" y1="10" x2="60" y2="58" stroke="var(--line)" strokeWidth="1.1" />
+          <path
+            d="M 24 14 Q 60 64 96 14"
+            fill="none"
+            stroke="var(--forest)"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+          />
+          <circle
+            cx="60"
+            cy="39"
+            r="3.6"
+            fill="var(--berry)"
+            stroke="var(--surface)"
+            strokeWidth="1.2"
+          />
+          <circle cx="38" cy="46" r="3" fill="var(--gold)" stroke="var(--ink)" strokeWidth="1" />
+          <circle cx="82" cy="46" r="3" fill="var(--gold)" stroke="var(--ink)" strokeWidth="1" />
+        </>
+      );
+
+    case 'statistics-distribution-explorer':
+      return (
+        <>
+          <line x1="14" y1="54" x2="106" y2="54" stroke="var(--line-strong)" strokeWidth="1.2" />
+          <line x1="22" y1="42" x2="98" y2="42" stroke="var(--ink)" strokeWidth="1.5" />
+          <rect
+            x="40"
+            y="34"
+            width="38"
+            height="16"
+            rx="3"
+            fill="var(--forest-soft)"
+            stroke="var(--forest)"
+            strokeWidth="1.8"
+          />
+          <line x1="58" y1="34" x2="58" y2="50" stroke="var(--forest)" strokeWidth="2.2" />
+          <circle cx="42" cy="22" r="3" fill="var(--forest)" />
+          <circle cx="54" cy="22" r="3" fill="var(--forest)" />
+          <circle cx="54" cy="14" r="3" fill="var(--forest)" />
+          <circle cx="66" cy="22" r="3" fill="var(--forest)" />
+          <circle cx="96" cy="22" r="3" fill="var(--berry)" />
+        </>
+      );
+
+    case 'probability-simulator-explorer':
+      return (
+        <>
+          <rect
+            x="16"
+            y="14"
+            width="34"
+            height="34"
+            rx="7"
+            fill="var(--surface)"
+            stroke="var(--line-strong)"
+            strokeWidth="1.8"
+          />
+          <circle cx="26" cy="24" r="2.8" fill="var(--ink)" />
+          <circle cx="33" cy="31" r="2.8" fill="var(--berry)" />
+          <circle cx="40" cy="38" r="2.8" fill="var(--ink)" />
+          <circle cx="78" cy="31" r="17" fill="var(--gold)" stroke="var(--ink)" strokeWidth="1.8" />
+          <text
+            x="78"
+            y="36"
+            textAnchor="middle"
+            fontSize="14"
+            fontWeight="800"
+            fill="var(--on-gold)"
+          >
+            A
+          </text>
+          <rect x="20" y="54" width="16" height="6" rx="2" fill="var(--forest)" />
+          <rect x="42" y="52" width="16" height="8" rx="2" fill="var(--forest)" />
+          <rect x="64" y="54" width="16" height="6" rx="2" fill="var(--berry)" />
+        </>
+      );
+
     default:
       return <rect x="24" y="18" width="72" height="32" rx="6" fill="var(--forest-soft)" />;
   }

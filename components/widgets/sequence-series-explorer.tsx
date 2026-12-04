@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   ArrowUpRight,
@@ -19,10 +19,13 @@ import {
 } from './stage2-math-utils';
 import {
   StepperSliderControl,
+  svgClientToViewBox,
   WidgetChipButton,
+  WidgetDirectHint,
   WidgetGuideDrawer,
   WidgetGuideToggleButton,
   WidgetLiveTip,
+  WidgetPrecisionPanel,
   WidgetSegmentedControl,
 } from './widget-controls';
 
@@ -34,9 +37,9 @@ const PAD_TOP = 24;
 const PAD_BOTTOM = 34;
 
 const GUIDE_STEPS = [
-  'Pilih jenis barisan (Aritmetika dengan beda b, atau Geometri dengan rasio r) atau ketuk Contoh cepat.',
-  'Geser pengatur suku pertama a, beda/rasio, dan banyak suku n untuk mengamati tinggi batang suku.',
-  'Perhatikan batang berwarna merah (Uₙ) serta rumus Uₙ, Sₙ, dan kekonvergenan S∞ di bagian bawah.',
+  'Pilih jenis barisan (Aritmetika atau Geometri) atau ketuk Contoh cepat.',
+  'Seret langsung lingkaran pegangan di ujung batang U₁ (mengubah a) atau Uₙ (mengubah b/r), dan ketuk batang mana saja untuk memilih banyak suku n.',
+  'Buka "Atur nilai presisi" kapan saja jika ingin menyetel angka dengan slider/tombol langkah.',
 ] as const;
 
 export interface SequenceSeriesExplorerProps {
@@ -70,6 +73,9 @@ export function SequenceSeriesExplorer({ params }: SequenceSeriesExplorerProps) 
   const [ratio, setRatio] = useState<number>(initialRatio);
   const [n, setN] = useState<number>(initialN);
   const [guideOpen, setGuideOpen] = useState<boolean>(false);
+  const [dragMode, setDragMode] = useState<'a' | 'step' | null>(null);
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const dragScaleRef = useRef<{ yMin: number; yMax: number }>({ yMin: 0, yMax: 16 });
 
   const model = useMemo(
     () => computeSequenceSeriesModel(mode, a, diff, ratio, n),
@@ -97,7 +103,8 @@ export function SequenceSeriesExplorer({ params }: SequenceSeriesExplorerProps) 
     };
 
     const zeroY = toY(0);
-    const slotW = plotWidth / model.terms.length;
+    const totalSlots = model.terms.length + (model.n < 8 ? 1 : 0);
+    const slotW = plotWidth / totalSlots;
     const barW = Math.min(34, Math.max(18, slotW * 0.62));
 
     const bars = model.terms.map((term, idx) => {
@@ -117,6 +124,7 @@ export function SequenceSeriesExplorer({ params }: SequenceSeriesExplorerProps) 
         x: Number((centerX - barW / 2).toFixed(1)),
         centerX,
         barW: Number(barW.toFixed(1)),
+        barY,
         top: Number(top.toFixed(1)),
         height: Number(height.toFixed(1)),
         labelY: Number(labelY.toFixed(1)),
@@ -124,13 +132,69 @@ export function SequenceSeriesExplorer({ params }: SequenceSeriesExplorerProps) 
       };
     });
 
+    const ghostSlot =
+      model.n < 8
+        ? {
+            nextN: model.n + 1,
+            centerX: Number((PAD_LEFT + (model.terms.length + 0.5) * slotW).toFixed(1)),
+            x: Number((PAD_LEFT + (model.terms.length + 0.5) * slotW - barW / 2).toFixed(1)),
+            barW: Number(barW.toFixed(1)),
+            top: Math.max(PAD_TOP + 6, zeroY - 38),
+            height: 36,
+          }
+        : null;
+
     const ticks = [yMax, (yMax + yMin) / 2, yMin].map((v) => ({
       value: Number(v.toFixed(1)),
       y: toY(v),
     }));
 
-    return { zeroY, bars, ticks };
+    return { yMin, yMax, zeroY, bars, ghostSlot, ticks };
   }, [model]);
+
+  function beginDrag(kind: 'a' | 'step', e: React.PointerEvent<SVGGElement>) {
+    e.stopPropagation();
+    dragScaleRef.current = { yMin: chart.yMin, yMax: chart.yMax };
+    setDragMode(kind);
+    svgRef.current?.setPointerCapture(e.pointerId);
+  }
+
+  function handleSvgPointerMove(e: React.PointerEvent<SVGSVGElement>) {
+    if (!dragMode || !svgRef.current) return;
+    const pt = svgClientToViewBox(
+      svgRef.current,
+      e.clientX,
+      e.clientY,
+      VIEWBOX_WIDTH,
+      VIEWBOX_HEIGHT,
+    );
+    const { yMin, yMax } = dragScaleRef.current;
+    const plotHeight = VIEWBOX_HEIGHT - PAD_TOP - PAD_BOTTOM;
+    const ratioY = 1 - Math.min(1, Math.max(0, (pt.y - PAD_TOP) / plotHeight));
+    const val = yMin + ratioY * Math.max(4, yMax - yMin);
+
+    if (dragMode === 'a') {
+      setA(snapStepNumber(val, -6, 8, 1));
+      return;
+    }
+
+    if (mode === 'arithmetic') {
+      const denom = Math.max(1, n - 1);
+      setDiff(snapStepNumber((val - a) / denom, -4, 5, 1));
+      return;
+    }
+
+    if (a === 0 || n <= 1) return;
+    const exp = n - 1;
+    const targetRatio = val / a;
+    const mag = Math.pow(Math.abs(targetRatio), 1 / exp);
+    const sign = exp % 2 === 1 ? (targetRatio < 0 ? -1 : 1) : ratio < 0 ? -1 : 1;
+    setRatio(snapStepNumber(sign * mag, -1.5, 2, 0.25));
+  }
+
+  function endDrag() {
+    setDragMode(null);
+  }
 
   const presets = [
     {
@@ -289,12 +353,17 @@ export function SequenceSeriesExplorer({ params }: SequenceSeriesExplorerProps) 
         </div>
       </div>
 
-      {/* Grafik batang suku U1..Un */}
+      {/* Grafik batang suku U1..Un (interaktif seret & ketuk) */}
       <div className="rounded-[12px] border border-[var(--line)] bg-[var(--surface)] p-2.5 sm:p-3">
+        <WidgetDirectHint text="Seret titik di ujung U₁ (ubah a) atau Uₙ (ubah b/r), atau ketuk batang untuk pilih n." />
         <svg
+          ref={svgRef}
           viewBox={`0 0 ${VIEWBOX_WIDTH} ${VIEWBOX_HEIGHT}`}
           role="img"
           aria-label={`Grafik batang ${model.mode === 'arithmetic' ? 'barisan aritmetika' : 'barisan geometri'} untuk ${model.n} suku dengan suku ke-${model.n} bernilai ${formatIndoNumber(model.un, 2)} dan jumlah ${formatIndoNumber(model.sn, 2)}`}
+          onPointerMove={handleSvgPointerMove}
+          onPointerUp={endDrag}
+          onPointerCancel={endDrag}
           className="h-auto w-full max-w-full select-none"
         >
           {/* Kisi nilai Y */}
@@ -349,7 +418,7 @@ export function SequenceSeriesExplorer({ params }: SequenceSeriesExplorerProps) 
 
           {/* Batang suku U1..Un */}
           {chart.bars.map((bar) => (
-            <g key={`bar-${bar.index}`}>
+            <g key={`bar-${bar.index}`} onClick={() => setN(bar.index)} className="cursor-pointer">
               <rect
                 x={bar.x}
                 y={bar.top}
@@ -380,75 +449,170 @@ export function SequenceSeriesExplorer({ params }: SequenceSeriesExplorerProps) 
               </text>
             </g>
           ))}
+
+          {/* Batang bayangan +U(n+1) untuk menambah suku langsung */}
+          {chart.ghostSlot && (
+            <g
+              onClick={() => setN(chart.ghostSlot!.nextN)}
+              className="cursor-pointer opacity-75 hover:opacity-100"
+            >
+              <rect
+                x={chart.ghostSlot.x}
+                y={chart.ghostSlot.top}
+                width={chart.ghostSlot.barW}
+                height={chart.ghostSlot.height}
+                rx={4}
+                fill="var(--paper)"
+                stroke="var(--line-strong)"
+                strokeWidth={1.3}
+                strokeDasharray="3 2"
+              />
+              <text
+                x={chart.ghostSlot.centerX}
+                y={chart.ghostSlot.top + chart.ghostSlot.height / 2 + 4}
+                textAnchor="middle"
+                fontSize="12"
+                fontWeight="700"
+                fill="var(--forest)"
+              >
+                +
+              </text>
+              <text
+                x={chart.ghostSlot.centerX}
+                y={VIEWBOX_HEIGHT - 10}
+                textAnchor="middle"
+                fontSize="9.5"
+                fontWeight="500"
+                fill="var(--ink-muted)"
+              >
+                U{chart.ghostSlot.nextN}
+              </text>
+            </g>
+          )}
+
+          {/* Pegangan seret ujung U1 (mengubah a) */}
+          {chart.bars[0] && (
+            <g
+              onPointerDown={(e) => beginDrag('a', e)}
+              style={{ touchAction: 'none' }}
+              className={dragMode === 'a' ? 'cursor-ns-resize' : 'cursor-grab'}
+            >
+              <circle
+                cx={chart.bars[0].centerX}
+                cy={chart.bars[0].barY}
+                r={16}
+                fill="transparent"
+              />
+              <circle
+                cx={chart.bars[0].centerX}
+                cy={chart.bars[0].barY}
+                r={5}
+                fill="var(--gold)"
+                stroke="var(--ink)"
+                strokeWidth={1.8}
+              />
+            </g>
+          )}
+
+          {/* Pegangan seret ujung Un (mengubah b atau r) */}
+          {model.n >= 2 && chart.bars[chart.bars.length - 1] && (
+            <g
+              onPointerDown={(e) => beginDrag('step', e)}
+              style={{ touchAction: 'none' }}
+              className={dragMode === 'step' ? 'cursor-ns-resize' : 'cursor-grab'}
+            >
+              <circle
+                cx={chart.bars[chart.bars.length - 1]!.centerX}
+                cy={chart.bars[chart.bars.length - 1]!.barY}
+                r={16}
+                fill="transparent"
+              />
+              <circle
+                cx={chart.bars[chart.bars.length - 1]!.centerX}
+                cy={chart.bars[chart.bars.length - 1]!.barY}
+                r={5.5}
+                fill="var(--surface)"
+                stroke="var(--berry)"
+                strokeWidth={2.4}
+              />
+            </g>
+          )}
         </svg>
 
-        {/* Legenda non-warna */}
+        {/* Legenda non-warna + tombol cepat jumlah suku di grafik */}
         <div className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs font-medium text-[var(--ink-muted)]">
           <span className="inline-flex items-center gap-1.5">
             <span
-              className="inline-block h-2.5 w-2.5 rounded-[2px] bg-[var(--forest)]"
+              className="inline-block h-2.5 w-2.5 rounded-full border border-[var(--ink)] bg-[var(--gold)]"
               aria-hidden="true"
             />
-            <span>Suku U₁ sampai Uₙ₋₁</span>
+            <span>Seret U₁ (a)</span>
           </span>
           <span className="inline-flex items-center gap-1.5 text-[var(--ink)]">
             <span
-              className="inline-block h-2.5 w-2.5 rounded-[2px] bg-[var(--berry)]"
+              className="inline-block h-2.5 w-2.5 rounded-full border-2 border-[var(--berry)] bg-[var(--surface)]"
               aria-hidden="true"
             />
-            <span>Suku aktif Uₙ (n = {model.n})</span>
+            <span>
+              Seret Uₙ ({model.mode === 'arithmetic' ? 'b' : 'r'}, n = {model.n})
+            </span>
           </span>
         </div>
       </div>
 
-      {/* Kontrol slider */}
-      <div className="grid grid-cols-1 gap-2.5 rounded-[12px] border border-[var(--line)] bg-[var(--surface)] p-3 sm:grid-cols-3">
-        <StepperSliderControl
-          id={`${uid}-a`}
-          label="Suku pertama a"
-          value={model.a}
-          min={-6}
-          max={8}
-          step={1}
-          valueDisplay={formatIndoNumber(model.a, 0)}
-          onChange={setA}
-        />
-
-        {model.mode === 'arithmetic' ? (
+      {/* Kontrol nilai presisi (Opsi A: ringkas & terlipat secara bawaan) */}
+      <WidgetPrecisionPanel
+        id={`${uid}-precision`}
+        summaryText={`a = ${formatIndoNumber(model.a, 0)} · ${model.mode === 'arithmetic' ? `b = ${formatIndoNumber(model.diff, 0)}` : `r = ${formatIndoNumber(model.ratio, 2)}`} · n = ${model.n}`}
+      >
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
           <StepperSliderControl
-            id={`${uid}-diff`}
-            label="Beda b"
-            value={model.diff}
-            min={-4}
-            max={5}
+            id={`${uid}-a`}
+            label="Suku pertama a"
+            value={model.a}
+            min={-6}
+            max={8}
             step={1}
-            valueDisplay={formatIndoNumber(model.diff, 0)}
-            onChange={setDiff}
+            valueDisplay={formatIndoNumber(model.a, 0)}
+            onChange={setA}
           />
-        ) : (
-          <StepperSliderControl
-            id={`${uid}-ratio`}
-            label="Rasio r"
-            value={model.ratio}
-            min={-1.5}
-            max={2}
-            step={0.25}
-            valueDisplay={formatIndoNumber(model.ratio, 2)}
-            onChange={setRatio}
-          />
-        )}
 
-        <StepperSliderControl
-          id={`${uid}-n`}
-          label="Banyak suku n"
-          value={model.n}
-          min={1}
-          max={8}
-          step={1}
-          valueDisplay={formatIndoNumber(model.n, 0)}
-          onChange={setN}
-        />
-      </div>
+          {model.mode === 'arithmetic' ? (
+            <StepperSliderControl
+              id={`${uid}-diff`}
+              label="Beda b"
+              value={model.diff}
+              min={-4}
+              max={5}
+              step={1}
+              valueDisplay={formatIndoNumber(model.diff, 0)}
+              onChange={setDiff}
+            />
+          ) : (
+            <StepperSliderControl
+              id={`${uid}-ratio`}
+              label="Rasio r"
+              value={model.ratio}
+              min={-1.5}
+              max={2}
+              step={0.25}
+              valueDisplay={formatIndoNumber(model.ratio, 2)}
+              onChange={setRatio}
+            />
+          )}
+
+          <StepperSliderControl
+            id={`${uid}-n`}
+            label="Banyak suku n"
+            value={model.n}
+            min={1}
+            max={8}
+            step={1}
+            valueDisplay={formatIndoNumber(model.n, 0)}
+            onChange={setN}
+          />
+        </div>
+      </WidgetPrecisionPanel>
 
       {/* Tip kontekstual */}
       <WidgetLiveTip text={liveTip} />

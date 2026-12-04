@@ -123,6 +123,65 @@ export const REGISTERED_WIDGETS: Record<string, RegisteredWidgetMeta> = {
       'Nilai eksak akar KaTeX, radian, status tan 90°/270°, dan sudut berelasi',
     ],
   },
+  'function-mapping-explorer': {
+    key: 'function-mapping-explorer',
+    unitCode: 'X-06',
+    topic: 'Relasi & Fungsi',
+    title: 'Eksplorasi Relasi, Fungsi, dan Grafik',
+    description:
+      'Memeriksa syarat fungsi, sifat injektif/surjektif/bijektif pada diagram panah, serta uji garis vertikal grafik.',
+    usageHint: 'Cocok saat membedakan relasi vs fungsi dan menjelaskan korespondensi satu-satu.',
+    features: [
+      'Diagram panah interaktif (ketuk untuk pasang/lepas panah) dengan 5 contoh cepat',
+      'Deteksi otomatis fungsi, injektif, surjektif, bijektif, atau alasan gagal fungsi',
+      'Uji garis vertikal x = c pada grafik linear, parabola, dan lingkaran',
+    ],
+  },
+  'quadratic-parabola-explorer': {
+    key: 'quadratic-parabola-explorer',
+    unitCode: 'X-07',
+    topic: 'Fungsi Kuadrat',
+    title: 'Eksplorasi Grafik Fungsi Kuadrat',
+    description:
+      'Menjelajahi parabola f(x) = ax² + bx + c, sumbu simetri, titik puncak, dan pengaruh diskriminan D.',
+    usageHint:
+      'Cocok untuk membandingkan kurva D > 0, D = 0, D < 0, serta arah buka (a > 0 vs a < 0).',
+    features: [
+      'Kontrol a (≠ 0), b, c dengan sumbu simetri, titik puncak, dan akar real',
+      'Konversi otomatis ke bentuk puncak a(x - h)² + k dalam notasi KaTeX',
+      '4 contoh cepat termasuk definit positif/negatif dan menyinggung sumbu-x',
+    ],
+  },
+  'statistics-distribution-explorer': {
+    key: 'statistics-distribution-explorer',
+    unitCode: 'X-09',
+    topic: 'Statistika',
+    title: 'Eksplorasi Statistika dan Sebaran Data',
+    description:
+      'Membandingkan dot plot, box plot (Q₁–Q₃), Mean, Median, Modus, dan efek pencilan terhadap ukuran pemusatan.',
+    usageHint:
+      'Cocok untuk menunjukkan mengapa Median lebih tahan terhadap pencilan dibanding Mean.',
+    features: [
+      'Diagram titik (dot plot) dan kotak garis (box plot) tersinkronisasi',
+      'Garis banding Mean vs Median beserta kuartil Q₁, Q₂, Q₃, IQR, dan simpangan baku',
+      'Preset data simetris, miring kanan, dan tombol uji pencilan (20)',
+    ],
+  },
+  'probability-simulator-explorer': {
+    key: 'probability-simulator-explorer',
+    unitCode: 'X-10',
+    topic: 'Peluang Dasar',
+    title: 'Simulasi Lempar Koin, Dadu, dan Peluang Dasar',
+    description:
+      'Simulasi lempar koin dan dadu beranimasi untuk membandingkan frekuensi relatif percobaan dengan peluang teoretis.',
+    usageHint:
+      'Cocok untuk percobaan 1/2 koin dan 1/2 dadu, komplemen P(Aᶜ), serta frekuensi harapan.',
+    features: [
+      'Panggung lempar animasi 1 Koin, 2 Koin, 1 Dadu, dan 2 Dadu (Lempar 1×/10×/50×)',
+      'Grafik distribusi empiris dibandingkan garis target peluang teoretis P(A)',
+      'Perhitungan otomatis P(A), P(Aᶜ), frekuensi relatif, dan frekuensi harapan Fₕ',
+    ],
+  },
 };
 
 export interface WidgetUnitOption {
@@ -197,6 +256,27 @@ const DynamicTrigonometryUnitCircle = dynamic(
   { loading: () => <WidgetSkeleton label="Lingkaran Satuan dan Sudut Istimewa" /> },
 );
 
+const DynamicFunctionMappingExplorer = dynamic(
+  () => import('./function-mapping-explorer').then((mod) => mod.FunctionMappingExplorer),
+  { loading: () => <WidgetSkeleton label="Eksplorasi Relasi, Fungsi, dan Grafik" /> },
+);
+
+const DynamicQuadraticParabolaExplorer = dynamic(
+  () => import('./quadratic-parabola-explorer').then((mod) => mod.QuadraticParabolaExplorer),
+  { loading: () => <WidgetSkeleton label="Eksplorasi Grafik Fungsi Kuadrat" /> },
+);
+
+const DynamicStatisticsDistributionExplorer = dynamic(
+  () =>
+    import('./statistics-distribution-explorer').then((mod) => mod.StatisticsDistributionExplorer),
+  { loading: () => <WidgetSkeleton label="Eksplorasi Statistika dan Sebaran Data" /> },
+);
+
+const DynamicProbabilitySimulatorExplorer = dynamic(
+  () => import('./probability-simulator-explorer').then((mod) => mod.ProbabilitySimulatorExplorer),
+  { loading: () => <WidgetSkeleton label="Simulasi Lempar Koin, Dadu, dan Peluang Dasar" /> },
+);
+
 export function isRegisteredWidgetKey(key: string): boolean {
   return Object.prototype.hasOwnProperty.call(REGISTERED_WIDGETS, key);
 }
@@ -237,6 +317,14 @@ export function WidgetBlockView({
       return <DynamicLinearSystemRegionExplorer params={params} />;
     case 'trigonometry-unit-circle':
       return <DynamicTrigonometryUnitCircle params={params} />;
+    case 'function-mapping-explorer':
+      return <DynamicFunctionMappingExplorer params={params} />;
+    case 'quadratic-parabola-explorer':
+      return <DynamicQuadraticParabolaExplorer params={params} />;
+    case 'statistics-distribution-explorer':
+      return <DynamicStatisticsDistributionExplorer params={params} />;
+    case 'probability-simulator-explorer':
+      return <DynamicProbabilitySimulatorExplorer params={params} />;
     default:
       return null;
   }

@@ -510,21 +510,21 @@ describe('remediation-service integration & anti-leakage / anti-farming', () => 
           attempt_id: attemptId,
           question_id: qMcq,
           is_correct: false,
-          answered_at: '2026-12-04T09:00:00Z',
+          answered_at: new Date(Date.now() - 86_400_000).toISOString(),
         },
         {
           id: '70000000-0000-4000-8000-000000000002',
           attempt_id: attemptId,
           question_id: qShort,
           is_correct: false,
-          answered_at: '2026-12-04T09:01:00Z',
+          answered_at: new Date(Date.now() - 86_340_000).toISOString(),
         },
         {
           id: '70000000-0000-4000-8000-000000000003',
           attempt_id: attemptId,
           question_id: qEssay,
           is_correct: false,
-          answered_at: '2026-12-04T09:02:00Z',
+          answered_at: new Date(Date.now() - 86_280_000).toISOString(),
         },
       ],
       unit_level_progress: [
@@ -664,7 +664,7 @@ describe('remediation-service integration & anti-leakage / anti-farming', () => 
       attempt_id: attemptId,
       question_id: qMcq,
       is_correct: false,
-      answered_at: '2026-12-05T09:00:00Z',
+      answered_at: new Date(Date.now() + 60_000).toISOString(),
     });
     const started3 = await startOrResumeRemediationSession(client, studentId, {});
     expect(started3.ok).toBe(true);

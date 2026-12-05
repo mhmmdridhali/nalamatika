@@ -16,6 +16,7 @@ test('unauthenticated guests are redirected from student routes with zero key le
   for (const path of [
     '/belajar/X-01',
     '/belajar/X-01/00000000-0000-4000-8000-000000000001',
+    '/belajar/remedial',
     '/kemajuan',
   ]) {
     await page.goto(path);
@@ -189,6 +190,9 @@ test.describe.serial('full student quiz session & mastery progression E2E (M4 + 
     await expect(
       page.getByRole('heading', { name: 'Soal untuk diulang', exact: true }),
     ).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: 'Latihan remedial soal keliru', exact: true }),
+    ).toBeVisible();
 
     // Restart session -> answer 1 question -> reload -> verifies automatic resume at 2 dari 4
     await page.getByRole('button', { name: 'Ulangi sesi', exact: true }).click();
@@ -226,6 +230,62 @@ test.describe.serial('full student quiz session & mastery progression E2E (M4 + 
     await restartDialog.getByRole('button', { name: 'Mulai sesi baru', exact: true }).click();
     await expect(restartDialog).toBeHidden();
     await expect(page.getByText('1 dari 4', { exact: true })).toBeVisible();
+  });
+
+  test('resolves previously missed questions via /belajar/remedial with zero key leak (Stage 2B)', async ({
+    page,
+  }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await signInAsStudent(page);
+
+    // /belajar shows calm remediation prompt when wrong questions exist
+    await expect(page.getByRole('link', { name: 'Latihan remedial', exact: true })).toBeVisible();
+    await page.getByRole('link', { name: 'Latihan remedial', exact: true }).click();
+    await expect(page).toHaveURL(/\/belajar\/remedial$/);
+    await expect(
+      page.getByRole('heading', { name: 'Latihan remedial', exact: true }),
+    ).toBeVisible();
+    await assertNoOverflowAndTouchTargets(page);
+
+    // Start remediation session
+    await page.getByRole('button', { name: /Mulai latihan remedial/i }).click();
+    await expect(
+      page.getByRole('progressbar', { name: 'Kemajuan sesi latihan remedial' }),
+    ).toBeVisible({
+      timeout: 15_000,
+    });
+
+    const remHtml = await page.content();
+    expect(remHtml).not.toContain('PENJELASAN_RAHASIA_Q1');
+    expect(remHtml).not.toContain('PENJELASAN_RAHASIA_Q2');
+    expect(remHtml).not.toContain('correctOptionIds');
+    expect(remHtml).not.toContain('answer_spec');
+
+    const totalMatch = (await page.getByText(/1 dari \d+/).textContent()) ?? '1 dari 2';
+    const total = Number(totalMatch.split('dari')[1]?.trim() ?? '2');
+    for (let step = 0; step < total; step++) {
+      const isLast = step === total - 1;
+      if (await page.getByRole('radiogroup', { name: 'Pilihan jawaban' }).isVisible()) {
+        await page.getByRole('radio', { name: /8/ }).click();
+      } else if (await page.getByText('Pilih semua yang benar', { exact: true }).isVisible()) {
+        await page.getByRole('checkbox', { name: /^2$/ }).click();
+        await page.getByRole('checkbox', { name: /^3$/ }).click();
+      }
+      await page.getByRole('button', { name: 'Cek', exact: true }).click();
+      await expect(page.getByRole('heading', { name: 'Benar', exact: true })).toBeVisible();
+      await page
+        .getByRole('button', { name: isLast ? 'Lihat hasil' : 'Lanjut', exact: true })
+        .click();
+    }
+
+    await expect(
+      page.getByRole('heading', { name: 'Latihan remedial selesai', exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByText(new RegExp(`${total} dari ${total} soal berhasil diperbaiki`)),
+    ).toBeVisible();
+    await assertNoOverflowAndTouchTargets(page);
   });
 
   test('achieves FND >= 70% with celebration sheet, unlocks APP, enforces locked server guard, and updates /kemajuan (M5)', async ({
@@ -357,7 +417,13 @@ test.describe.serial('full student quiz session & mastery progression E2E (M4 + 
         await page.setViewportSize({ width: vp.width, height: vp.height });
         await signInAsStudent(page);
 
-        for (const route of ['/belajar', '/belajar/X-01', '/kemajuan', '/profil']) {
+        for (const route of [
+          '/belajar',
+          '/belajar/X-01',
+          '/belajar/remedial',
+          '/kemajuan',
+          '/profil',
+        ]) {
           await page.goto(route);
           await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
           await assertNoOverflowAndTouchTargets(page);

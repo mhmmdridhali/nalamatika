@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowRight, CheckCircle2, Sparkles } from 'lucide-react';
+import { ArrowRight, CheckCircle2, RotateCcw, Sparkles } from 'lucide-react';
 import { ContentRenderer } from '@/components/content/content-renderer';
 import { StudyDaysStrip, XpBadge } from '@/components/student/study-badges';
 import { MasteryShapeIcon } from '@/components/ui/mastery-icons';
@@ -12,6 +12,7 @@ import { StatusBanner } from '@/components/ui/status-banner';
 import { APP_COPY } from '@/lib/config/copy';
 import { MASTERY_LEVEL_META } from '@/lib/mastery/rules';
 import type { StudentProgressOverview } from '@/lib/server/progress-service';
+import type { StudentRemediationBadge } from '@/lib/server/remediation-service';
 
 type GradeFilter = 'all' | 10 | 11 | 12;
 
@@ -22,7 +23,19 @@ const GRADE_OPTIONS: ReadonlyArray<{ value: GradeFilter; label: string }> = [
   { value: 12, label: 'XII' },
 ];
 
-export function StudentProgressView({ overview }: { overview: StudentProgressOverview }) {
+export function StudentProgressView({
+  overview,
+  remediationBadge = {
+    unresolvedCount: 0,
+    resolvedCount: 0,
+    hasActiveSession: false,
+    topUnitCode: null,
+    topUnitTitle: null,
+  },
+}: {
+  overview: StudentProgressOverview;
+  remediationBadge?: StudentRemediationBadge;
+}) {
   const [gradeFilter, setGradeFilter] = useState<GradeFilter>('all');
 
   const filteredUnits = useMemo(
@@ -157,6 +170,44 @@ export function StudentProgressView({ overview }: { overview: StudentProgressOve
           )}
         </section>
       </div>
+
+      {/* Kartu Latihan Remedial */}
+      <section
+        aria-labelledby="remediation-progress-heading"
+        className="flex flex-col justify-between gap-4 rounded-[20px] border border-[var(--line)] bg-[var(--surface)] p-5 shadow-[var(--shadow-sm)] sm:flex-row sm:items-center sm:p-6"
+      >
+        <div className="space-y-1.5">
+          <div className="flex items-center gap-2">
+            <RotateCcw
+              size={18}
+              strokeWidth={1.9}
+              aria-hidden="true"
+              className="text-[var(--forest)]"
+            />
+            <h2
+              id="remediation-progress-heading"
+              className="font-display text-lg font-bold text-[var(--ink)] sm:text-xl"
+            >
+              {APP_COPY.remediation.progressCardHeading}
+            </h2>
+          </div>
+          <p className="text-sm text-[var(--ink-muted)]">
+            {remediationBadge.unresolvedCount > 0
+              ? `${remediationBadge.unresolvedCount} soal masih perlu diulang · ${remediationBadge.resolvedCount} soal berhasil diperbaiki.`
+              : remediationBadge.resolvedCount > 0
+                ? `Semua ${remediationBadge.resolvedCount} soal yang sempat keliru sudah tuntas diperbaiki!`
+                : 'Soal otomatis yang sempat keliru pada kuis akan muncul di sini untuk dilatih ulang.'}
+          </p>
+        </div>
+
+        <Link
+          href="/belajar/remedial"
+          className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-[12px] border border-[var(--forest)] bg-[var(--forest-soft)] px-4 text-sm font-semibold text-[var(--forest)] transition-colors hover:bg-[var(--forest)] hover:text-[var(--on-forest)]"
+        >
+          <span>{APP_COPY.remediation.progressCardAction}</span>
+          <ArrowRight size={15} strokeWidth={1.75} aria-hidden="true" />
+        </Link>
+      </section>
 
       {/* Daftar bab dengan 4 indikator penuh + filter kelas instan */}
       <section aria-labelledby="units-progress-heading" className="space-y-4">

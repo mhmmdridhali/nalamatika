@@ -27,6 +27,8 @@ DECLARE
   v_opt2_id uuid := '33333333-3333-4333-8333-333333333302';
   v_attempt1_id uuid := '44444444-4444-4444-8444-444444444401';
   v_attempt2_id uuid := '44444444-4444-4444-8444-444444444402';
+  v_rem1_id uuid := '55555555-5555-4555-8555-555555555501';
+  v_rem2_id uuid := '55555555-5555-4555-8555-555555555502';
 
   v_count integer;
   v_role public.user_role;
@@ -35,7 +37,7 @@ DECLARE
   v_new_unit_id uuid;
 BEGIN
   -- =========================================================================
-  -- 1. Metadata Audit: RLS enabled on ALL 27 public tables & no exposed SECURITY DEFINER
+  -- 1. Metadata Audit: RLS enabled on ALL 29 public tables & no exposed SECURITY DEFINER
   -- =========================================================================
   SELECT count(*) INTO v_count
   FROM pg_class c
@@ -43,8 +45,8 @@ BEGIN
   WHERE n.nspname = 'public'
     AND c.relkind = 'r';
 
-  IF v_count <> 27 THEN
-    RAISE EXCEPTION 'Expected 27 tables in public schema, found %', v_count;
+  IF v_count <> 29 THEN
+    RAISE EXCEPTION 'Expected 29 tables in public schema, found %', v_count;
   END IF;
 
   SELECT count(*) INTO v_count
@@ -211,6 +213,16 @@ BEGIN
     (v_attempt1_id, v_question1_id, jsonb_build_object('selected', v_opt1_id), true, 1),
     (v_attempt2_id, v_question1_id, jsonb_build_object('selected', v_opt2_id), false, 0);
 
+  INSERT INTO public.remediation_sessions (id, student_id, unit_id, status, question_items, total_questions, resolved_count)
+  VALUES
+    (v_rem1_id, v_student1_id, v_unit_x01_id, 'finished', jsonb_build_array(jsonb_build_object('question_id', v_question1_id, 'position', 1)), 1, 1),
+    (v_rem2_id, v_student2_id, v_unit_x01_id, 'finished', jsonb_build_array(jsonb_build_object('question_id', v_question1_id, 'position', 1)), 1, 1);
+
+  INSERT INTO public.remediation_answers (session_id, student_id, question_id, response, is_correct, points_awarded)
+  VALUES
+    (v_rem1_id, v_student1_id, v_question1_id, jsonb_build_object('selectedOptionId', v_opt1_id), true, 1),
+    (v_rem2_id, v_student2_id, v_question1_id, jsonb_build_object('selectedOptionId', v_opt1_id), true, 1);
+
   INSERT INTO public.unit_level_progress (student_id, unit_id, level, best_score_pct, last_score_pct, attempts_count, status, achieved_at)
   VALUES
     (v_student1_id, v_unit_x01_id, 'FND', 100, 100, 1, 'achieved', now()),
@@ -321,6 +333,22 @@ BEGIN
       v_blocked := true;
     END;
     IF NOT v_blocked THEN RAISE EXCEPTION 'anon accessed app_settings'; END IF;
+
+    v_blocked := false;
+    BEGIN
+      PERFORM 1 FROM public.remediation_sessions LIMIT 1;
+    EXCEPTION WHEN insufficient_privilege THEN
+      v_blocked := true;
+    END;
+    IF NOT v_blocked THEN RAISE EXCEPTION 'anon accessed remediation_sessions'; END IF;
+
+    v_blocked := false;
+    BEGIN
+      PERFORM 1 FROM public.remediation_answers LIMIT 1;
+    EXCEPTION WHEN insufficient_privilege THEN
+      v_blocked := true;
+    END;
+    IF NOT v_blocked THEN RAISE EXCEPTION 'anon accessed remediation_answers'; END IF;
   END LOOP;
 
   -- =========================================================================
@@ -428,6 +456,10 @@ BEGIN
   IF v_count <> 1 THEN RAISE EXCEPTION 'student1 saw wrong recommendations count: %', v_count; END IF;
   SELECT count(*) INTO v_count FROM public.level_unlocks;
   IF v_count <> 1 THEN RAISE EXCEPTION 'student1 saw wrong level_unlocks count: %', v_count; END IF;
+  SELECT count(*) INTO v_count FROM public.remediation_sessions;
+  IF v_count <> 1 THEN RAISE EXCEPTION 'student1 saw wrong remediation_sessions count: %', v_count; END IF;
+  SELECT count(*) INTO v_count FROM public.remediation_answers;
+  IF v_count <> 1 THEN RAISE EXCEPTION 'student1 saw wrong remediation_answers count: %', v_count; END IF;
 
   -- Cannot read private teacher/system tables
   SELECT count(*) INTO v_count FROM public.teacher_notes;
@@ -458,6 +490,24 @@ BEGIN
   END;
   IF NOT v_blocked THEN RAISE EXCEPTION 'student1 inserted attempts directly'; END IF;
 
+  v_blocked := false;
+  BEGIN
+    INSERT INTO public.remediation_sessions (student_id, unit_id, status)
+    VALUES (v_student1_id, v_unit_x01_id, 'finished');
+  EXCEPTION WHEN insufficient_privilege THEN
+    v_blocked := true;
+  END;
+  IF NOT v_blocked THEN RAISE EXCEPTION 'student1 inserted remediation_sessions directly'; END IF;
+
+  v_blocked := false;
+  BEGIN
+    INSERT INTO public.remediation_answers (session_id, student_id, question_id, response, is_correct)
+    VALUES (v_rem1_id, v_student1_id, v_question1_id, '{}'::jsonb, true);
+  EXCEPTION WHEN insufficient_privilege THEN
+    v_blocked := true;
+  END;
+  IF NOT v_blocked THEN RAISE EXCEPTION 'student1 inserted remediation_answers directly'; END IF;
+
   -- Switch to Student 2: verify isolation
   PERFORM set_config('request.jwt.claim.sub', v_student2_id::text, true);
   PERFORM set_config('request.jwt.claims', json_build_object('sub', v_student2_id::text, 'role', 'authenticated')::text, true);
@@ -481,6 +531,12 @@ BEGIN
 
   SELECT count(*) INTO v_count FROM public.attempts WHERE student_id = v_student2_id;
   IF v_count <> 0 THEN RAISE EXCEPTION 'teacher1 read student2 attempts'; END IF;
+  SELECT count(*) INTO v_count FROM public.remediation_sessions WHERE student_id = v_student2_id;
+  IF v_count <> 0 THEN RAISE EXCEPTION 'teacher1 read student2 remediation_sessions'; END IF;
+  SELECT count(*) INTO v_count FROM public.remediation_answers WHERE student_id = v_student2_id;
+  IF v_count <> 0 THEN RAISE EXCEPTION 'teacher1 read student2 remediation_answers'; END IF;
+  SELECT count(*) INTO v_count FROM public.remediation_sessions WHERE student_id = v_student1_id;
+  IF v_count <> 1 THEN RAISE EXCEPTION 'teacher1 could not read active student1 remediation_sessions'; END IF;
 
   SELECT count(*) INTO v_count FROM public.teacher_notes;
   IF v_count <> 1 THEN RAISE EXCEPTION 'teacher1 expected 1 own teacher_note, saw %', v_count; END IF;
@@ -585,6 +641,10 @@ BEGIN
   IF v_count <> 0 THEN RAISE EXCEPTION 'teacher1 still sees removed student1 profile'; END IF;
   SELECT count(*) INTO v_count FROM public.attempts WHERE student_id = v_student1_id;
   IF v_count <> 0 THEN RAISE EXCEPTION 'teacher1 still sees removed student1 attempts'; END IF;
+  SELECT count(*) INTO v_count FROM public.remediation_sessions WHERE student_id = v_student1_id;
+  IF v_count <> 0 THEN RAISE EXCEPTION 'teacher1 still sees removed student1 remediation_sessions'; END IF;
+  SELECT count(*) INTO v_count FROM public.remediation_answers WHERE student_id = v_student1_id;
+  IF v_count <> 0 THEN RAISE EXCEPTION 'teacher1 still sees removed student1 remediation_answers'; END IF;
   SELECT count(*) INTO v_count FROM public.teacher_notes WHERE student_id = v_student1_id;
   IF v_count <> 0 THEN RAISE EXCEPTION 'teacher1 still sees removed student1 notes'; END IF;
 
@@ -602,6 +662,10 @@ BEGIN
   IF v_count <> 1 THEN RAISE EXCEPTION 'superadmin could not read heartbeat'; END IF;
   SELECT count(*) INTO v_count FROM public.question_keys;
   IF v_count <> 1 THEN RAISE EXCEPTION 'superadmin could not read question_keys'; END IF;
+  SELECT count(*) INTO v_count FROM public.remediation_sessions;
+  IF v_count <> 2 THEN RAISE EXCEPTION 'superadmin expected 2 remediation_sessions, saw %', v_count; END IF;
+  SELECT count(*) INTO v_count FROM public.remediation_answers;
+  IF v_count <> 2 THEN RAISE EXCEPTION 'superadmin expected 2 remediation_answers, saw %', v_count; END IF;
 
   -- Superadmin must NOT see teacher_notes via RLS (teacher private notes)
   SELECT count(*) INTO v_count FROM public.teacher_notes;

@@ -174,12 +174,24 @@ export function SessionSummaryView({ summary, restarting, onRestart }: SessionSu
           aria-labelledby="review-questions-heading"
           className="space-y-3 rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-5 sm:p-6"
         >
-          <h2
-            id="review-questions-heading"
-            className="font-display text-xl font-bold text-[var(--ink)]"
-          >
-            {APP_COPY.session.summary.reviewHeading}
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <h2
+              id="review-questions-heading"
+              className="font-display text-xl font-bold text-[var(--ink)]"
+            >
+              {APP_COPY.session.summary.reviewHeading}
+            </h2>
+
+            {summary.questionsToReview.length > 0 && (
+              <Link
+                href={`/belajar/remedial?bab=${encodeURIComponent(summary.unitCode)}&mulai=1`}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-[var(--forest)] bg-[var(--forest-soft)] px-3.5 text-sm font-semibold text-[var(--forest)] transition-colors hover:bg-[var(--forest)] hover:text-[var(--on-forest)]"
+              >
+                <RotateCcw size={15} strokeWidth={1.9} aria-hidden="true" />
+                <span>{APP_COPY.session.summary.remediateWrongAction}</span>
+              </Link>
+            )}
+          </div>
 
           {summary.questionsToReview.length === 0 ? (
             <div className="flex items-center gap-2.5 rounded-[12px] border border-[var(--ok)] bg-[var(--ok-soft)] px-4 py-3 text-sm font-medium text-[var(--ink)]">

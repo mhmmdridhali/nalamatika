@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useMemo, useState, useTransition } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowRight, Check, Play, Search, Sparkles, Target, X } from 'lucide-react';
+import { ArrowRight, Check, Play, RotateCcw, Search, Sparkles, Target, X } from 'lucide-react';
 import { NalaMascot, type NalaMood } from '@/components/brand/nala-mascot';
 import { SpeechBubble } from '@/components/brand/speech-bubble';
 import { EmptyAxisState } from '@/components/public/empty-axis-state';
@@ -17,6 +17,7 @@ import { getStudentUnitDetailAction } from '@/lib/actions/session';
 import { APP_COPY } from '@/lib/config/copy';
 import { type StudyStreakSummary } from '@/lib/mastery';
 import type { StudentRecommendationItem } from '@/lib/server/progress-service';
+import type { StudentRemediationBadge } from '@/lib/server/remediation-service';
 import type {
   StudentActiveAttemptBanner,
   StudentUnitDetail,
@@ -30,6 +31,7 @@ export interface LearningMapViewProps {
   streak: StudyStreakSummary;
   recommendations: StudentRecommendationItem[];
   activeAttempt: StudentActiveAttemptBanner | null;
+  remediationBadge?: StudentRemediationBadge;
   units: StudentUnitListItem[];
   initialBabCode?: string | null;
   initialUnitDetail?: StudentUnitDetail | null;
@@ -105,6 +107,13 @@ export function LearningMapView({
   streak,
   recommendations,
   activeAttempt,
+  remediationBadge = {
+    unresolvedCount: 0,
+    resolvedCount: 0,
+    hasActiveSession: false,
+    topUnitCode: null,
+    topUnitTitle: null,
+  },
   units,
   initialBabCode = null,
   initialUnitDetail = null,
@@ -277,17 +286,26 @@ export function LearningMapView({
       </header>
 
       {/* Strip prioritas ringkas sejajar kiri-kanan (hemat ruang di desktop & mobile) */}
-      {(activeAttempt || recommendations.length > 0) &&
+      {(activeAttempt ||
+        recommendations.length > 0 ||
+        remediationBadge.unresolvedCount > 0 ||
+        remediationBadge.hasActiveSession) &&
         (() => {
           const primaryRec = recommendations[0] ?? null;
           const extraRecs = recommendations.slice(1);
+          const showRemediation =
+            remediationBadge.unresolvedCount > 0 || remediationBadge.hasActiveSession;
+          const cardCount =
+            (activeAttempt ? 1 : 0) + (primaryRec ? 1 : 0) + (showRemediation ? 1 : 0);
           return (
             <div className="space-y-2">
               <div
                 className={
-                  activeAttempt && primaryRec
-                    ? 'grid grid-cols-1 gap-2.5 md:grid-cols-2'
-                    : 'grid grid-cols-1'
+                  cardCount >= 3
+                    ? 'grid grid-cols-1 gap-2.5 lg:grid-cols-3'
+                    : cardCount === 2
+                      ? 'grid grid-cols-1 gap-2.5 md:grid-cols-2'
+                      : 'grid grid-cols-1'
                 }
               >
                 {activeAttempt && (
@@ -345,6 +363,35 @@ export function LearningMapView({
                       <span>{APP_COPY.student.recommendedAction}</span>
                       <ArrowRight size={13} strokeWidth={2.2} aria-hidden="true" />
                     </button>
+                  </section>
+                )}
+
+                {showRemediation && (
+                  <section
+                    aria-label={APP_COPY.remediation.title}
+                    className="flex min-w-0 items-center justify-between gap-2.5 rounded-[14px] border border-[var(--gold-press)]/60 bg-[var(--gold-soft)] px-3.5 py-2.5 sm:px-4"
+                  >
+                    <div className="flex min-w-0 items-center gap-2">
+                      <RotateCcw
+                        size={15}
+                        strokeWidth={2.1}
+                        aria-hidden="true"
+                        className="shrink-0 text-[var(--ink)]"
+                      />
+                      <p className="truncate text-xs font-semibold text-[var(--ink)] sm:text-sm">
+                        {remediationBadge.hasActiveSession
+                          ? 'Lanjutkan latihan remedial'
+                          : `${remediationBadge.unresolvedCount} soal sempat keliru`}
+                      </p>
+                    </div>
+
+                    <Link
+                      href="/belajar/remedial"
+                      className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs font-bold text-[var(--ink)] transition-colors hover:bg-[var(--paper)] active:scale-[0.98]"
+                    >
+                      <span>{APP_COPY.remediation.mapBannerAction}</span>
+                      <ArrowRight size={13} strokeWidth={2.2} aria-hidden="true" />
+                    </Link>
                   </section>
                 )}
               </div>

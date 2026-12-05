@@ -802,6 +802,127 @@ export type Database = {
           },
         ];
       };
+      remediation_answers: {
+        Row: {
+          answered_at: string;
+          created_at: string;
+          error_type: Database['public']['Enums']['error_type'] | null;
+          id: string;
+          is_correct: boolean;
+          points_awarded: number;
+          question_id: string;
+          response: Json;
+          session_id: string;
+          student_id: string;
+          updated_at: string;
+        };
+        Insert: {
+          answered_at?: string;
+          created_at?: string;
+          error_type?: Database['public']['Enums']['error_type'] | null;
+          id?: string;
+          is_correct: boolean;
+          points_awarded?: number;
+          question_id: string;
+          response: Json;
+          session_id: string;
+          student_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          answered_at?: string;
+          created_at?: string;
+          error_type?: Database['public']['Enums']['error_type'] | null;
+          id?: string;
+          is_correct?: boolean;
+          points_awarded?: number;
+          question_id?: string;
+          response?: Json;
+          session_id?: string;
+          student_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'remediation_answers_question_id_fkey';
+            columns: ['question_id'];
+            isOneToOne: false;
+            referencedRelation: 'questions';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'remediation_answers_session_id_fkey';
+            columns: ['session_id'];
+            isOneToOne: false;
+            referencedRelation: 'remediation_sessions';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'remediation_answers_student_id_fkey';
+            columns: ['student_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      remediation_sessions: {
+        Row: {
+          created_at: string;
+          finished_at: string | null;
+          id: string;
+          question_items: Json;
+          resolved_count: number;
+          started_at: string;
+          status: Database['public']['Enums']['attempt_status'];
+          student_id: string;
+          total_questions: number;
+          unit_id: string | null;
+          updated_at: string;
+        };
+        Insert: {
+          created_at?: string;
+          finished_at?: string | null;
+          id?: string;
+          question_items?: Json;
+          resolved_count?: number;
+          started_at?: string;
+          status?: Database['public']['Enums']['attempt_status'];
+          student_id: string;
+          total_questions?: number;
+          unit_id?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          finished_at?: string | null;
+          id?: string;
+          question_items?: Json;
+          resolved_count?: number;
+          started_at?: string;
+          status?: Database['public']['Enums']['attempt_status'];
+          student_id?: string;
+          total_questions?: number;
+          unit_id?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'remediation_sessions_student_id_fkey';
+            columns: ['student_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'remediation_sessions_unit_id_fkey';
+            columns: ['unit_id'];
+            isOneToOne: false;
+            referencedRelation: 'units';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       report_comments: {
         Row: {
           body: string;

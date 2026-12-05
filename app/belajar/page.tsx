@@ -3,6 +3,7 @@ import { LearningMapView } from '@/components/student/learning-map-view';
 import { createSupabaseAdminClient } from '@/lib/server/admin-client';
 import { requireRole } from '@/lib/server/auth';
 import { getStudentTeacherName } from '@/lib/server/invite-service';
+import { getStudentRemediationBadge } from '@/lib/server/remediation-service';
 import {
   getStudentUnitDetailByCode,
   listPublishedUnitsForStudent,
@@ -20,12 +21,13 @@ export default async function BelajarPage({
   const initialBabCode = resolvedSearchParams.bab?.trim() || null;
   const adminClient = createSupabaseAdminClient();
 
-  const [teacherName, learningData, initialUnitDetail] = await Promise.all([
+  const [teacherName, learningData, remediationBadge, initialUnitDetail] = await Promise.all([
     getStudentTeacherName({
       adminClient,
       studentId: profile.id,
     }),
     listPublishedUnitsForStudent(adminClient, profile.id),
+    getStudentRemediationBadge(adminClient, profile.id),
     initialBabCode
       ? getStudentUnitDetailByCode(adminClient, profile.id, initialBabCode)
       : Promise.resolve(null),
@@ -42,6 +44,7 @@ export default async function BelajarPage({
         streak={learningData.streak}
         recommendations={learningData.recommendations}
         activeAttempt={learningData.activeAttempt}
+        remediationBadge={remediationBadge}
         units={learningData.units}
         initialBabCode={initialBabCode}
         initialUnitDetail={initialUnitDetail}

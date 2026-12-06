@@ -86,7 +86,15 @@ jobs:
         run: pnpm db:check-sync
 
       - name: Start isolated local Supabase (Postgres + Auth)
-        run: pnpm exec supabase start -x studio,mailpit,imgproxy,edge-runtime,logflare,vector,supavisor
+        run: |
+          for attempt in 1 2 3; do
+            pnpm exec supabase start -x studio,mailpit,imgproxy,edge-runtime,logflare,vector,supavisor && break
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            pnpm exec supabase stop --no-backup || true
+            sleep 3
+          done
 
       - name: Run isolated RLS test suite
         env:
@@ -135,7 +143,15 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Start isolated local Supabase (Postgres + Auth)
-        run: pnpm exec supabase start -x studio,mailpit,imgproxy,edge-runtime,logflare,vector,supavisor
+        run: |
+          for attempt in 1 2 3; do
+            pnpm exec supabase start -x studio,mailpit,imgproxy,edge-runtime,logflare,vector,supavisor && break
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            pnpm exec supabase stop --no-backup || true
+            sleep 3
+          done
 
       - name: Export local Supabase env and seed synthetic E2E data
         run: |

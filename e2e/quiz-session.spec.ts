@@ -220,8 +220,10 @@ test.describe.serial('full student quiz session & mastery progression E2E (M4 + 
 
     await expect(page.getByRole('button', { name: 'Lanjut', exact: true })).toBeVisible();
     await page.reload();
-    await expect(page.getByText('Melanjutkan sesi sebelumnya.', { exact: true })).toBeVisible();
-    await expect(page.getByText('2 dari 4', { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('main').getByText('Melanjutkan sesi sebelumnya.', { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByRole('banner').getByText('2 dari 4', { exact: true })).toBeVisible();
 
     // Restart via confirmation dialog ("Mulai sesi baru" -> abandoned)
     await page.getByRole('button', { name: 'Mulai sesi baru', exact: true }).click();

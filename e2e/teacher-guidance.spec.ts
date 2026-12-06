@@ -181,8 +181,10 @@ test.describe
     await signIn(page, TEACHER2_EMAIL!, TEACHER2_PASSWORD!);
 
     await page.goto(`/guru/siswa/${studentId}?full=1`);
-    await expect(page.getByText('Akses ditolak')).toBeVisible();
-    await expect(page.getByText('Anda tidak memiliki akses ke siswa ini.')).toBeVisible();
+    await expect(page.getByRole('main').getByText('Akses ditolak')).toBeVisible();
+    await expect(
+      page.getByRole('main').getByText('Anda tidak memiliki akses ke siswa ini.'),
+    ).toBeVisible();
     await expect(page.getByText('Observasi rahasia guru')).toHaveCount(0);
 
     const apiRes = await page.request.post(`/api/laporan/${studentId}`, {

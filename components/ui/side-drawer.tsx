@@ -74,6 +74,8 @@ export function SideDrawer({
   const subtitleId = useId();
   const panelRef = useRef<HTMLDivElement | null>(null);
   const previousActiveRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  const busyRef = useRef(busy);
   const shouldReduceMotion = useReducedMotion();
   const isClient = useSyncExternalStore(
     subscribeClientOnly,
@@ -85,6 +87,11 @@ export function SideDrawer({
     getIsDesktopSnapshot,
     getIsDesktopServerSnapshot,
   );
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+    busyRef.current = busy;
+  }, [onClose, busy]);
 
   useEffect(() => {
     if (!open) return;
@@ -110,8 +117,8 @@ export function SideDrawer({
     function handleKeyDown(event: KeyboardEvent) {
       if (hasNestedOverlayOpen()) return;
 
-      if (event.key === 'Escape' && !busy) {
-        onClose();
+      if (event.key === 'Escape' && !busyRef.current) {
+        onCloseRef.current();
         return;
       }
 
@@ -131,7 +138,7 @@ export function SideDrawer({
         prevEl.focus({ preventScroll: true });
       }
     };
-  }, [open, busy, onClose]);
+  }, [open]);
 
   const panelInitial = shouldReduceMotion
     ? { opacity: 0 }

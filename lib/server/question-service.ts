@@ -25,6 +25,8 @@ import { containsRawHtmlOrScript } from '@/lib/math/latex';
 import { writeAuditLog } from '@/lib/server/audit';
 import {
   canActorEditContent,
+  canActorEditUnitById,
+  canActorReadUnit,
   type BulkTransitionResult,
   type ContentActor,
   type ContentAdminClient,
@@ -333,7 +335,20 @@ function hydrateQuestionRows(params: {
 export async function listQuestionsForUnit(
   adminClient: ContentAdminClient,
   unitId: string,
+  actor?: ContentActor,
 ): Promise<Record<string, TeacherQuestionItem[]>> {
+  if (actor) {
+    const { data: unit } = await adminClient
+      .from('units')
+      .select('id, visibility, created_by')
+      .eq('id', unitId)
+      .maybeSingle();
+
+    if (!unit || !canActorReadUnit(actor, unit)) {
+      return {};
+    }
+  }
+
   const { data: questions } = await adminClient
     .from('questions')
     .select('*')
@@ -385,12 +400,17 @@ export async function createQuestion(
 
   const { data: activity } = await adminClient
     .from('activities')
-    .select('id, unit_id, kind, level')
+    .select('id, unit_id, kind, level, status')
     .eq('id', input.activityId)
     .maybeSingle();
 
   if (!activity || activity.kind !== 'QUIZ' || !activity.level) {
     return { ok: false, error: 'Aktivitas kuis tujuan tidak ditemukan.' };
+  }
+
+  const ownerPerm = await canActorEditUnitById(adminClient, actor, activity.unit_id);
+  if (!ownerPerm.ok) {
+    return ownerPerm;
   }
 
   const { data: maxRows } = await adminClient
@@ -402,6 +422,13 @@ export async function createQuestion(
 
   const nextSortOrder = ((maxRows?.[0]?.sort_order as number | undefined) ?? 0) + 1;
   const cleanTags = normalizeTags(input.tags);
+  const nowIso = new Date().toISOString();
+  const initialStatus: ContentStatus =
+    activity.status === 'published'
+      ? 'published'
+      : activity.status === 'verified'
+        ? 'verified'
+        : 'draft';
 
   const { data: insertedQ, error: insertError } = await adminClient
     .from('questions')
@@ -415,8 +442,11 @@ export async function createQuestion(
       partial_credit: input.partialCredit,
       shuffle_options: input.shuffleOptions,
       tags: cleanTags,
-      status: 'draft',
+      status: initialStatus,
+      verified_by: initialStatus === 'draft' ? null : actor.id,
+      verified_at: initialStatus === 'draft' ? null : nowIso,
       sort_order: nextSortOrder,
+      created_by: actor.id,
     })
     .select('id')
     .single();
@@ -536,6 +566,11 @@ export async function updateQuestion(
 
   if (!currentQ) {
     return { ok: false, error: 'Soal tidak ditemukan.' };
+  }
+
+  const ownerPerm = await canActorEditUnitById(adminClient, actor, currentQ.unit_id);
+  if (!ownerPerm.ok) {
+    return ownerPerm;
   }
 
   const hydratedCurrent = hydrateQuestionRows({
@@ -727,6 +762,11 @@ export async function reorderQuestion(
     return { ok: false, error: 'Soal tidak ditemukan.' };
   }
 
+  const ownerPerm = await canActorEditUnitById(adminClient, actor, target.unit_id);
+  if (!ownerPerm.ok) {
+    return ownerPerm;
+  }
+
   const { data: list } = await adminClient
     .from('questions')
     .select('id, sort_order, created_at')
@@ -790,6 +830,11 @@ export async function duplicateQuestion(
     return { ok: false, error: 'Soal sumber tidak ditemukan.' };
   }
 
+  const ownerPerm = await canActorEditUnitById(adminClient, actor, source.unit_id);
+  if (!ownerPerm.ok) {
+    return ownerPerm;
+  }
+
   const { data: maxRows } = await adminClient
     .from('questions')
     .select('sort_order')
@@ -813,6 +858,7 @@ export async function duplicateQuestion(
       tags: source.tags,
       status: 'draft',
       sort_order: nextSortOrder,
+      created_by: actor.id,
     })
     .select('id')
     .single();
@@ -904,6 +950,11 @@ export async function deleteQuestion(
     return { ok: false, error: 'Soal tidak ditemukan.' };
   }
 
+  const ownerPerm = await canActorEditUnitById(adminClient, actor, question.unit_id);
+  if (!ownerPerm.ok) {
+    return ownerPerm;
+  }
+
   const { error } = await adminClient.from('questions').delete().eq('id', questionId);
   if (error) {
     return { ok: false, error: 'Gagal menghapus soal.' };
@@ -943,6 +994,7 @@ export async function transitionQuestionStatus(
   actor: ContentActor,
   questionId: string,
   nextStatus: ContentStatus,
+  options?: { confirmVerification?: boolean },
 ): Promise<ContentServiceResult> {
   if (!(await canActorEditContent(adminClient, actor))) {
     return { ok: false, error: QUESTION_PERMISSION_ERROR };
@@ -958,10 +1010,16 @@ export async function transitionQuestionStatus(
     return { ok: false, error: 'Soal tidak ditemukan.' };
   }
 
+  const ownerPerm = await canActorEditUnitById(adminClient, actor, question.unit_id);
+  if (!ownerPerm.ok) {
+    return ownerPerm;
+  }
+
   const check = validateStatusTransition({
     entity: 'question',
     currentStatus: question.status,
     nextStatus,
+    confirmVerification: options?.confirmVerification,
   });
 
   if (!check.ok) {
@@ -975,6 +1033,9 @@ export async function transitionQuestionStatus(
     patch.verified_by = null;
     patch.verified_at = null;
   } else if (nextStatus === 'verified') {
+    patch.verified_by = actor.id;
+    patch.verified_at = nowIso;
+  } else if (nextStatus === 'published' && question.status === 'draft') {
     patch.verified_by = actor.id;
     patch.verified_at = nowIso;
   }
@@ -1009,8 +1070,19 @@ export async function reorderQuestionsByIds(
   activityId: string,
   orderedIds: string[],
 ): Promise<ContentServiceResult> {
-  if (!(await canActorEditContent(adminClient, actor))) {
-    return { ok: false, error: QUESTION_PERMISSION_ERROR };
+  const { data: activity } = await adminClient
+    .from('activities')
+    .select('id, unit_id')
+    .eq('id', activityId)
+    .maybeSingle();
+
+  if (!activity) {
+    return { ok: false, error: 'Aktivitas kuis tidak ditemukan.' };
+  }
+
+  const ownerPerm = await canActorEditUnitById(adminClient, actor, activity.unit_id);
+  if (!ownerPerm.ok) {
+    return ownerPerm;
   }
 
   const uniqueOrderedIds = [...new Set(orderedIds)];
@@ -1077,9 +1149,21 @@ export async function bulkTransitionQuestions(
   activityId: string,
   questionIds: string[],
   nextStatus: ContentStatus,
+  options?: { confirmVerification?: boolean },
 ): Promise<BulkTransitionResult> {
-  if (!(await canActorEditContent(adminClient, actor))) {
-    return { ok: false, error: QUESTION_PERMISSION_ERROR };
+  const { data: activity } = await adminClient
+    .from('activities')
+    .select('id, unit_id')
+    .eq('id', activityId)
+    .maybeSingle();
+
+  if (!activity) {
+    return { ok: false, error: 'Aktivitas kuis tidak ditemukan.' };
+  }
+
+  const ownerPerm = await canActorEditUnitById(adminClient, actor, activity.unit_id);
+  if (!ownerPerm.ok) {
+    return ownerPerm;
   }
 
   const uniqueIds = [...new Set(questionIds)];
@@ -1108,6 +1192,7 @@ export async function bulkTransitionQuestions(
       entity: 'question',
       currentStatus: question.status,
       nextStatus,
+      confirmVerification: options?.confirmVerification,
     });
     if (!check.ok) {
       skippedCount += 1;
@@ -1120,6 +1205,9 @@ export async function bulkTransitionQuestions(
       patch.verified_by = null;
       patch.verified_at = null;
     } else if (nextStatus === 'verified') {
+      patch.verified_by = actor.id;
+      patch.verified_at = nowIso;
+    } else if (nextStatus === 'published' && question.status === 'draft') {
       patch.verified_by = actor.id;
       patch.verified_at = nowIso;
     }

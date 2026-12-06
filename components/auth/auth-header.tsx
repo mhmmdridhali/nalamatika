@@ -21,7 +21,12 @@ export function AuthHeader({ initialTheme }: AuthHeaderProps) {
           className="group inline-flex min-h-[44px] shrink-0 items-center rounded-[12px] px-1"
           aria-label="Beranda Nalamatika"
         >
-          <NalamatikaLogo size="md" dualTone />
+          <span className="sm:hidden">
+            <NalamatikaLogo size="sm" dualTone />
+          </span>
+          <span className="hidden sm:inline-flex">
+            <NalamatikaLogo size="md" dualTone />
+          </span>
         </Link>
 
         <div className="flex shrink-0 items-center gap-2">

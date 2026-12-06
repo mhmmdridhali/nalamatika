@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState, useTransition } from 'react';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import {
   ArrowLeft,
   BookOpen,
@@ -20,8 +20,11 @@ import {
 } from 'lucide-react';
 import { ReportPdfDialog } from '@/components/teacher/report-pdf-dialog';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { MasteryIndicatorsRow } from '@/components/ui/mastery-indicators';
+import { SelectField } from '@/components/ui/select-field';
 import { StatusBanner } from '@/components/ui/status-banner';
+import { TextareaField } from '@/components/ui/textarea-field';
 import { useToast } from '@/components/ui/toast-provider';
 import {
   createRecommendationAction,
@@ -171,34 +174,21 @@ function EssayReviewCard({
           </div>
         </fieldset>
 
-        <div className="space-y-1">
-          <label
-            htmlFor={`essay-comment-${essay.answerId}`}
-            className="block text-xs font-semibold text-[var(--ink)]"
-          >
-            Komentar pembinaan untuk siswa
-          </label>
-          <textarea
-            id={`essay-comment-${essay.answerId}`}
-            rows={2}
-            maxLength={1000}
-            value={comment}
-            onChange={(event) => setComment(event.target.value)}
-            placeholder="Berikan umpan balik yang membangun..."
-            className="min-h-[68px] w-full rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--ink)] placeholder:text-[var(--ink-muted)] sm:text-sm"
-          />
-        </div>
+        <TextareaField
+          id={`essay-comment-${essay.answerId}`}
+          label="Komentar pembinaan untuk siswa"
+          rows={2}
+          maxLength={1000}
+          showCount={true}
+          value={comment}
+          onChange={(event) => setComment(event.target.value)}
+          placeholder="Berikan umpan balik yang membangun..."
+        />
 
         {error && <StatusBanner tone="bad">{error}</StatusBanner>}
 
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <Button
-            type="submit"
-            variant="primary"
-            size="sm"
-            className="!min-h-[36px] !px-3.5 !text-xs sm:!text-sm"
-            loading={isPending}
-          >
+          <Button type="submit" variant="primary" size="xs" loading={isPending}>
             <Send size={14} strokeWidth={1.85} aria-hidden="true" />
             <span>
               {essay.reviewStatus === 'reviewed' ? 'Perbarui penilaian' : 'Simpan penilaian'}
@@ -235,6 +225,12 @@ export function StudentDetailView({
   const [recLevel, setRecLevel] = useState<'ALL' | MasteryLevelCode>('ALL');
   const [recNote, setRecNote] = useState('');
   const [noteBody, setNoteBody] = useState('');
+  const [noteError, setNoteError] = useState<string | null>(null);
+  const [pendingRevokeUnlock, setPendingRevokeUnlock] = useState<{
+    id: string;
+    unitCode: string;
+    levelLabel: string;
+  } | null>(null);
 
   // Optimistic hide untuk aksi Undo 5 detik
   const [hiddenNoteIds, setHiddenNoteIds] = useState<string[]>([]);
@@ -379,6 +375,11 @@ export function StudentDetailView({
 
   function handleSavePrivateNote(event: React.FormEvent) {
     event.preventDefault();
+    if (noteBody.trim().length === 0) {
+      setNoteError('Catatan pribadi tidak boleh kosong.');
+      return;
+    }
+    setNoteError(null);
     startTransition(async () => {
       const result = await saveTeacherNoteAction({
         studentId: detail.student.id,
@@ -431,13 +432,7 @@ export function StudentDetailView({
             <span>{copy.backToList}</span>
           </Link>
 
-          <Button
-            type="button"
-            variant="primary"
-            size="sm"
-            className="!min-h-[38px] !px-3.5 !text-xs sm:!text-sm"
-            onClick={() => setReportOpen(true)}
-          >
+          <Button type="button" variant="primary" size="xs" onClick={() => setReportOpen(true)}>
             <FileDown size={15} strokeWidth={1.85} aria-hidden="true" />
             <span>{copy.reportButton}</span>
           </Button>
@@ -452,13 +447,7 @@ export function StudentDetailView({
             <span>Buka halaman penuh</span>
           </Link>
 
-          <Button
-            type="button"
-            variant="primary"
-            size="sm"
-            className="!min-h-[36px] !px-3.5 !text-xs sm:!text-sm"
-            onClick={() => setReportOpen(true)}
-          >
+          <Button type="button" variant="primary" size="xs" onClick={() => setReportOpen(true)}>
             <FileDown size={15} strokeWidth={1.85} aria-hidden="true" />
             <span>{copy.reportButton}</span>
           </Button>
@@ -549,7 +538,7 @@ export function StudentDetailView({
               ].join(' ')}
             >
               {selected && (
-                <motion.span
+                <m.span
                   layoutId={layoutId}
                   transition={{ type: 'spring', stiffness: 420, damping: 32 }}
                   aria-hidden="true"
@@ -582,74 +571,48 @@ export function StudentDetailView({
             </h2>
             <form onSubmit={handleCreateRecommendation} className="mt-3 space-y-2.5">
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                <div className="space-y-1">
-                  <label
-                    htmlFor="rec-unit-select"
-                    className="block text-xs font-semibold text-[var(--ink)]"
-                  >
-                    Bab belajar
-                  </label>
-                  <select
-                    id="rec-unit-select"
-                    value={recUnitId}
-                    onChange={(event) => setRecUnitId(event.target.value)}
-                    className="min-h-[38px] w-full rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-1.5 text-xs text-[var(--ink)] sm:text-sm"
-                  >
-                    {detail.unitRows.map((unit) => (
-                      <option key={unit.unitId} value={unit.unitId}>
-                        {unit.code} · {unit.title}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <SelectField
+                  id="rec-unit-select"
+                  label="Bab belajar"
+                  fieldSize="compact"
+                  value={recUnitId}
+                  onChange={(event) => setRecUnitId(event.target.value)}
+                >
+                  {detail.unitRows.map((unit) => (
+                    <option key={unit.unitId} value={unit.unitId}>
+                      {unit.code} · {unit.title}
+                    </option>
+                  ))}
+                </SelectField>
 
-                <div className="space-y-1">
-                  <label
-                    htmlFor="rec-level-select"
-                    className="block text-xs font-semibold text-[var(--ink)]"
-                  >
-                    Target level (opsional)
-                  </label>
-                  <select
-                    id="rec-level-select"
-                    value={recLevel}
-                    onChange={(event) =>
-                      setRecLevel(event.target.value as 'ALL' | MasteryLevelCode)
-                    }
-                    className="min-h-[38px] w-full rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-1.5 text-xs text-[var(--ink)] sm:text-sm"
-                  >
-                    <option value="ALL">Seluruh bab</option>
-                    {MASTERY_LEVEL_ORDER.map((lvl) => (
-                      <option key={lvl} value={lvl}>
-                        {MASTERY_LEVEL_META[lvl].fullLabel}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <SelectField
+                  id="rec-level-select"
+                  label="Target level (opsional)"
+                  fieldSize="compact"
+                  value={recLevel}
+                  onChange={(event) => setRecLevel(event.target.value as 'ALL' | MasteryLevelCode)}
+                >
+                  <option value="ALL">Seluruh bab</option>
+                  {MASTERY_LEVEL_ORDER.map((lvl) => (
+                    <option key={lvl} value={lvl}>
+                      {MASTERY_LEVEL_META[lvl].fullLabel}
+                    </option>
+                  ))}
+                </SelectField>
               </div>
 
-              <div className="space-y-1">
-                <label htmlFor="rec-note" className="block text-xs font-semibold text-[var(--ink)]">
-                  Catatan arahan untuk siswa
-                </label>
-                <textarea
-                  id="rec-note"
-                  rows={2}
-                  maxLength={400}
-                  value={recNote}
-                  onChange={(event) => setRecNote(event.target.value)}
-                  placeholder="Contoh: Ulangi sifat pangkat negatif sebelum melanjutkan ke Level 2."
-                  className="min-h-[68px] w-full rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--ink)] placeholder:text-[var(--ink-muted)] sm:text-sm"
-                />
-              </div>
+              <TextareaField
+                id="rec-note"
+                label="Catatan arahan untuk siswa"
+                rows={2}
+                maxLength={400}
+                showCount={true}
+                value={recNote}
+                onChange={(event) => setRecNote(event.target.value)}
+                placeholder="Contoh: Ulangi sifat pangkat negatif sebelum melanjutkan ke Level 2."
+              />
 
-              <Button
-                type="submit"
-                variant="primary"
-                size="sm"
-                className="!min-h-[36px] !px-3.5 !text-xs sm:!text-sm"
-                loading={isPending}
-              >
+              <Button type="submit" variant="primary" size="xs" loading={isPending}>
                 <Plus size={15} strokeWidth={1.9} aria-hidden="true" />
                 <span>Kirim rekomendasi</span>
               </Button>
@@ -838,7 +801,13 @@ export function StudentDetailView({
                               key={ind.level}
                               type="button"
                               disabled={isPending}
-                              onClick={() => handleRevokeUnlock(manualUnlock.id)}
+                              onClick={() =>
+                                setPendingRevokeUnlock({
+                                  id: manualUnlock.id,
+                                  unitCode: unit.code,
+                                  levelLabel: MASTERY_LEVEL_META[ind.level].fullLabel,
+                                })
+                              }
                               className="inline-flex min-h-[30px] items-center gap-1 rounded-[8px] border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--bad-soft)]"
                             >
                               <LockOpen
@@ -969,7 +938,7 @@ export function StudentDetailView({
                           )
                         </span>
                       ) : (
-                        <span className="rounded-full bg-[var(--gold-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--on-gold)]">
+                        <span className="rounded-full bg-[var(--gold-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--lvl-2-fg)]">
                           Sedang berlangsung
                         </span>
                       )}
@@ -995,31 +964,22 @@ export function StudentDetailView({
           </div>
 
           <form onSubmit={handleSavePrivateNote} className="space-y-2.5">
-            <div className="space-y-1">
-              <label
-                htmlFor="teacher-private-note"
-                className="block text-xs font-semibold text-[var(--ink)]"
-              >
-                Tambah catatan pribadi guru
-              </label>
-              <textarea
-                id="teacher-private-note"
-                rows={3}
-                maxLength={2000}
-                value={noteBody}
-                onChange={(event) => setNoteBody(event.target.value)}
-                placeholder="Catat observasi belajar siswa untuk referensi pribadi Anda..."
-                className="min-h-[76px] w-full rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--ink)] placeholder:text-[var(--ink-muted)] sm:text-sm"
-              />
-            </div>
+            <TextareaField
+              id="teacher-private-note"
+              label="Tambah catatan pribadi guru"
+              rows={3}
+              maxLength={2000}
+              showCount={true}
+              value={noteBody}
+              error={noteError ?? undefined}
+              onChange={(event) => {
+                setNoteBody(event.target.value);
+                if (noteError) setNoteError(null);
+              }}
+              placeholder="Catat observasi belajar siswa untuk referensi pribadi Anda..."
+            />
 
-            <Button
-              type="submit"
-              variant="primary"
-              size="sm"
-              className="!min-h-[36px] !px-3.5 !text-xs sm:!text-sm"
-              loading={isPending}
-            >
+            <Button type="submit" variant="primary" size="xs" loading={isPending}>
               <Plus size={15} strokeWidth={1.9} aria-hidden="true" />
               <span>Simpan catatan pribadi</span>
             </Button>
@@ -1055,6 +1015,27 @@ export function StudentDetailView({
           )}
         </section>
       )}
+
+      <ConfirmDialog
+        open={Boolean(pendingRevokeUnlock)}
+        title="Cabut akses level manual?"
+        description={
+          pendingRevokeUnlock
+            ? `Siswa tidak lagi memiliki akses lompat ke ${pendingRevokeUnlock.levelLabel} pada bab ${pendingRevokeUnlock.unitCode} kecuali sudah menuntaskan level sebelumnya.`
+            : ''
+        }
+        confirmLabel="Cabut akses"
+        cancelLabel="Batal"
+        destructive={true}
+        loading={isPending}
+        onCancel={() => setPendingRevokeUnlock(null)}
+        onConfirm={() => {
+          if (!pendingRevokeUnlock) return;
+          const targetId = pendingRevokeUnlock.id;
+          setPendingRevokeUnlock(null);
+          handleRevokeUnlock(targetId);
+        }}
+      />
 
       <ReportPdfDialog
         open={reportOpen}

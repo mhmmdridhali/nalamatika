@@ -199,7 +199,7 @@ function main() {
       .split('|')
       .map((v) => Number(v.trim()));
 
-    if (tablesCount !== 27 || unitsCount !== 28 || settingsCount !== 5 || heartbeatCount !== 1) {
+    if (tablesCount !== 29 || unitsCount !== 28 || settingsCount !== 5 || heartbeatCount !== 1) {
       throw new Error(
         `Verifikasi data pasca-pemulihan tidak sesuai: tables=${tablesCount}, units=${unitsCount}, app_settings=${settingsCount}, heartbeat=${heartbeatCount}`,
       );

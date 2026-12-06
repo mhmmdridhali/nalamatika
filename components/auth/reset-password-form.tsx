@@ -15,6 +15,8 @@ const INITIAL_STATE: AuthActionState = { ok: false };
 export function ResetPasswordForm({ redirectTarget }: { redirectTarget: string }) {
   const router = useRouter();
   const { toast } = useToast();
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [state, action, pending] = useActionState(updatePasswordAction, INITIAL_STATE);
 
@@ -58,6 +60,8 @@ export function ResetPasswordForm({ redirectTarget }: { redirectTarget: string }
         label={APP_COPY.auth.newPasswordLabel}
         helperText={APP_COPY.auth.passwordHelpSignUp}
         autoComplete="new-password"
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
         required
         error={state.fieldErrors?.password}
         trailingAction={toggleButton}
@@ -69,11 +73,20 @@ export function ResetPasswordForm({ redirectTarget }: { redirectTarget: string }
         type={showPassword ? 'text' : 'password'}
         label={APP_COPY.auth.newPasswordConfirmLabel}
         autoComplete="new-password"
+        value={confirmPassword}
+        onChange={(e) => setConfirmPassword(e.target.value)}
         required
         error={state.fieldErrors?.confirmPassword}
       />
 
-      <Button type="submit" variant="primary" fullWidth loading={pending}>
+      <Button
+        type="submit"
+        variant="primary"
+        fullWidth
+        disabled={pending || state.ok}
+        loading={pending || state.ok}
+        loadingText={state.ok ? 'Mengalihkan...' : undefined}
+      >
         {APP_COPY.auth.newPasswordSubmit}
       </Button>
     </form>

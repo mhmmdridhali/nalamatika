@@ -78,15 +78,14 @@ export function InteractiveCatalog({ units, initialGrade }: InteractiveCatalogPr
     <div className="space-y-6">
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         {/* Filter segmen kelas */}
-        <div role="tablist" aria-label="Filter kelas katalog bab" className="flex flex-wrap gap-2">
+        <div role="group" aria-label="Filter kelas katalog bab" className="flex flex-wrap gap-2">
           {GRADE_OPTIONS.map((opt) => {
             const active = selectedGrade === opt.value;
             return (
               <button
                 key={String(opt.value)}
                 type="button"
-                role="tab"
-                aria-selected={active}
+                aria-pressed={active}
                 onClick={() => handleSelectGrade(opt.value)}
                 className={[
                   'inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border px-4 text-sm font-semibold transition-all duration-150 ease-[var(--ease-out)] active:scale-[0.98]',
@@ -120,19 +119,22 @@ export function InteractiveCatalog({ units, initialGrade }: InteractiveCatalogPr
             className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[var(--ink-muted)]"
           />
           <input
+            id="catalog-search"
+            name="catalogSearch"
             type="search"
+            autoComplete="off"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Cari bab, misal: Eksponen atau X-01"
             aria-label="Cari judul atau kode bab"
-            className="min-h-[44px] w-full rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] py-2 pr-10 pl-10 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--forest)]"
+            className="min-h-[44px] w-full rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] py-2 pr-11 pl-10 text-base text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--forest)] sm:text-sm"
           />
           {query && (
             <button
               type="button"
               onClick={() => setQuery('')}
               aria-label="Hapus kata pencarian"
-              className="absolute top-1/2 right-1.5 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-[8px] text-[var(--ink-muted)] hover:bg-[var(--surface-soft)] hover:text-[var(--ink)]"
+              className="absolute top-1/2 right-1 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-[8px] text-[var(--ink-muted)] hover:bg-[var(--surface-soft)] hover:text-[var(--ink)]"
             >
               <X size={15} strokeWidth={2} aria-hidden="true" />
             </button>
@@ -151,7 +153,7 @@ export function InteractiveCatalog({ units, initialGrade }: InteractiveCatalogPr
               <p className="text-[var(--ink-muted)]">
                 {units.length === 0
                   ? 'Guru sedang menyiapkan bab terbuka pertama. Nanti materi yang sudah terbit langsung muncul di sini.'
-                  : 'Coba ubah kata kunci pencarian atau pilih tab Semua untuk melihat semua bab yang tersedia.'}
+                  : 'Coba ubah kata kunci pencarian atau pilih filter Semua untuk melihat semua bab yang tersedia.'}
               </p>
             </SpeechBubble>
             {units.length > 0 && (

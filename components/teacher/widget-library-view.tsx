@@ -8,9 +8,12 @@ import {
   ChevronLeft,
   ChevronRight,
   Eye,
+  RotateCcw,
   Search,
   SlidersHorizontal,
+  X,
 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
 import {
   getWidgetUnitOptions,
@@ -58,12 +61,20 @@ export function WidgetLibraryView() {
   const endIdx = Math.min(startIdx + PAGE_SIZE, filteredWidgets.length);
   const paginatedWidgets = filteredWidgets.slice(startIdx, endIdx);
 
+  const hasActiveFilter = searchQuery.trim().length > 0 || unitFilter !== 'all';
+
+  function resetFilters() {
+    setSearchQuery('');
+    setUnitFilter('all');
+    setCurrentPage(1);
+  }
+
   return (
     <div className="space-y-5">
       {/* Bar filter ringkas: pencarian + dropdown bab */}
       <section
         aria-label="Filter pustaka widget"
-        className="flex flex-col gap-3 rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-3.5 sm:flex-row sm:items-center sm:p-4"
+        className="flex flex-col gap-2.5 rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-3.5 sm:flex-row sm:items-center sm:justify-between lg:flex-nowrap sm:p-4"
       >
         <div className="relative flex-1">
           <Search
@@ -73,7 +84,10 @@ export function WidgetLibraryView() {
             className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[var(--ink-muted)]"
           />
           <input
+            id="widget-library-search"
+            name="widgetSearch"
             type="search"
+            autoComplete="off"
             value={searchQuery}
             onChange={(e) => {
               setSearchQuery(e.target.value);
@@ -81,19 +95,34 @@ export function WidgetLibraryView() {
             }}
             placeholder="Cari judul, topik, atau fitur widget..."
             aria-label="Cari widget di pustaka"
-            className="min-h-[44px] w-full rounded-[12px] border border-[var(--line-strong)] bg-[var(--paper)] pr-3 pl-9 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)]"
+            className="min-h-[40px] w-full rounded-[11px] border border-[var(--line-strong)] bg-[var(--paper)] pr-11 pl-9 text-base text-[var(--ink)] placeholder:text-[var(--ink-muted)] sm:text-sm"
           />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery('');
+                setCurrentPage(1);
+              }}
+              aria-label="Hapus pencarian widget"
+              className="absolute top-1/2 right-1 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-[8px] text-[var(--ink-muted)] transition-colors hover:bg-[var(--surface-soft)] hover:text-[var(--ink)]"
+            >
+              <X size={15} strokeWidth={1.85} aria-hidden="true" />
+            </button>
+          )}
         </div>
 
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 lg:shrink-0">
           <select
+            id="widget-library-unit-filter"
+            name="widgetUnitFilter"
             value={unitFilter}
             onChange={(e) => {
               setUnitFilter(e.target.value);
               setCurrentPage(1);
             }}
             aria-label="Filter berdasarkan bab"
-            className="h-[44px] w-full rounded-[12px] border border-[var(--line-strong)] bg-[var(--paper)] px-3 py-2 text-sm font-semibold text-[var(--ink)] sm:w-[195px]"
+            className="min-h-[40px] w-full rounded-[11px] border border-[var(--line-strong)] bg-[var(--paper)] px-3 text-base font-semibold text-[var(--ink)] sm:w-[200px] sm:text-sm"
           >
             <option value="all">Semua bab ({widgetList.length})</option>
             {unitOptions.map((opt) => (
@@ -102,6 +131,13 @@ export function WidgetLibraryView() {
               </option>
             ))}
           </select>
+
+          {hasActiveFilter && (
+            <Button type="button" variant="tertiary" size="xs" onClick={resetFilters}>
+              <RotateCcw size={13} strokeWidth={1.85} aria-hidden="true" />
+              <span>Reset filter</span>
+            </Button>
+          )}
 
           <span className="tabular-nums shrink-0 text-xs font-semibold text-[var(--ink-muted)]">
             {filteredWidgets.length} dari {widgetList.length} widget
@@ -118,6 +154,14 @@ export function WidgetLibraryView() {
           <p className="mt-1 text-sm text-[var(--ink-muted)]">
             Ubah kata kunci pencarian atau pilih &ldquo;Semua bab&rdquo; pada dropdown filter.
           </p>
+          {hasActiveFilter && (
+            <div className="mt-4 flex justify-center">
+              <Button type="button" variant="secondary" size="sm" onClick={resetFilters}>
+                <RotateCcw size={14} strokeWidth={1.85} aria-hidden="true" />
+                <span>Reset filter</span>
+              </Button>
+            </div>
+          )}
         </div>
       ) : (
         <div className="space-y-4">
@@ -149,27 +193,29 @@ export function WidgetLibraryView() {
                   </div>
                 </div>
 
-                <button
+                <Button
                   type="button"
+                  variant="secondary"
+                  size="sm"
+                  fullWidth
                   onClick={() => setActiveWidget(item)}
-                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[12px] border-b-2 border-[var(--forest-press)] bg-[var(--forest)] px-4 text-sm font-semibold text-[var(--on-forest)] transition-colors duration-150 hover:bg-[var(--forest-press)] active:translate-y-px motion-reduce:transition-none"
                 >
                   <Eye size={16} strokeWidth={1.75} aria-hidden="true" />
                   <span>Coba &amp; lihat detail</span>
-                </button>
+                </Button>
               </article>
             ))}
           </div>
 
-          <nav
-            aria-label="Navigasi halaman pustaka widget"
-            className="flex flex-col items-center justify-between gap-3 rounded-[16px] border border-[var(--line)] bg-[var(--surface)] px-4 py-3 sm:flex-row"
-          >
-            <p className="tabular-nums text-xs font-semibold text-[var(--ink-muted)]">
-              Menampilkan {startIdx + 1}–{endIdx} dari {filteredWidgets.length} widget
-            </p>
+          {totalPages > 1 && (
+            <nav
+              aria-label="Navigasi halaman pustaka widget"
+              className="flex flex-col items-center justify-between gap-3 rounded-[16px] border border-[var(--line)] bg-[var(--surface)] px-4 py-3 sm:flex-row"
+            >
+              <p className="tabular-nums text-xs font-semibold text-[var(--ink-muted)]">
+                Menampilkan {startIdx + 1}–{endIdx} dari {filteredWidgets.length} widget
+              </p>
 
-            {totalPages > 1 && (
               <div className="flex flex-wrap items-center justify-center gap-1.5">
                 <button
                   type="button"
@@ -212,8 +258,8 @@ export function WidgetLibraryView() {
                   <ChevronRight size={15} strokeWidth={1.75} aria-hidden="true" />
                 </button>
               </div>
-            )}
-          </nav>
+            </nav>
+          )}
         </div>
       )}
 
@@ -237,13 +283,14 @@ export function WidgetLibraryView() {
               <span>Buka manajemen konten</span>
               <ArrowRight size={15} strokeWidth={1.75} aria-hidden="true" />
             </Link>
-            <button
+            <Button
               type="button"
+              variant="secondary"
+              size="sm"
               onClick={() => setActiveWidget(null)}
-              className="inline-flex min-h-[44px] items-center justify-center rounded-[12px] bg-[var(--forest)] px-4 text-sm font-semibold text-[var(--on-forest)] hover:bg-[var(--forest-press)]"
             >
               Tutup
-            </button>
+            </Button>
           </div>
         }
       >

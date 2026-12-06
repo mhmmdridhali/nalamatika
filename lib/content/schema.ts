@@ -1,7 +1,18 @@
 import { z } from 'zod';
+import {
+  CONTENT_SCHEMA_VERSION,
+  createEmptyContentDocument,
+  inlineNodesFromText,
+  inlineNodesToPlainText,
+} from '@/lib/content/types';
 import { containsRawHtmlOrScript, normalizeLatexNotation } from '@/lib/math/latex';
 
-export const CONTENT_SCHEMA_VERSION = 1 as const;
+export {
+  CONTENT_SCHEMA_VERSION,
+  createEmptyContentDocument,
+  inlineNodesFromText,
+  inlineNodesToPlainText,
+};
 
 const safeTextString = (maxLen = 4000) =>
   z
@@ -172,13 +183,6 @@ export const safeVideoUrlSchema = z
     message: 'URL video mengandung karakter tidak aman.',
   });
 
-export function createEmptyContentDocument(): ContentDocument {
-  return {
-    version: CONTENT_SCHEMA_VERSION,
-    blocks: [],
-  };
-}
-
 /**
  * Mengurai `content_json` / `stem_json` / `explanation_json` menjadi ContentDocument v1.
  * Juga menoleransi format uji sederhana `{ blocks: [{ type: 'paragraph', text: '...' }] }` dari seed/tes M1.
@@ -221,17 +225,6 @@ export function parseContentDocument(input: unknown): ContentDocument | null {
   }
 
   return null;
-}
-
-export function inlineNodesFromText(text: string): InlineNode[] {
-  return [{ type: 'text', text }];
-}
-
-export function inlineNodesToPlainText(nodes: InlineNode[]): string {
-  return nodes
-    .map((node) => (node.type === 'text' ? node.text : node.latex))
-    .join('')
-    .trim();
 }
 
 /**

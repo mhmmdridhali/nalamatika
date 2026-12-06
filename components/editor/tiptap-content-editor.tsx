@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bold,
   BookMarked,
-  Calculator,
+  ChevronDown,
   Heading2,
   Heading3,
   ImagePlus,
@@ -15,8 +15,11 @@ import {
   List,
   ListOrdered,
   Minus,
+  Plus,
   Redo2,
+  Sigma,
   SlidersHorizontal,
+  SquareFunction,
   Table2,
   Undo2,
 } from 'lucide-react';
@@ -36,7 +39,7 @@ import {
   contentDocumentToTipTapDoc,
   tipTapDocToContentDocument,
 } from '@/lib/content/tiptap-adapter';
-import type { ContentDocument } from '@/lib/content/schema';
+import type { ContentDocument } from '@/lib/content/types';
 
 export interface TipTapContentEditorProps {
   value: ContentDocument;
@@ -59,11 +62,33 @@ export function TipTapContentEditor({
 }: TipTapContentEditorProps) {
   const [mathModal, setMathModal] = useState<OpenMathModalRequest | null>(null);
   const [parseWarning, setParseWarning] = useState<string | null>(null);
+  const [insertMenuOpen, setInsertMenuOpen] = useState(false);
+  const insertMenuRef = useRef<HTMLDivElement | null>(null);
   const onChangeRef = useRef(onChange);
 
   useEffect(() => {
     onChangeRef.current = onChange;
   }, [onChange]);
+
+  useEffect(() => {
+    if (!insertMenuOpen) return;
+    function handleOutsideClick(event: MouseEvent) {
+      if (insertMenuRef.current && !insertMenuRef.current.contains(event.target as Node)) {
+        setInsertMenuOpen(false);
+      }
+    }
+    function handleEsc(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setInsertMenuOpen(false);
+      }
+    }
+    window.addEventListener('mousedown', handleOutsideClick);
+    window.addEventListener('keydown', handleEsc);
+    return () => {
+      window.removeEventListener('mousedown', handleOutsideClick);
+      window.removeEventListener('keydown', handleEsc);
+    };
+  }, [insertMenuOpen]);
 
   const initialDoc = useMemo(() => contentDocumentToTipTapDoc(value), [value]);
 
@@ -154,7 +179,7 @@ export function TipTapContentEditor({
 
   return (
     <EditorMathRequestContext.Provider value={openMathModal}>
-      <div className="rounded-[16px] border border-[var(--line-strong)] bg-[var(--surface)]">
+      <div className="rounded-[16px] border border-[var(--line-strong)] bg-[var(--surface)] transition-colors focus-within:border-[var(--forest)] focus-within:ring-2 focus-within:ring-[var(--forest)]/25">
         <EditorContent editor={editor} />
 
         {parseWarning && (
@@ -163,7 +188,7 @@ export function TipTapContentEditor({
           </p>
         )}
 
-        {/* Bilah alat visual melekat bawah (Design.md G6) */}
+        {/* Bilah alat visual melekat bawah yang ringkas untuk desktop & mobile */}
         {!disabled && editor && (
           <div
             role="toolbar"
@@ -186,26 +211,6 @@ export function TipTapContentEditor({
               <Italic size={16} strokeWidth={1.75} aria-hidden="true" />
             </ToolbarButton>
 
-            {mode === 'activity' && (
-              <>
-                <ToolbarButton
-                  active={editor.isActive('heading', { level: 2 })}
-                  label="Judul H2"
-                  onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
-                >
-                  <Heading2 size={16} strokeWidth={1.75} aria-hidden="true" />
-                </ToolbarButton>
-
-                <ToolbarButton
-                  active={editor.isActive('heading', { level: 3 })}
-                  label="Subjudul H3"
-                  onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
-                >
-                  <Heading3 size={16} strokeWidth={1.75} aria-hidden="true" />
-                </ToolbarButton>
-              </>
-            )}
-
             <ToolbarButton
               active={editor.isActive('bulletList')}
               label="Daftar poin"
@@ -223,155 +228,208 @@ export function TipTapContentEditor({
             </ToolbarButton>
 
             <ToolbarButton
-              active={false}
-              label="Rumus"
+              label="Rumus sebaris"
               textLabel="Rumus"
               highlight
               onClick={insertInlineMathFromToolbar}
             >
-              <Calculator size={16} strokeWidth={1.75} aria-hidden="true" />
+              <Sigma size={16} strokeWidth={1.85} aria-hidden="true" />
             </ToolbarButton>
 
-            <ToolbarButton
-              active={false}
-              label="Blok rumus"
-              textLabel="Blok rumus"
-              onClick={insertMathBlockFromToolbar}
-            >
-              <Calculator size={15} strokeWidth={1.75} aria-hidden="true" />
-            </ToolbarButton>
-
-            <ToolbarButton
-              active={false}
-              label="Gambar"
-              textLabel="Gambar"
-              onClick={() =>
-                editor
-                  .chain()
-                  .focus()
-                  .insertContent({
-                    type: 'imageBlock',
-                    attrs: { asset_id: '', alt: 'Ilustrasi materi', caption: null },
-                  })
-                  .run()
-              }
-            >
-              <ImagePlus size={16} strokeWidth={1.75} aria-hidden="true" />
-            </ToolbarButton>
-
-            {mode === 'activity' && (
-              <>
-                <ToolbarButton
-                  active={false}
-                  label="Tip / Catatan"
-                  textLabel="Tip"
-                  onClick={() =>
-                    editor
-                      .chain()
-                      .focus()
-                      .insertContent({
-                        type: 'calloutBlock',
-                        attrs: {
-                          variant: 'tip',
-                          title: 'Tips cepat',
-                          content: [[{ type: 'text', text: 'Tuliskan ringkasan di sini.' }]],
-                        },
-                      })
-                      .run()
+            {/* Menu Sisipkan terpadat agar toolbar tidak menutupi layar ketik HP */}
+            <div ref={insertMenuRef} className="relative">
+              <button
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={insertMenuOpen}
+                onClick={() => setInsertMenuOpen((prev) => !prev)}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--forest-soft)]"
+              >
+                <Plus size={15} strokeWidth={1.9} aria-hidden="true" />
+                <span>Sisipkan</span>
+                <ChevronDown
+                  size={14}
+                  strokeWidth={1.9}
+                  aria-hidden="true"
+                  className={
+                    insertMenuOpen ? 'rotate-180 transition-transform' : 'transition-transform'
                   }
-                >
-                  <Lightbulb size={16} strokeWidth={1.75} aria-hidden="true" />
-                </ToolbarButton>
+                />
+              </button>
 
-                <ToolbarButton
-                  active={false}
-                  label="Contoh terbimbing"
-                  textLabel="Contoh"
-                  onClick={() =>
-                    editor
-                      .chain()
-                      .focus()
-                      .insertContent({
-                        type: 'exampleBlock',
-                        attrs: {
-                          title: 'Contoh terbimbing',
-                          problem: null,
-                          steps: [
-                            {
-                              content: [{ type: 'text', text: 'Langkah penyelesaian pertama.' }],
-                              reason: 'Alasan pemilihan strategi ini.',
-                            },
-                          ],
-                          common_mistake: null,
-                        },
-                      })
-                      .run()
-                  }
+              {insertMenuOpen && (
+                <div
+                  role="menu"
+                  aria-label="Pilihan blok yang dapat disisipkan"
+                  className="animate-nala-pop-in absolute bottom-full left-0 z-30 mb-2 w-56 rounded-[14px] border border-[var(--line-strong)] bg-[var(--surface)] p-1.5 shadow-[var(--shadow-md)]"
                 >
-                  <BookMarked size={16} strokeWidth={1.75} aria-hidden="true" />
-                </ToolbarButton>
+                  {mode === 'activity' && (
+                    <>
+                      <InsertMenuItem
+                        active={editor.isActive('heading', { level: 2 })}
+                        label="Judul H2"
+                        onClick={() => {
+                          setInsertMenuOpen(false);
+                          editor.chain().focus().toggleHeading({ level: 2 }).run();
+                        }}
+                      >
+                        <Heading2 size={15} strokeWidth={1.8} aria-hidden="true" />
+                      </InsertMenuItem>
+                      <InsertMenuItem
+                        active={editor.isActive('heading', { level: 3 })}
+                        label="Subjudul H3"
+                        onClick={() => {
+                          setInsertMenuOpen(false);
+                          editor.chain().focus().toggleHeading({ level: 3 }).run();
+                        }}
+                      >
+                        <Heading3 size={15} strokeWidth={1.8} aria-hidden="true" />
+                      </InsertMenuItem>
+                    </>
+                  )}
 
-                <ToolbarButton
-                  active={false}
-                  label="Tabel"
-                  textLabel="Tabel"
-                  onClick={() =>
-                    editor
-                      .chain()
-                      .focus()
-                      .insertContent({
-                        type: 'tableBlock',
-                        attrs: {
-                          caption: null,
-                          headers: [
-                            [{ type: 'text', text: 'Kolom 1' }],
-                            [{ type: 'text', text: 'Kolom 2' }],
-                          ],
-                          rows: [
-                            [
-                              [{ type: 'text', text: 'Nilai 1' }],
-                              [{ type: 'text', text: 'Nilai 2' }],
-                            ],
-                          ],
-                        },
-                      })
-                      .run()
-                  }
-                >
-                  <Table2 size={16} strokeWidth={1.75} aria-hidden="true" />
-                </ToolbarButton>
+                  <InsertMenuItem
+                    label="Blok rumus"
+                    onClick={() => {
+                      setInsertMenuOpen(false);
+                      insertMathBlockFromToolbar();
+                    }}
+                  >
+                    <SquareFunction size={15} strokeWidth={1.8} aria-hidden="true" />
+                  </InsertMenuItem>
 
-                <ToolbarButton
-                  active={false}
-                  label="Widget interaktif"
-                  textLabel="Widget"
-                  onClick={() =>
-                    editor
-                      .chain()
-                      .focus()
-                      .insertContent({
-                        type: 'widgetBlock',
-                        attrs: { widget_key: 'exponent-growth-explorer', params: null },
-                      })
-                      .run()
-                  }
-                >
-                  <SlidersHorizontal size={16} strokeWidth={1.75} aria-hidden="true" />
-                </ToolbarButton>
+                  <InsertMenuItem
+                    label="Gambar materi"
+                    onClick={() => {
+                      setInsertMenuOpen(false);
+                      editor
+                        .chain()
+                        .focus()
+                        .insertContent({
+                          type: 'imageBlock',
+                          attrs: { asset_id: '', alt: 'Ilustrasi materi', caption: null },
+                        })
+                        .run();
+                    }}
+                  >
+                    <ImagePlus size={15} strokeWidth={1.8} aria-hidden="true" />
+                  </InsertMenuItem>
 
-                <ToolbarButton
-                  active={false}
-                  label="Garis pemisah"
-                  onClick={() => editor.chain().focus().setHorizontalRule().run()}
-                >
-                  <Minus size={16} strokeWidth={1.75} aria-hidden="true" />
-                </ToolbarButton>
-              </>
-            )}
+                  {mode === 'activity' && (
+                    <>
+                      <InsertMenuItem
+                        label="Tip / Catatan khusus"
+                        onClick={() => {
+                          setInsertMenuOpen(false);
+                          editor
+                            .chain()
+                            .focus()
+                            .insertContent({
+                              type: 'calloutBlock',
+                              attrs: {
+                                variant: 'tip',
+                                title: 'Tips cepat',
+                                content: [[{ type: 'text', text: 'Tuliskan ringkasan di sini.' }]],
+                              },
+                            })
+                            .run();
+                        }}
+                      >
+                        <Lightbulb size={15} strokeWidth={1.8} aria-hidden="true" />
+                      </InsertMenuItem>
+
+                      <InsertMenuItem
+                        label="Contoh terbimbing"
+                        onClick={() => {
+                          setInsertMenuOpen(false);
+                          editor
+                            .chain()
+                            .focus()
+                            .insertContent({
+                              type: 'exampleBlock',
+                              attrs: {
+                                title: 'Contoh terbimbing',
+                                problem: null,
+                                steps: [
+                                  {
+                                    content: [
+                                      { type: 'text', text: 'Langkah penyelesaian pertama.' },
+                                    ],
+                                    reason: 'Alasan pemilihan strategi ini.',
+                                  },
+                                ],
+                                common_mistake: null,
+                              },
+                            })
+                            .run();
+                        }}
+                      >
+                        <BookMarked size={15} strokeWidth={1.8} aria-hidden="true" />
+                      </InsertMenuItem>
+
+                      <InsertMenuItem
+                        label="Tabel terstruktur"
+                        onClick={() => {
+                          setInsertMenuOpen(false);
+                          editor
+                            .chain()
+                            .focus()
+                            .insertContent({
+                              type: 'tableBlock',
+                              attrs: {
+                                caption: null,
+                                headers: [
+                                  [{ type: 'text', text: 'Kolom 1' }],
+                                  [{ type: 'text', text: 'Kolom 2' }],
+                                ],
+                                rows: [
+                                  [
+                                    [{ type: 'text', text: 'Nilai 1' }],
+                                    [{ type: 'text', text: 'Nilai 2' }],
+                                  ],
+                                ],
+                              },
+                            })
+                            .run();
+                        }}
+                      >
+                        <Table2 size={15} strokeWidth={1.8} aria-hidden="true" />
+                      </InsertMenuItem>
+
+                      <InsertMenuItem
+                        label="Widget interaktif"
+                        onClick={() => {
+                          setInsertMenuOpen(false);
+                          editor
+                            .chain()
+                            .focus()
+                            .insertContent({
+                              type: 'widgetBlock',
+                              attrs: { widget_key: 'exponent-growth-explorer', params: null },
+                            })
+                            .run();
+                        }}
+                      >
+                        <SlidersHorizontal size={15} strokeWidth={1.8} aria-hidden="true" />
+                      </InsertMenuItem>
+
+                      <InsertMenuItem
+                        label="Garis pemisah"
+                        onClick={() => {
+                          setInsertMenuOpen(false);
+                          editor.chain().focus().setHorizontalRule().run();
+                        }}
+                      >
+                        <Minus size={15} strokeWidth={1.8} aria-hidden="true" />
+                      </InsertMenuItem>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
 
             <div className="ml-auto flex items-center gap-1">
               <ToolbarButton
-                active={false}
                 disabled={!editor.can().undo()}
                 label="Urungkan"
                 onClick={() => editor.chain().focus().undo().run()}
@@ -379,7 +437,6 @@ export function TipTapContentEditor({
                 <Undo2 size={16} strokeWidth={1.75} aria-hidden="true" />
               </ToolbarButton>
               <ToolbarButton
-                active={false}
                 disabled={!editor.can().redo()}
                 label="Ulangi"
                 onClick={() => editor.chain().focus().redo().run()}
@@ -416,7 +473,7 @@ function ToolbarButton({
   onClick,
   children,
 }: {
-  active: boolean;
+  active?: boolean;
   disabled?: boolean;
   highlight?: boolean;
   label: string;
@@ -430,10 +487,10 @@ function ToolbarButton({
       disabled={disabled}
       onClick={onClick}
       aria-label={label}
-      aria-pressed={active}
+      aria-pressed={typeof active === 'boolean' ? active : undefined}
       title={label}
       className={[
-        'inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-[10px] border px-2.5 text-xs font-semibold transition-colors duration-120 disabled:opacity-40',
+        'inline-flex min-h-[40px] min-w-[40px] items-center justify-center gap-1.5 rounded-[10px] border px-2.5 text-xs font-semibold transition-colors duration-120 disabled:opacity-40',
         active
           ? 'border-[var(--forest)] bg-[var(--forest-soft)] text-[var(--forest)]'
           : highlight
@@ -443,6 +500,35 @@ function ToolbarButton({
     >
       {children}
       {textLabel && <span>{textLabel}</span>}
+    </button>
+  );
+}
+
+function InsertMenuItem({
+  active = false,
+  label,
+  onClick,
+  children,
+}: {
+  active?: boolean;
+  label: string;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      onClick={onClick}
+      className={[
+        'flex min-h-[40px] w-full items-center gap-2.5 rounded-[10px] px-3 text-left text-xs font-semibold transition-colors',
+        active
+          ? 'bg-[var(--forest-soft)] text-[var(--forest)]'
+          : 'text-[var(--ink)] hover:bg-[var(--surface-soft)]',
+      ].join(' ')}
+    >
+      <span className="shrink-0 text-[var(--forest)]">{children}</span>
+      <span>{label}</span>
     </button>
   );
 }

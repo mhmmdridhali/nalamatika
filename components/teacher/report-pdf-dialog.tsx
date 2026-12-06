@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { ArrowLeft, Download, ExternalLink, Eye } from 'lucide-react';
+import { ArrowLeft, Check, Download, ExternalLink, Eye } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
 import { StatusBanner } from '@/components/ui/status-banner';
@@ -55,6 +55,8 @@ export function ReportPdfDialog({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const previewUrlRef = useRef<string | null>(null);
+  const isDateRangeInvalid =
+    preset === 'custom' && Boolean(customStart && customEnd && customStart > customEnd);
 
   function revokePreviewUrl() {
     if (previewUrlRef.current) {
@@ -121,6 +123,10 @@ export function ReportPdfDialog({
       setError('Pilih tanggal mulai dan tanggal akhir untuk rentang khusus.');
       return;
     }
+    if (isDateRangeInvalid) {
+      setError('Tanggal mulai tidak boleh setelah tanggal selesai.');
+      return;
+    }
 
     setLoading(true);
     try {
@@ -146,6 +152,10 @@ export function ReportPdfDialog({
     setError(null);
     if (preset === 'custom' && (!customStart || !customEnd)) {
       setError('Pilih tanggal mulai dan tanggal akhir untuk rentang khusus.');
+      return;
+    }
+    if (isDateRangeInvalid) {
+      setError('Tanggal mulai tidak boleh setelah tanggal selesai.');
       return;
     }
 
@@ -203,7 +213,17 @@ export function ReportPdfDialog({
             </Button>
             <Button
               type="button"
+              variant="secondary"
+              disabled={loading || isDateRangeInvalid}
+              onClick={handleDownload}
+            >
+              <Download size={16} strokeWidth={1.8} aria-hidden="true" />
+              <span>Unduh langsung</span>
+            </Button>
+            <Button
+              type="button"
               variant="primary"
+              disabled={isDateRangeInvalid}
               loading={loading}
               loadingText="Menyiapkan pratinjau..."
               onClick={handlePreview}
@@ -265,13 +285,24 @@ export function ReportPdfDialog({
                     onClick={() => setPreset(item.value)}
                     aria-pressed={active}
                     className={[
-                      'min-h-[44px] rounded-[12px] border px-3.5 py-2 text-left text-sm font-semibold transition-colors',
+                      'flex min-h-[44px] items-center gap-2.5 rounded-[12px] border px-3.5 py-2 text-left text-sm font-semibold transition-colors',
                       active
                         ? 'border-[var(--forest)] bg-[var(--forest-soft)] text-[var(--ink)]'
                         : 'border-[var(--line-strong)] bg-[var(--surface-soft)] text-[var(--ink-muted)] hover:text-[var(--ink)]',
                     ].join(' ')}
                   >
-                    {item.label}
+                    <span
+                      aria-hidden="true"
+                      className={[
+                        'inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border',
+                        active
+                          ? 'border-[var(--forest)] bg-[var(--forest)] text-[var(--on-forest)]'
+                          : 'border-[var(--line-strong)] bg-[var(--surface)]',
+                      ].join(' ')}
+                    >
+                      {active ? <Check size={10} strokeWidth={2.7} /> : null}
+                    </span>
+                    <span>{item.label}</span>
                   </button>
                 );
               })}
@@ -279,37 +310,48 @@ export function ReportPdfDialog({
           </fieldset>
 
           {preset === 'custom' && (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="report-custom-start"
-                  className="block text-sm font-semibold text-[var(--ink)]"
-                >
-                  Dari tanggal
-                </label>
-                <input
-                  id="report-custom-start"
-                  type="date"
-                  value={customStart}
-                  onChange={(event) => setCustomStart(event.target.value)}
-                  className="min-h-[46px] w-full rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--ink)]"
-                />
+            <div className="space-y-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="report-custom-start"
+                    className="block text-sm font-semibold text-[var(--ink)]"
+                  >
+                    Dari tanggal
+                  </label>
+                  <input
+                    id="report-custom-start"
+                    name="reportCustomStart"
+                    type="date"
+                    max={customEnd || undefined}
+                    value={customStart}
+                    onChange={(event) => setCustomStart(event.target.value)}
+                    className="min-h-[46px] w-full rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-2 text-base text-[var(--ink)] sm:text-sm"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="report-custom-end"
+                    className="block text-sm font-semibold text-[var(--ink)]"
+                  >
+                    Sampai tanggal
+                  </label>
+                  <input
+                    id="report-custom-end"
+                    name="reportCustomEnd"
+                    type="date"
+                    min={customStart || undefined}
+                    value={customEnd}
+                    onChange={(event) => setCustomEnd(event.target.value)}
+                    className="min-h-[46px] w-full rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-2 text-base text-[var(--ink)] sm:text-sm"
+                  />
+                </div>
               </div>
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="report-custom-end"
-                  className="block text-sm font-semibold text-[var(--ink)]"
-                >
-                  Sampai tanggal
-                </label>
-                <input
-                  id="report-custom-end"
-                  type="date"
-                  value={customEnd}
-                  onChange={(event) => setCustomEnd(event.target.value)}
-                  className="min-h-[46px] w-full rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--ink)]"
-                />
-              </div>
+              {isDateRangeInvalid && (
+                <p role="alert" className="text-xs font-medium text-[var(--bad)]">
+                  Tanggal mulai tidak boleh setelah tanggal selesai.
+                </p>
+              )}
             </div>
           )}
 
@@ -324,12 +366,13 @@ export function ReportPdfDialog({
             </div>
             <textarea
               id={commentId}
+              name="reportComment"
               rows={3}
               maxLength={MAX_COMMENT_LENGTH}
               value={comment}
               onChange={(event) => setComment(event.target.value)}
               placeholder={copy.commentPlaceholder}
-              className="min-h-[92px] w-full rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 py-2.5 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)]"
+              className="min-h-[92px] w-full rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 py-2.5 text-base text-[var(--ink)] placeholder:text-[var(--ink-muted)] sm:text-sm"
             />
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs text-[var(--ink-muted)]">{copy.commentHint}</p>
@@ -351,13 +394,44 @@ export function ReportPdfDialog({
         <div className="space-y-3">
           {error && <StatusBanner tone="bad">{error}</StatusBanner>}
           {previewUrl ? (
-            <div className="overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--surface-soft)]">
-              <iframe
-                src={previewUrl}
-                title={`Pratinjau ${previewFilename || 'Laporan Belajar PDF'}`}
-                className="h-[60vh] w-full bg-white"
-              />
-            </div>
+            <>
+              <div className="space-y-2 rounded-[14px] border border-[var(--line)] bg-[var(--surface-soft)] p-3.5 md:hidden">
+                <p className="text-xs leading-relaxed text-[var(--ink-muted)]">
+                  Beberapa peramban HP tidak menampilkan pratinjau PDF di dalam bingkai. Gunakan
+                  tombol di bawah untuk membuka atau mengunduh langsung.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <a
+                    href={previewUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-[11px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--ink)]"
+                  >
+                    <ExternalLink size={14} strokeWidth={1.8} aria-hidden="true" />
+                    <span>Buka di tab baru</span>
+                  </a>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    loading={loading}
+                    onClick={handleDownload}
+                    className="flex-1"
+                  >
+                    <Download size={14} strokeWidth={1.8} aria-hidden="true" />
+                    <span>Unduh langsung</span>
+                  </Button>
+                </div>
+              </div>
+
+              <div className="overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--surface-soft)]">
+                <iframe
+                  src={previewUrl}
+                  title={`Pratinjau ${previewFilename || 'Laporan Belajar PDF'}`}
+                  className="h-[54vh] w-full bg-white sm:h-[60vh]"
+                />
+              </div>
+            </>
           ) : (
             <p className="text-sm text-[var(--ink-muted)]">Pratinjau tidak tersedia.</p>
           )}

@@ -2,6 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
+import { buildReviewAnswerDisplay } from '@/lib/content/review-answer';
+import type { InlineNode } from '@/lib/content/types';
+
 import {
   finishQuizSession,
   startOrResumeQuizSession,
@@ -35,6 +38,7 @@ interface MockSessionDb {
   xp_events: Row[];
   study_days: Row[];
   recommendations: Row[];
+  teacher_students: Row[];
 }
 
 function createMockSessionClient(initial?: Partial<MockSessionDb>) {
@@ -68,6 +72,7 @@ function createMockSessionClient(initial?: Partial<MockSessionDb>) {
     xp_events: [],
     study_days: [],
     recommendations: [],
+    teacher_students: [],
     ...initial,
   };
 
@@ -98,7 +103,7 @@ function createMockSessionClient(initial?: Partial<MockSessionDb>) {
       data: Row[] | null;
       error: { code?: string; message: string } | null;
     }> => {
-      const rows = state[table];
+      const rows = state[table] ?? [];
 
       if (mode === 'insert' && payload) {
         const items = Array.isArray(payload) ? payload : [payload];
@@ -859,5 +864,69 @@ describe('Mastery indicators, level unlocks, XP idempotency, study_days, & recom
     expect(overview.completedRecommendations).toHaveLength(1);
     expect(overview.pendingEssaysCount).toBe(1);
     expect(JSON.stringify(overview)).not.toContain('SECRETSHOULDNOTLEAK');
+  });
+
+  it('builds KaTeX-ready InlineNode arrays for MCQ and short_answer review answers and supports prefetched quiz launch', async () => {
+    const mcqDisplay = buildReviewAnswerDisplay({
+      questionType: 'mcq',
+      optionNodesById: new Map<string, InlineNode[]>([
+        ['opt-wrong', [{ type: 'math', latex: '-\\frac{4}{9}' }]],
+        ['opt-right', [{ type: 'math', latex: '\\frac{9}{4}' }]],
+      ]),
+      correctOptionIds: ['opt-right'],
+      answerSpec: null,
+      response: { type: 'mcq', selectedOptionId: 'opt-wrong' },
+    });
+
+    expect(mcqDisplay.yourAnswerNodes).toEqual([{ type: 'math', latex: '-\\frac{4}{9}' }]);
+    expect(mcqDisplay.correctAnswerNodes).toEqual([{ type: 'math', latex: '\\frac{9}{4}' }]);
+
+    const shortDisplay = buildReviewAnswerDisplay({
+      questionType: 'short_answer',
+      optionNodesById: new Map(),
+      correctOptionIds: [],
+      answerSpec: {
+        fields: [
+          { label: 'Nilai x', answer_type: 'expression', accepted: ['9/4'] },
+          { label: 'Satuan', answer_type: 'text', accepted: ['gram'] },
+        ],
+      },
+      response: { type: 'short_answer', values: ['-4/9', 'gram'] },
+    });
+
+    expect(shortDisplay.yourAnswerNodes).toEqual([
+      { type: 'text', text: 'Nilai x: ' },
+      { type: 'math', latex: '-\\frac{4}{9}' },
+      { type: 'text', text: ' · ' },
+      { type: 'text', text: 'Satuan: ' },
+      { type: 'text', text: 'gram' },
+    ]);
+    expect(shortDisplay.correctAnswerNodes).toEqual([
+      { type: 'text', text: 'Nilai x: ' },
+      { type: 'math', latex: '\\frac{9}{4}' },
+      { type: 'text', text: ' · ' },
+      { type: 'text', text: 'Satuan: ' },
+      { type: 'text', text: 'gram' },
+    ]);
+
+    const db = buildFixtureDb();
+    const prefetchedRes = await startOrResumeQuizSession(db.client, STUDENT_1, {
+      activityId: QUIZ_ID,
+      prefetched: {
+        unit: { id: UNIT_ID, code: 'X-01', title: 'Eksponen' },
+        activity: {
+          id: QUIZ_ID,
+          unit_id: UNIT_ID,
+          kind: 'QUIZ',
+          level: 'FND',
+          title: 'Latihan Foundation',
+        },
+      },
+    });
+    expect(prefetchedRes.ok).toBe(true);
+    if (prefetchedRes.ok) {
+      expect(prefetchedRes.data.unitCode).toBe('X-01');
+      expect(prefetchedRes.data.questions.length).toBeGreaterThan(0);
+    }
   });
 });

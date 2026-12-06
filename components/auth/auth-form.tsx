@@ -1,9 +1,9 @@
 'use client';
 
-import { AnimatePresence, motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import { Eye, EyeOff, Info } from 'lucide-react';
 import Link from 'next/link';
-import { useActionState, useState } from 'react';
+import { useActionState, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { StatusBanner } from '@/components/ui/status-banner';
 import { TextField } from '@/components/ui/text-field';
@@ -78,9 +78,19 @@ function resolveBannerFromCode(code?: string | null): string | null {
  */
 export function AuthForm({ initialMode, safeNext, initialErrorCode }: AuthFormProps) {
   const [mode, setMode] = useState<'signin' | 'signup' | 'reset'>(initialMode);
+  const [email, setEmail] = useState('');
+  const [fullName, setFullName] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [googleError, setGoogleError] = useState<string | null>(null);
+
+  useEffect(() => {
+    function handlePageShow() {
+      setGoogleLoading(false);
+    }
+    window.addEventListener('pageshow', handlePageShow);
+    return () => window.removeEventListener('pageshow', handlePageShow);
+  }, []);
 
   const [signInState, signInAction, signInPending] = useActionState(
     signInWithPasswordAction,
@@ -186,7 +196,7 @@ export function AuthForm({ initialMode, safeNext, initialErrorCode }: AuthFormPr
                 ].join(' ')}
               >
                 {active && (
-                  <motion.span
+                  <m.span
                     layoutId="auth-mode-pill"
                     transition={{ type: 'spring', stiffness: 360, damping: 28 }}
                     className="absolute inset-0 rounded-[10px] border border-[var(--line)] bg-[var(--surface)] shadow-[var(--shadow-sm)]"
@@ -244,16 +254,12 @@ export function AuthForm({ initialMode, safeNext, initialErrorCode }: AuthFormPr
         </>
       )}
 
-      <AnimatePresence mode="wait" initial={false}>
+      <div className="min-h-[340px]">
         {mode === 'signin' && (
-          <motion.form
+          <form
             key="signin-form"
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ type: 'tween', duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
             action={signInAction}
-            className="space-y-3"
+            className="animate-nala-reveal space-y-3"
             noValidate
           >
             <input type="hidden" name="next" value={safeNext ?? ''} />
@@ -270,6 +276,8 @@ export function AuthForm({ initialMode, safeNext, initialErrorCode }: AuthFormPr
               type="email"
               label={APP_COPY.auth.emailLabel}
               autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
               required
               error={signInState.fieldErrors?.email}
               placeholder="nama@contoh.sch.id"
@@ -322,18 +330,14 @@ export function AuthForm({ initialMode, safeNext, initialErrorCode }: AuthFormPr
             <Button type="submit" variant="primary" fullWidth loading={signInPending}>
               {APP_COPY.auth.submitSignIn}
             </Button>
-          </motion.form>
+          </form>
         )}
 
         {mode === 'signup' && (
-          <motion.form
+          <form
             key="signup-form"
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ type: 'tween', duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
             action={signUpAction}
-            className="space-y-3"
+            className="animate-nala-reveal space-y-3"
             noValidate
           >
             <input type="hidden" name="next" value={safeNext ?? ''} />
@@ -350,6 +354,8 @@ export function AuthForm({ initialMode, safeNext, initialErrorCode }: AuthFormPr
               type="text"
               label={APP_COPY.auth.fullNameLabel}
               autoComplete="name"
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
               required
               error={signUpState.fieldErrors?.fullName}
               placeholder="Nama lengkap (sesuai absen guru)"
@@ -361,6 +367,8 @@ export function AuthForm({ initialMode, safeNext, initialErrorCode }: AuthFormPr
               type="email"
               label={APP_COPY.auth.emailLabel}
               autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
               required
               error={signUpState.fieldErrors?.email}
               placeholder="nama@contoh.sch.id"
@@ -397,18 +405,14 @@ export function AuthForm({ initialMode, safeNext, initialErrorCode }: AuthFormPr
             <Button type="submit" variant="primary" fullWidth loading={signUpPending}>
               {APP_COPY.auth.submitSignUp}
             </Button>
-          </motion.form>
+          </form>
         )}
 
         {mode === 'reset' && (
-          <motion.form
+          <form
             key="reset-form"
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ type: 'tween', duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
             action={resetAction}
-            className="mt-5 space-y-4"
+            className="animate-nala-reveal mt-5 space-y-4"
             noValidate
           >
             {resetState.message && (
@@ -421,6 +425,8 @@ export function AuthForm({ initialMode, safeNext, initialErrorCode }: AuthFormPr
               type="email"
               label={APP_COPY.auth.emailLabel}
               autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
               required
               error={resetState.fieldErrors?.email}
               placeholder="nama@contoh.sch.id"
@@ -433,9 +439,9 @@ export function AuthForm({ initialMode, safeNext, initialErrorCode }: AuthFormPr
             <Button type="button" variant="tertiary" fullWidth onClick={() => switchMode('signin')}>
               {APP_COPY.auth.resetBack}
             </Button>
-          </motion.form>
+          </form>
         )}
-      </AnimatePresence>
+      </div>
     </div>
   );
 

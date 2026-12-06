@@ -13,6 +13,7 @@ export type Database = {
           content_json: Json | null;
           content_schema_version: number;
           created_at: string;
+          created_by: string | null;
           est_minutes: number;
           id: string;
           kind: Database['public']['Enums']['activity_kind'];
@@ -33,6 +34,7 @@ export type Database = {
           content_json?: Json | null;
           content_schema_version?: number;
           created_at?: string;
+          created_by?: string | null;
           est_minutes?: number;
           id?: string;
           kind: Database['public']['Enums']['activity_kind'];
@@ -53,6 +55,7 @@ export type Database = {
           content_json?: Json | null;
           content_schema_version?: number;
           created_at?: string;
+          created_by?: string | null;
           est_minutes?: number;
           id?: string;
           kind?: Database['public']['Enums']['activity_kind'];
@@ -70,6 +73,13 @@ export type Database = {
           widget_key?: string | null;
         };
         Relationships: [
+          {
+            foreignKeyName: 'activities_created_by_fkey';
+            columns: ['created_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
           {
             foreignKeyName: 'activities_unit_id_fkey';
             columns: ['unit_id'];
@@ -666,6 +676,7 @@ export type Database = {
         Row: {
           activity_id: string;
           created_at: string;
+          created_by: string | null;
           id: string;
           legacy_ref: string | null;
           level: Database['public']['Enums']['mastery_level'];
@@ -685,6 +696,7 @@ export type Database = {
         Insert: {
           activity_id: string;
           created_at?: string;
+          created_by?: string | null;
           id?: string;
           legacy_ref?: string | null;
           level: Database['public']['Enums']['mastery_level'];
@@ -704,6 +716,7 @@ export type Database = {
         Update: {
           activity_id?: string;
           created_at?: string;
+          created_by?: string | null;
           id?: string;
           legacy_ref?: string | null;
           level?: Database['public']['Enums']['mastery_level'];
@@ -726,6 +739,13 @@ export type Database = {
             columns: ['activity_id'];
             isOneToOne: false;
             referencedRelation: 'activities';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'questions_created_by_fkey';
+            columns: ['created_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
             referencedColumns: ['id'];
           },
           {
@@ -1280,6 +1300,7 @@ export type Database = {
           updated_at: string;
           verified_at: string | null;
           verified_by: string | null;
+          visibility: string;
           year_label: number | null;
         };
         Insert: {
@@ -1301,6 +1322,7 @@ export type Database = {
           updated_at?: string;
           verified_at?: string | null;
           verified_by?: string | null;
+          visibility?: string;
           year_label?: number | null;
         };
         Update: {
@@ -1322,6 +1344,7 @@ export type Database = {
           updated_at?: string;
           verified_at?: string | null;
           verified_by?: string | null;
+          visibility?: string;
           year_label?: number | null;
         };
         Relationships: [

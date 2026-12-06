@@ -12,11 +12,13 @@ import {
 } from 'lucide-react';
 import { NalaMascot, type NalaMood } from '@/components/brand/nala-mascot';
 import { ContentRenderer, InlineNodesRenderer } from '@/components/content/content-renderer';
+import { MathFormula } from '@/components/math/math-formula';
 import { Button } from '@/components/ui/button';
 import { APP_COPY } from '@/lib/config/copy';
+import { canonicalToLatex } from '@/lib/math/canonical';
 import type { SafeQuestionOption } from '@/lib/server/session-service';
 import type { GradeOutcome } from '@/lib/grading';
-import type { ContentDocument } from '@/lib/content/schema';
+import type { ContentDocument } from '@/lib/content/types';
 import type { FieldGradeResult } from '@/lib/grading';
 
 export interface FeedbackSheetProps {
@@ -71,6 +73,13 @@ const OUTCOME_STYLE: Record<
     nalaMood: 'working',
   },
 };
+
+function isMathDisplayValue(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  if (/\s[a-zA-Z]{2,}\s/.test(trimmed)) return false;
+  return /[0-9^/\\]|sqrt|log|pi/i.test(trimmed);
+}
 
 export function FeedbackSheet({
   questionIndex,
@@ -169,21 +178,38 @@ export function FeedbackSheet({
               {outcome !== 'correct' && fieldResults && fieldResults.length > 0 && (
                 <div className="text-sm text-[var(--ink)]">
                   <span className="font-semibold">{APP_COPY.session.correctAnswerLabel} </span>
-                  <span>
-                    {fieldResults.map((f) => `${f.label}: ${f.acceptedDisplay}`).join(' · ')}
+                  <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+                    {fieldResults.map((f, idx) => (
+                      <span
+                        key={`${f.label}-${idx}`}
+                        className="inline-flex items-center gap-1 font-medium"
+                      >
+                        {idx > 0 && <span aria-hidden="true">·</span>}
+                        <span>{f.label}:</span>
+                        {isMathDisplayValue(f.acceptedDisplay) ? (
+                          <MathFormula
+                            latex={canonicalToLatex(f.acceptedDisplay)}
+                            displayMode={false}
+                          />
+                        ) : (
+                          <span>{f.acceptedDisplay}</span>
+                        )}
+                      </span>
+                    ))}
                   </span>
                 </div>
               )}
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+          <div className="flex w-full flex-col-reverse gap-2 sm:w-auto sm:shrink-0 sm:flex-row sm:items-center">
             {hasSteps && (
               <Button
                 type="button"
                 variant="secondary"
                 onClick={() => setShowSteps((prev) => !prev)}
                 aria-expanded={showSteps}
+                className="w-full sm:w-auto"
               >
                 <span>
                   {showSteps ? APP_COPY.session.hideStepsAction : APP_COPY.session.seeStepsAction}
@@ -202,6 +228,7 @@ export function FeedbackSheet({
               loading={finishing}
               loadingText="Menghitung..."
               onClick={onNext}
+              className="w-full sm:w-auto"
             >
               <span>
                 {isLastQuestion ? APP_COPY.session.viewSummaryAction : APP_COPY.session.nextAction}

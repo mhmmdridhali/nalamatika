@@ -104,6 +104,30 @@ function parseObjectives(raw: Json): string[] {
   return raw.filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
 }
 
+export async function getStudentActiveTeacherId(
+  adminClient: LearningAdminClient,
+  studentId: string,
+): Promise<string | null> {
+  const { data } = await adminClient
+    .from('teacher_students')
+    .select('teacher_id')
+    .eq('student_id', studentId)
+    .eq('status', 'active')
+    .maybeSingle();
+
+  return data?.teacher_id ?? null;
+}
+
+export function isStudentAllowedToAccessUnit(
+  unit: { status?: string; visibility?: string | null; created_by?: string | null },
+  activeTeacherId: string | null,
+): boolean {
+  if (unit.status && unit.status !== 'published') return false;
+  const visibility = unit.visibility === 'private' ? 'private' : 'public';
+  if (visibility === 'public') return true;
+  return Boolean(activeTeacherId && unit.created_by && unit.created_by === activeTeacherId);
+}
+
 /**
  * Mengambil daftar unit berstatus `published`, rekomendasi guru, XP, hari belajar,
  * dan sesi `in_progress` untuk siswa (`S1`). Tidak pernah menyentuh tabel soal atau kunci.
@@ -132,7 +156,7 @@ export async function listPublishedUnitsForStudent(
     getMasteryRuntimeSettings(adminClient),
     adminClient
       .from('units')
-      .select('id, code, grade, title, summary, est_minutes, sort_order')
+      .select('id, code, grade, title, summary, est_minutes, sort_order, visibility, created_by')
       .eq('status', 'published')
       .order('sort_order', { ascending: true })
       .order('code', { ascending: true }),
@@ -158,7 +182,11 @@ export async function listPublishedUnitsForStudent(
     adminClient.from('study_days').select('day').eq('student_id', studentId),
   ]);
 
-  const units = unitsRes.data ?? [];
+  const rawUnits = unitsRes.data ?? [];
+  const activeTeacherId = rawUnits.some((u) => u.visibility === 'private')
+    ? await getStudentActiveTeacherId(adminClient, studentId)
+    : null;
+  const units = rawUnits.filter((u) => isStudentAllowedToAccessUnit(u, activeTeacherId));
   const codeById = new Map(units.map((u) => [u.id, u.code]));
   const titleById = new Map(units.map((u) => [u.id, u.title]));
 
@@ -306,14 +334,21 @@ export async function getStudentUnitDetailByCode(
   const normalizedCode = rawCode.trim().toUpperCase();
   if (!normalizedCode) return null;
 
-  const { data: unit } = await adminClient
-    .from('units')
-    .select('id, code, grade, title, summary, learning_objectives, est_minutes')
-    .eq('code', normalizedCode)
-    .eq('status', 'published')
-    .maybeSingle();
+  const [unitRes, activeTeacherId] = await Promise.all([
+    adminClient
+      .from('units')
+      .select(
+        'id, code, grade, title, summary, learning_objectives, est_minutes, status, visibility, created_by',
+      )
+      .eq('code', normalizedCode)
+      .eq('status', 'published')
+      .maybeSingle(),
+    getStudentActiveTeacherId(adminClient, studentId),
+  ]);
 
+  const unit = unitRes.data;
   if (!unit) return null;
+  if (!isStudentAllowedToAccessUnit(unit, activeTeacherId)) return null;
 
   const [prereqsRes, activitiesRes, progressRes, unlocksRes, recsRes, actProgressRes, attemptsRes] =
     await Promise.all([
@@ -355,7 +390,7 @@ export async function getStudentUnitDetailByCode(
     const [{ data: reqUnits }, { data: reqProg }] = await Promise.all([
       adminClient
         .from('units')
-        .select('id, code, title')
+        .select('id, code, title, status, visibility, created_by')
         .in('id', prereqIds)
         .eq('status', 'published'),
       adminClient
@@ -364,13 +399,19 @@ export async function getStudentUnitDetailByCode(
         .eq('student_id', studentId)
         .in('unit_id', prereqIds),
     ]);
+    const reqList = reqUnits ?? [];
+    const visibleReqUnits = reqList.filter((ru) =>
+      isStudentAllowedToAccessUnit(ru, activeTeacherId),
+    );
     const achievedReqIds = new Set(
       (reqProg ?? [])
         .filter((p) => p.level === 'FND' && p.status === 'achieved')
         .map((p) => p.unit_id),
     );
-    prerequisites = (reqUnits ?? []).map((u) => ({
-      ...u,
+    prerequisites = visibleReqUnits.map((u) => ({
+      id: u.id,
+      code: u.code,
+      title: u.title,
       achieved: achievedReqIds.has(u.id),
     }));
   }
@@ -469,20 +510,33 @@ export async function getStudentContentActivityDetail(
   activityId: string,
 ): Promise<
   | { kind: 'not_found' }
-  | { kind: 'quiz'; unitCode: string; unitId: string }
+  | {
+      kind: 'quiz';
+      unitCode: string;
+      unitId: string;
+      unitTitle: string;
+      activityTitle: string;
+      level: MasteryLevel | null;
+    }
   | { kind: 'content'; data: StudentContentActivityDetail }
 > {
   const normalizedCode = unitCodeRaw.trim().toUpperCase();
   if (!normalizedCode) return { kind: 'not_found' };
 
-  const { data: unit } = await adminClient
-    .from('units')
-    .select('id, code, title, status')
-    .eq('code', normalizedCode)
-    .eq('status', 'published')
-    .maybeSingle();
+  const [unitRes, activeTeacherId] = await Promise.all([
+    adminClient
+      .from('units')
+      .select('id, code, title, status, visibility, created_by')
+      .eq('code', normalizedCode)
+      .eq('status', 'published')
+      .maybeSingle(),
+    getStudentActiveTeacherId(adminClient, studentId),
+  ]);
 
-  if (!unit) return { kind: 'not_found' };
+  const unit = unitRes.data;
+  if (!unit || !isStudentAllowedToAccessUnit(unit, activeTeacherId)) {
+    return { kind: 'not_found' };
+  }
 
   const { data: unitActivities } = await adminClient
     .from('activities')
@@ -498,28 +552,33 @@ export async function getStudentContentActivityDetail(
 
   const act = publishedList[index]!;
   if (act.kind === 'QUIZ') {
-    return { kind: 'quiz', unitCode: unit.code, unitId: unit.id };
+    return {
+      kind: 'quiz',
+      unitCode: unit.code,
+      unitId: unit.id,
+      unitTitle: unit.title,
+      activityTitle: act.title,
+      level: act.level,
+    };
   }
-
-  const { data: progress } = await adminClient
-    .from('activity_progress')
-    .select('activity_id')
-    .eq('student_id', studentId)
-    .eq('activity_id', act.id)
-    .maybeSingle();
 
   let nextActivity = publishedList[index + 1] ?? null;
-  if (nextActivity && nextActivity.kind === 'QUIZ' && nextActivity.level) {
-    const access = await checkLevelAccessForStudent(
-      adminClient,
-      studentId,
-      unit.id,
-      nextActivity.level,
-    );
-    if (!access.unlocked) {
-      nextActivity = null;
-    }
+  const [progressRes, nextAccess] = await Promise.all([
+    adminClient
+      .from('activity_progress')
+      .select('activity_id')
+      .eq('student_id', studentId)
+      .eq('activity_id', act.id)
+      .maybeSingle(),
+    nextActivity && nextActivity.kind === 'QUIZ' && nextActivity.level
+      ? checkLevelAccessForStudent(adminClient, studentId, unit.id, nextActivity.level)
+      : Promise.resolve(null),
+  ]);
+
+  if (nextAccess && !nextAccess.unlocked) {
+    nextActivity = null;
   }
+  const progress = progressRes.data;
 
   return {
     kind: 'content',
@@ -564,12 +623,18 @@ export async function completeContentActivity(
 
   const { data: unit } = await adminClient
     .from('units')
-    .select('id, code, status')
+    .select('id, code, status, visibility, created_by')
     .eq('id', act.unit_id)
     .maybeSingle();
 
   if (!unit || unit.status !== 'published') {
     return { ok: false, error: 'Unit belum terbit.' };
+  }
+  if (unit.visibility === 'private') {
+    const activeTeacherId = await getStudentActiveTeacherId(adminClient, studentId);
+    if (!isStudentAllowedToAccessUnit(unit, activeTeacherId)) {
+      return { ok: false, error: 'Bab tidak tersedia untuk akun Anda.' };
+    }
   }
 
   const now = new Date();

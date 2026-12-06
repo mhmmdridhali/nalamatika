@@ -51,27 +51,27 @@ test.describe
     await expect(page.getByRole('heading', { name: 'Konten pembelajaran' })).toBeVisible();
 
     const uniqueCode = `M7-${Date.now().toString().slice(-4)}`;
-    await page.getByRole('button', { name: 'Bab baru' }).click();
+    await page.getByRole('button', { name: 'Tambah bab baru' }).click();
     await page.getByLabel('Kode bab', { exact: true }).fill(uniqueCode);
     await page.getByLabel('Judul bab', { exact: true }).fill('Bab Uji M7 Visual');
     await page.getByRole('button', { name: 'Simpan bab baru' }).click();
     await expect(page).toHaveURL(/\/guru\/konten\/unit\/[0-9a-f-]+/);
 
     // Tambah aktivitas MAT baru
-    await page.getByRole('button', { name: 'Tambah aktivitas' }).click();
+    await page.getByRole('button', { name: 'Tambah aktivitas baru' }).click();
     await page.getByLabel('Judul aktivitas', { exact: true }).fill('Materi Visual M7');
     await page.getByRole('button', { name: 'Simpan aktivitas' }).click();
     await expect(page.getByText('Aktivitas baru ditambahkan sebagai Konsep')).toBeVisible();
 
     // Pilih aktivitas MAT yang baru dibuat -> SideDrawer TipTap + MathLive terbuka
-    await page.getByRole('button', { name: 'Sunting isi' }).first().click();
+    await page.getByRole('button', { name: 'Sunting Materi Visual M7' }).click();
     const proseMirror = page.locator('.nala-prosemirror').first();
     await expect(proseMirror).toBeVisible({ timeout: 15_000 });
     await proseMirror.click();
     await page.keyboard.type('Persamaan dasar ');
 
     // Buka MathLive modal & sisipkan rumus secara visual + papan ketik
-    await page.getByRole('button', { name: 'Rumus', exact: true }).first().click();
+    await page.getByRole('button', { name: 'Rumus sebaris', exact: true }).first().click();
     await expect(page.getByRole('dialog').last()).toBeVisible();
     const mathSink = page.getByRole('textbox', { name: 'math input field' });
     await expect(mathSink).toBeAttached({ timeout: 15_000 });
@@ -96,22 +96,35 @@ test.describe
 
     // Buka SideDrawer QUIZ Level 1 -> tambah soal MCQ
     await page.getByRole('button', { name: 'Kelola soal' }).first().click();
-    await page.getByRole('button', { name: 'Tambah soal' }).click();
+    await page.getByRole('button', { name: 'Tambah soal baru' }).click();
     await page.getByRole('button', { name: 'Tambahkan soal' }).click();
     await expect(page.getByText('Soal baru ditambahkan.')).toBeVisible();
     await page.getByRole('button', { name: 'Tutup panel' }).last().click();
 
     // Periksa & terbitkan aktivitas QUIZ Level 1 + Bab
-    await page.getByRole('button', { name: 'Periksa', exact: true }).first().click();
+    await page
+      .getByRole('button', { name: /^Tandai .+ sudah diperiksa$/ })
+      .first()
+      .click();
     await expect(page.getByText('Status aktivitas diubah menjadi Sudah diperiksa')).toBeVisible();
-    await page.getByRole('button', { name: 'Terbitkan', exact: true }).first().click();
+    await page
+      .getByRole('button', { name: /^Terbitkan / })
+      .first()
+      .click();
     await expect(page.getByText('Status aktivitas diubah menjadi Terbit')).toBeVisible();
 
     const unitStatusSection = page.getByRole('region', { name: 'Status penerbitan bab' });
     await unitStatusSection.getByRole('button', { name: 'Tandai sudah diperiksa' }).click();
     await expect(page.getByText('Status bab diubah menjadi Sudah diperiksa')).toBeVisible();
     await unitStatusSection.getByRole('button', { name: 'Terbitkan' }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Terbitkan' }).click();
+    const publishDialog = page.getByRole('dialog');
+    const confirmCheckbox = publishDialog.getByRole('checkbox', {
+      name: /Saya sudah memeriksa kebenaran materi/i,
+    });
+    if (await confirmCheckbox.isVisible().catch(() => false)) {
+      await confirmCheckbox.check();
+    }
+    await publishDialog.getByRole('button', { name: /Terbitkan/i }).click();
     await expect(page.getByText('Status bab diubah menjadi Terbit')).toBeVisible();
 
     // Pastikan tidak ada horizontal overflow di mobile 390px

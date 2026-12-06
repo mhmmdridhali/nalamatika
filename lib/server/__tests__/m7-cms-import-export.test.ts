@@ -284,6 +284,7 @@ describe('Question CRUD & permission guards (M7 G7)', () => {
         { teacher_id: TEACHER_EDITOR.id, can_edit_content: true },
         { teacher_id: TEACHER_READONLY.id, can_edit_content: false },
       ],
+      units: [{ id: 'u1', code: 'X-01', created_by: TEACHER_EDITOR.id }],
       activities: [
         { id: 'quiz-fnd', unit_id: 'u1', kind: 'QUIZ', level: 'FND', status: 'published' },
       ],

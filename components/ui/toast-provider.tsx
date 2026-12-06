@@ -67,7 +67,7 @@ const TONE_STYLES: Record<ToastTone, { border: string; iconBg: string; iconColor
   warning: {
     border: 'border-[var(--gold-press)]',
     iconBg: 'bg-[var(--gold-soft)]',
-    iconColor: 'text-[var(--on-gold)]',
+    iconColor: 'text-[var(--lvl-2-fg)]',
   },
   error: {
     border: 'border-[var(--bad)]',
@@ -230,7 +230,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           return (
             <div
               key={item.id}
-              role="status"
+              role={item.tone === 'error' ? 'alert' : 'status'}
               className={[
                 'animate-nala-pop-in pointer-events-auto relative w-full max-w-[390px] overflow-hidden rounded-[16px] border bg-[var(--surface)] p-3.5 text-[var(--ink)] shadow-[var(--shadow-md)]',
                 style.border,

@@ -41,8 +41,10 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
       await page.goto('/unit');
       await expect(page).toHaveURL(/\/#katalog/);
-      await expect(page.getByRole('heading', { name: /Katalog bab/i })).toBeVisible();
-      await expect(page.getByRole('tab', { name: /Kelas X/i }).first()).toBeVisible();
+      await expect(
+        page.getByRole('heading', { name: /Pilih kelas dan langsung baca materinya/i }),
+      ).toBeVisible();
+      await expect(page.getByRole('button', { name: /Kelas X/i }).first()).toBeVisible();
 
       const overflowCatalog = await page.evaluate(
         () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
@@ -61,8 +63,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
 test('L2 grade filter and L3 unavailable unit state behave properly', async ({ page }) => {
   await page.goto('/unit?kelas=10');
   await expect(page).toHaveURL(/\/\?kelas=10#katalog/);
-  await expect(page.getByRole('tab', { name: /Kelas X/i }).first()).toHaveAttribute(
-    'aria-selected',
+  await expect(page.getByRole('button', { name: /Kelas X/i }).first()).toHaveAttribute(
+    'aria-pressed',
     'true',
   );
 

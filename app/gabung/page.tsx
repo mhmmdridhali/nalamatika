@@ -31,13 +31,18 @@ export default async function GabungPage({ searchParams }: GabungPageProps) {
   return (
     <div className="bg-graph-paper flex min-h-dvh flex-col text-[var(--ink)]">
       <header className="sticky top-0 z-20 border-b border-[var(--line)] bg-[var(--surface-glass)] backdrop-blur-md">
-        <div className="mx-auto flex min-h-[68px] w-full max-w-[1152px] items-center justify-between gap-2 px-4 py-2 sm:px-6">
+        <div className="mx-auto flex min-h-[60px] w-full max-w-[1152px] items-center justify-between gap-2 px-4 py-2 sm:px-6">
           <Link
             href="/"
             className="group inline-flex min-h-[44px] shrink-0 items-center rounded-[12px] px-1"
             aria-label="Beranda Nalamatika"
           >
-            <NalamatikaLogo size="md" dualTone />
+            <span className="sm:hidden">
+              <NalamatikaLogo size="sm" dualTone />
+            </span>
+            <span className="hidden sm:inline-flex">
+              <NalamatikaLogo size="md" dualTone />
+            </span>
           </Link>
 
           <div className="flex items-center gap-2">
@@ -48,10 +53,11 @@ export default async function GabungPage({ searchParams }: GabungPageProps) {
             <form action={signOutAction}>
               <button
                 type="submit"
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 text-sm font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--forest-soft)]"
+                aria-label={APP_COPY.nav.logout}
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-sm font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--forest-soft)]"
               >
                 <LogOut size={16} strokeWidth={1.75} aria-hidden="true" />
-                <span>{APP_COPY.nav.logout}</span>
+                <span className="hidden min-[380px]:inline">{APP_COPY.nav.logout}</span>
               </button>
             </form>
           </div>

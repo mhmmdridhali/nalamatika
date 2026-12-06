@@ -30,6 +30,7 @@ export interface AdminContentUnitItem {
   estMinutes: number;
   sortOrder: number;
   status: ContentStatus;
+  visibility: 'private' | 'public';
   isPublic: boolean;
   createdById: string | null;
   createdByName: string | null;
@@ -42,6 +43,7 @@ export interface AdminContentUnitItem {
   activityCount: number;
   publishedActivityCount: number;
   questionCount: number;
+  attemptCount: number;
   questionCountByLevel: Record<MasteryLevelCode, number>;
   activities: AdminContentActivitySummary[];
 }
@@ -70,11 +72,11 @@ export async function getAdminContentOverview(params: {
 }): Promise<AdminContentUnitItem[]> {
   const { adminClient } = params;
 
-  const [unitsRes, activitiesRes, questionsRes] = await Promise.all([
+  const [unitsRes, activitiesRes, questionsRes, attemptsRes] = await Promise.all([
     adminClient
       .from('units')
       .select(
-        'id, code, grade, track, title, summary, learning_objectives, est_minutes, sort_order, status, is_public, created_by, verified_by, verified_at, published_at, created_at, updated_at',
+        'id, code, grade, track, title, summary, learning_objectives, est_minutes, sort_order, status, visibility, is_public, created_by, verified_by, verified_at, published_at, created_at, updated_at',
       )
       .order('sort_order', { ascending: true })
       .order('code', { ascending: true }),
@@ -85,11 +87,13 @@ export async function getAdminContentOverview(params: {
       )
       .order('sort_order', { ascending: true }),
     adminClient.from('questions').select('id, unit_id, activity_id, level, status'),
+    adminClient.from('attempts').select('unit_id'),
   ]);
 
   const units = unitsRes.data ?? [];
   const activities = activitiesRes.data ?? [];
   const questions = questionsRes.data ?? [];
+  const attempts = attemptsRes.data ?? [];
 
   const profileIds = new Set<string>();
   for (const unit of units) {
@@ -116,6 +120,11 @@ export async function getAdminContentOverview(params: {
   const questionCountByActivity = new Map<string, number>();
   const questionCountByUnit = new Map<string, number>();
   const questionLevelsByUnit = new Map<string, Record<MasteryLevelCode, number>>();
+  const attemptCountByUnit = new Map<string, number>();
+
+  for (const att of attempts) {
+    attemptCountByUnit.set(att.unit_id, (attemptCountByUnit.get(att.unit_id) ?? 0) + 1);
+  }
 
   for (const q of questions) {
     questionCountByActivity.set(
@@ -169,6 +178,7 @@ export async function getAdminContentOverview(params: {
       estMinutes: unit.est_minutes,
       sortOrder: unit.sort_order,
       status: unit.status,
+      visibility: unit.visibility === 'private' ? 'private' : 'public',
       isPublic: unit.is_public,
       createdById: unit.created_by,
       createdByName: unit.created_by ? (profileNameMap.get(unit.created_by) ?? null) : null,
@@ -181,6 +191,7 @@ export async function getAdminContentOverview(params: {
       activityCount: actCounts.total,
       publishedActivityCount: actCounts.published,
       questionCount: questionCountByUnit.get(unit.id) ?? 0,
+      attemptCount: attemptCountByUnit.get(unit.id) ?? 0,
       questionCountByLevel: questionLevelsByUnit.get(unit.id) ?? createEmptyLevelCounts(),
       activities: activitiesByUnit.get(unit.id) ?? [],
     };

@@ -2,13 +2,14 @@
 
 import { useRouter } from 'next/navigation';
 import { useMemo, useState, useTransition } from 'react';
-import { Download, Loader2, Save, UserMinus } from 'lucide-react';
+import { Download, Save, UserMinus } from 'lucide-react';
 import { InviteCodeCard } from '@/components/teacher/invite-code-card';
 import { StudentExportModal } from '@/components/teacher/student-export-modal';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { StatusBanner } from '@/components/ui/status-banner';
+import { TextField } from '@/components/ui/text-field';
 import { useToast } from '@/components/ui/toast-provider';
 import { updateProfileNameAction } from '@/lib/actions/auth';
 import {
@@ -17,6 +18,8 @@ import {
   toggleMyInviteEnabledAction,
 } from '@/lib/actions/invite';
 import { APP_COPY } from '@/lib/config/copy';
+import { DEFAULT_TIMEZONE } from '@/lib/mastery/rules';
+import { formatDateInTimeZone } from '@/lib/mastery/streak';
 import type {
   TeacherActiveStudentItem,
   TeacherRemovedStudentItem,
@@ -26,20 +29,14 @@ import type {
 export interface TeacherSettingsViewProps {
   teacherName: string;
   overview: TeacherSettingsOverview;
+  timezone?: string;
 }
 
-function formatDateId(iso: string): string {
-  try {
-    return new Intl.DateTimeFormat('id-ID', {
-      dateStyle: 'medium',
-      timeZone: 'Asia/Makassar',
-    }).format(new Date(iso));
-  } catch {
-    return iso.slice(0, 10);
-  }
-}
-
-export function TeacherSettingsView({ teacherName, overview }: TeacherSettingsViewProps) {
+export function TeacherSettingsView({
+  teacherName,
+  overview,
+  timezone = DEFAULT_TIMEZONE,
+}: TeacherSettingsViewProps) {
   const router = useRouter();
   const { toast, scheduleUndoableAction } = useToast();
 
@@ -122,7 +119,9 @@ export function TeacherSettingsView({ teacherName, overview }: TeacherSettingsVi
         sortable: true,
         sortValue: (row) => row.joinedAt,
         cell: (row) => (
-          <span className="tabular-nums text-[var(--ink-muted)]">{formatDateId(row.joinedAt)}</span>
+          <span className="tabular-nums text-[var(--ink-muted)]">
+            {formatDateInTimeZone(row.joinedAt, timezone)}
+          </span>
         ),
       },
       {
@@ -130,18 +129,20 @@ export function TeacherSettingsView({ teacherName, overview }: TeacherSettingsVi
         header: 'Tindakan',
         align: 'right',
         cell: (row) => (
-          <button
+          <Button
             type="button"
+            variant="secondary"
+            size="xs"
             onClick={() => setStudentToRemove(row)}
-            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-[9px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--bad)] transition-colors hover:bg-[var(--bad-soft)]"
+            className="text-[var(--bad)] hover:bg-[var(--bad-soft)]"
           >
             <UserMinus size={14} strokeWidth={1.8} aria-hidden="true" />
             <span>{APP_COPY.teacher.removeStudentAction}</span>
-          </button>
+          </Button>
         ),
       },
     ],
-    [],
+    [timezone],
   );
 
   return (
@@ -154,6 +155,7 @@ export function TeacherSettingsView({ teacherName, overview }: TeacherSettingsVi
               inviteCode={overview.settings.inviteCode}
               inviteEnabled={overview.settings.inviteEnabled}
               codeRotatedAt={overview.settings.codeRotatedAt}
+              timezone={timezone}
               onToggleEnabled={toggleMyInviteEnabledAction}
               onRotateCode={rotateMyInviteCodeAction}
             />
@@ -184,33 +186,33 @@ export function TeacherSettingsView({ teacherName, overview }: TeacherSettingsVi
 
           <form
             onSubmit={handleSaveName}
-            className="flex min-h-[48px] items-center gap-2 rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface-soft)] py-1.5 pr-1.5 pl-3.5 transition-colors focus-within:border-[var(--forest)] focus-within:bg-[var(--surface)]"
+            className="flex flex-col gap-2.5 sm:flex-row sm:items-end"
           >
-            <input
-              id="teacher-display-name"
-              name="fullName"
-              type="text"
-              required
-              aria-label={APP_COPY.profile.nameLabel}
-              value={nameInput}
-              onChange={(e) => setNameInput(e.target.value)}
-              placeholder="Nama tampilan guru"
-              className="h-9 min-w-0 flex-1 bg-transparent text-sm font-medium text-[var(--ink)] outline-none placeholder:text-[var(--ink-muted)]"
-            />
+            <div className="min-w-0 flex-1">
+              <TextField
+                id="teacher-display-name"
+                name="fullName"
+                type="text"
+                required
+                fieldSize="compact"
+                label={APP_COPY.profile.nameLabel}
+                value={nameInput}
+                onChange={(e) => setNameInput(e.target.value)}
+                placeholder="Nama tampilan guru"
+              />
+            </div>
 
-            <button
+            <Button
               type="submit"
-              disabled={isSavingName}
-              title={APP_COPY.teacher.saveName}
-              aria-label={APP_COPY.teacher.saveName}
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] bg-[var(--forest)] text-[var(--on-forest)] transition-all hover:brightness-95 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-55"
+              variant="primary"
+              size="sm"
+              loading={isSavingName}
+              loadingText="Menyimpan..."
+              className="shrink-0"
             >
-              {isSavingName ? (
-                <Loader2 size={15} className="animate-spin" aria-hidden="true" />
-              ) : (
-                <Save size={15} strokeWidth={1.9} aria-hidden="true" />
-              )}
-            </button>
+              <Save size={15} strokeWidth={1.9} aria-hidden="true" />
+              <span>{APP_COPY.teacher.saveName}</span>
+            </Button>
           </form>
         </section>
       </div>
@@ -235,8 +237,8 @@ export function TeacherSettingsView({ teacherName, overview }: TeacherSettingsVi
         <Button
           type="button"
           variant="secondary"
-          size="sm"
-          className="shrink-0 !min-h-[38px] !px-3.5 !text-xs sm:!text-sm"
+          size="xs"
+          className="shrink-0"
           onClick={() => setExportOpen(true)}
         >
           <Download size={15} strokeWidth={1.85} aria-hidden="true" />
@@ -244,11 +246,8 @@ export function TeacherSettingsView({ teacherName, overview }: TeacherSettingsVi
         </Button>
       </section>
 
-      {/* Daftar siswa aktif dalam DataTable */}
-      <section
-        aria-labelledby="active-students-heading"
-        className="space-y-4 rounded-[20px] border border-[var(--line)] bg-[var(--surface)] p-5"
-      >
+      {/* Daftar siswa aktif dalam DataTable (tanpa kartu berlapis ganda) */}
+      <section aria-labelledby="active-students-heading" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2
             id="active-students-heading"
@@ -256,13 +255,17 @@ export function TeacherSettingsView({ teacherName, overview }: TeacherSettingsVi
           >
             {APP_COPY.teacher.activeStudentsTitle}
           </h2>
-          <span className="tabular-nums rounded-full border border-[var(--line)] bg-[var(--surface-soft)] px-3 py-1 text-xs font-bold text-[var(--ink)]">
+          <span className="tabular-nums rounded-full border border-[var(--line)] bg-[var(--surface)] px-3 py-1 text-xs font-bold text-[var(--ink)]">
             {visibleActiveStudents.length} {APP_COPY.admin.studentsCountSuffix}
           </span>
         </div>
 
         {visibleActiveStudents.length === 0 ? (
-          <p className="text-sm text-[var(--ink-muted)]">{APP_COPY.teacher.activeStudentsEmpty}</p>
+          <div className="rounded-[20px] border border-[var(--line)] bg-[var(--surface)] p-5">
+            <p className="text-sm text-[var(--ink-muted)]">
+              {APP_COPY.teacher.activeStudentsEmpty}
+            </p>
+          </div>
         ) : (
           <DataTable
             data={visibleActiveStudents}
@@ -305,7 +308,7 @@ export function TeacherSettingsView({ teacherName, overview }: TeacherSettingsVi
               >
                 <span className="font-semibold text-[var(--ink)]">{item.fullName}</span>
                 <span className="tabular-nums text-xs text-[var(--ink-muted)]">
-                  Dikeluarkan: {formatDateId(item.removedAt)}
+                  Dikeluarkan: {formatDateInTimeZone(item.removedAt, timezone)}
                 </span>
               </li>
             ))}
@@ -313,7 +316,14 @@ export function TeacherSettingsView({ teacherName, overview }: TeacherSettingsVi
         )}
       </section>
 
-      <StudentExportModal open={exportOpen} onClose={() => setExportOpen(false)} />
+      <StudentExportModal
+        open={exportOpen}
+        onClose={() => setExportOpen(false)}
+        students={visibleActiveStudents.map((s) => ({
+          studentId: s.id,
+          fullName: s.fullName,
+        }))}
+      />
 
       <ConfirmDialog
         open={Boolean(studentToRemove)}

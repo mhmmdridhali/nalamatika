@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, type ReactNode } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -17,6 +17,7 @@ export interface DataTableColumn<T> {
   cell: (row: T) => ReactNode;
   sortable?: boolean;
   sortValue?: (row: T) => string | number;
+  defaultSortDir?: SortDirection;
   align?: 'left' | 'center' | 'right';
   hideOnMobile?: boolean;
   headerClassName?: string;
@@ -35,6 +36,11 @@ export interface DataTableProps<T> {
   filterSlot?: ReactNode;
   toolbarActions?: ReactNode;
   pageSize?: number;
+  defaultSort?: { key: string; dir: SortDirection } | null;
+  sortState?: { key: string; dir: SortDirection } | null;
+  onSortChange?: (next: { key: string; dir: SortDirection } | null) => void;
+  disableSort?: boolean;
+  disableSearch?: boolean;
   selectable?: boolean;
   selectedKeys?: readonly string[];
   onSelectionChange?: (keys: string[]) => void;
@@ -66,6 +72,11 @@ export function DataTable<T>({
   filterSlot,
   toolbarActions,
   pageSize = 10,
+  defaultSort = null,
+  sortState: controlledSortState,
+  onSortChange,
+  disableSort = false,
+  disableSearch = false,
   selectable = false,
   selectedKeys: controlledSelectedKeys,
   onSelectionChange,
@@ -75,10 +86,32 @@ export function DataTable<T>({
   emptyState,
   caption,
 }: DataTableProps<T>) {
+  const tableId = useId();
   const [internalQuery, setInternalQuery] = useState('');
-  const [sortState, setSortState] = useState<{ key: string; dir: SortDirection } | null>(null);
+  const [internalSortState, setInternalSortState] = useState<{
+    key: string;
+    dir: SortDirection;
+  } | null>(defaultSort);
   const [page, setPage] = useState(1);
   const [internalSelected, setInternalSelected] = useState<string[]>([]);
+
+  const activeSort = controlledSortState !== undefined ? controlledSortState : internalSortState;
+  const setSortState = (
+    updater:
+      | { key: string; dir: SortDirection }
+      | null
+      | ((
+          prev: { key: string; dir: SortDirection } | null,
+        ) => { key: string; dir: SortDirection } | null),
+  ) => {
+    const next = typeof updater === 'function' ? updater(activeSort) : updater;
+    if (onSortChange) {
+      onSortChange(next);
+    }
+    if (controlledSortState === undefined) {
+      setInternalSortState(next);
+    }
+  };
 
   const query = controlledSearchQuery ?? internalQuery;
   const setQuery = (next: string) => {
@@ -106,8 +139,8 @@ export function DataTable<T>({
   }, [data, query, getSearchText]);
 
   const sortedData = useMemo(() => {
-    if (!sortState) return filteredData;
-    const col = columns.find((c) => c.key === sortState.key);
+    if (!activeSort) return filteredData;
+    const col = columns.find((c) => c.key === activeSort.key);
     if (!col?.sortValue) return filteredData;
 
     const getVal = col.sortValue;
@@ -120,9 +153,9 @@ export function DataTable<T>({
       } else {
         cmp = String(va).localeCompare(String(vb), 'id', { sensitivity: 'base' });
       }
-      return sortState.dir === 'asc' ? cmp : -cmp;
+      return activeSort.dir === 'asc' ? cmp : -cmp;
     });
-  }, [filteredData, sortState, columns]);
+  }, [filteredData, activeSort, columns]);
 
   const totalPages = Math.max(1, Math.ceil(sortedData.length / pageSize));
   const safePage = Math.min(page, totalPages);
@@ -159,23 +192,30 @@ export function DataTable<T>({
   }
 
   function toggleSort(col: DataTableColumn<T>) {
-    if (!col.sortable || !col.sortValue) return;
+    if (disableSort || !col.sortable || !col.sortValue) return;
+    const firstDir: SortDirection = col.defaultSortDir ?? 'asc';
+    const secondDir: SortDirection = firstDir === 'asc' ? 'desc' : 'asc';
     setPage(1);
     setSortState((prev) => {
-      if (!prev || prev.key !== col.key) return { key: col.key, dir: 'asc' };
-      if (prev.dir === 'asc') return { key: col.key, dir: 'desc' };
+      if (!prev || prev.key !== col.key) return { key: col.key, dir: firstDir };
+      if (prev.dir === firstDir) return { key: col.key, dir: secondDir };
       return null;
     });
   }
 
+  const sortableColumns = useMemo(
+    () => columns.filter((col) => col.sortable && col.sortValue),
+    [columns],
+  );
+
   return (
     <div className="space-y-4">
       {/* Toolbar pencarian, filter & aksi */}
-      {(searchable || filterSlot || toolbarActions) && (
-        <div className="flex flex-col gap-2.5 md:flex-row md:flex-wrap md:items-center md:justify-between">
-          <div className="flex flex-1 flex-wrap items-center gap-2">
+      {(searchable || filterSlot || toolbarActions || sortableColumns.length > 0) && (
+        <div className="flex flex-col gap-2.5 lg:flex-row lg:flex-nowrap lg:items-center lg:justify-between">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 lg:flex-nowrap">
             {searchable && (
-              <div className="relative w-full sm:w-[240px] md:w-[220px] lg:w-[260px]">
+              <div className="relative w-full sm:w-[230px] lg:w-[240px] lg:shrink-0">
                 <Search
                   size={16}
                   strokeWidth={1.85}
@@ -183,23 +223,60 @@ export function DataTable<T>({
                   className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[var(--ink-muted)]"
                 />
                 <input
+                  id={`${tableId}-search`}
+                  name="tableSearch"
                   type="search"
+                  autoComplete="off"
                   value={query}
+                  disabled={disableSearch}
                   onChange={(event) => setQuery(event.target.value)}
                   placeholder={searchPlaceholder}
                   aria-label={searchPlaceholder}
-                  className="min-h-[40px] w-full rounded-[11px] border border-[var(--line-strong)] bg-[var(--surface)] py-1.5 pr-9 pl-9 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--forest)]"
+                  className="min-h-[40px] w-full rounded-[11px] border border-[var(--line-strong)] bg-[var(--surface)] py-1.5 pr-10 pl-9 text-base text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--forest)] disabled:cursor-not-allowed disabled:opacity-55 sm:text-sm"
                 />
-                {query && (
+                {query && !disableSearch && (
                   <button
                     type="button"
                     onClick={() => setQuery('')}
                     aria-label="Hapus pencarian"
-                    className="absolute top-1/2 right-1.5 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-[8px] text-[var(--ink-muted)] hover:bg-[var(--surface-soft)] hover:text-[var(--ink)]"
+                    className="absolute top-1/2 right-1 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-[8px] text-[var(--ink-muted)] hover:bg-[var(--surface-soft)] hover:text-[var(--ink)]"
                   >
-                    <X size={14} strokeWidth={2} aria-hidden="true" />
+                    <X size={15} strokeWidth={2} aria-hidden="true" />
                   </button>
                 )}
+              </div>
+            )}
+
+            {sortableColumns.length > 0 && (
+              <div className="w-full sm:w-auto md:hidden">
+                <select
+                  id={`${tableId}-mobile-sort`}
+                  name="tableSort"
+                  aria-label="Urutkan data"
+                  disabled={disableSort}
+                  value={activeSort ? `${activeSort.key}:${activeSort.dir}` : ''}
+                  onChange={(event) => {
+                    const val = event.target.value;
+                    setPage(1);
+                    if (!val) {
+                      setSortState(null);
+                      return;
+                    }
+                    const [key, dir] = val.split(':') as [string, SortDirection];
+                    setSortState({ key, dir });
+                  }}
+                  className="min-h-[40px] w-full rounded-[11px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-1.5 text-base text-[var(--ink)] focus:border-[var(--forest)] disabled:cursor-not-allowed disabled:opacity-55 sm:text-sm"
+                >
+                  <option value="">Urutan bawaan</option>
+                  {sortableColumns.flatMap((col) => [
+                    <option key={`${col.key}:asc`} value={`${col.key}:asc`}>
+                      Urutkan {col.header} (Naik)
+                    </option>,
+                    <option key={`${col.key}:desc`} value={`${col.key}:desc`}>
+                      Urutkan {col.header} (Turun)
+                    </option>,
+                  ])}
+                </select>
               </div>
             )}
 
@@ -207,7 +284,7 @@ export function DataTable<T>({
           </div>
 
           {toolbarActions && (
-            <div className="flex flex-wrap items-center gap-2">{toolbarActions}</div>
+            <div className="flex shrink-0 flex-wrap items-center gap-1.5">{toolbarActions}</div>
           )}
         </div>
       )}
@@ -258,6 +335,8 @@ export function DataTable<T>({
                     {selectable && (
                       <th scope="col" className="w-11 px-3.5 py-3">
                         <input
+                          id={`${tableId}-select-all`}
+                          name="selectAllRows"
                           type="checkbox"
                           checked={allPageSelected}
                           onChange={toggleAllOnPage}
@@ -267,7 +346,7 @@ export function DataTable<T>({
                       </th>
                     )}
                     {columns.map((col) => {
-                      const isSorted = sortState?.key === col.key;
+                      const isSorted = activeSort?.key === col.key;
                       const alignClass =
                         col.align === 'right'
                           ? 'text-right'
@@ -279,6 +358,15 @@ export function DataTable<T>({
                         <th
                           key={col.key}
                           scope="col"
+                          aria-sort={
+                            col.sortable && col.sortValue
+                              ? isSorted && activeSort
+                                ? activeSort.dir === 'asc'
+                                  ? 'ascending'
+                                  : 'descending'
+                                : 'none'
+                              : undefined
+                          }
                           className={[
                             'whitespace-nowrap px-3.5 py-3 text-xs font-bold uppercase tracking-[0.04em] text-[var(--ink-muted)]',
                             alignClass,
@@ -290,13 +378,14 @@ export function DataTable<T>({
                           {col.sortable && col.sortValue ? (
                             <button
                               type="button"
+                              disabled={disableSort}
                               onClick={() => toggleSort(col)}
-                              className="inline-flex items-center gap-1.5 rounded-[8px] px-1 py-0.5 text-inherit hover:text-[var(--ink)]"
+                              className="inline-flex items-center gap-1.5 rounded-[8px] px-1 py-0.5 text-inherit hover:text-[var(--ink)] disabled:cursor-not-allowed disabled:opacity-55"
                             >
                               <span>{col.header}</span>
-                              {isSorted && sortState?.dir === 'asc' ? (
+                              {isSorted && activeSort?.dir === 'asc' ? (
                                 <ArrowUp size={14} aria-hidden="true" />
-                              ) : isSorted && sortState?.dir === 'desc' ? (
+                              ) : isSorted && activeSort?.dir === 'desc' ? (
                                 <ArrowDown size={14} aria-hidden="true" />
                               ) : (
                                 <ArrowUpDown size={14} className="opacity-50" aria-hidden="true" />
@@ -320,7 +409,21 @@ export function DataTable<T>({
                         key={key}
                         data-sortable-group={extraProps?.['data-sortable-group']}
                         data-sortable-id={extraProps?.['data-sortable-id']}
+                        tabIndex={onRowClick ? 0 : undefined}
                         onClick={onRowClick ? () => onRowClick(row) : undefined}
+                        onKeyDown={
+                          onRowClick
+                            ? (event) => {
+                                if (
+                                  event.target === event.currentTarget &&
+                                  (event.key === 'Enter' || event.key === ' ')
+                                ) {
+                                  event.preventDefault();
+                                  onRowClick(row);
+                                }
+                              }
+                            : undefined
+                        }
                         className={[
                           'transition-colors duration-100',
                           checked
@@ -338,6 +441,8 @@ export function DataTable<T>({
                             onClick={(event) => event.stopPropagation()}
                           >
                             <input
+                              id={`${tableId}-row-${key}`}
+                              name="selectRow"
                               type="checkbox"
                               checked={checked}
                               onChange={() => toggleRow(key)}
@@ -378,21 +483,39 @@ export function DataTable<T>({
           </div>
 
           {/* Tampilan Baris Mobile (< 768px) */}
-          <div className="space-y-3 md:hidden">
+          <div className="min-h-[220px] space-y-3 md:hidden">
             {pageItems.map((row) => {
               const key = rowKey(row);
               const checked = selectedSet.has(key);
               const visibleCols = columns.filter((col) => !col.hideOnMobile);
+              const extraProps = getRowProps ? getRowProps(row) : undefined;
               return (
                 <div
                   key={key}
+                  data-sortable-group={extraProps?.['data-sortable-group']}
+                  data-sortable-id={extraProps?.['data-sortable-id']}
+                  tabIndex={onRowClick ? 0 : undefined}
                   onClick={onRowClick ? () => onRowClick(row) : undefined}
+                  onKeyDown={
+                    onRowClick
+                      ? (event) => {
+                          if (
+                            event.target === event.currentTarget &&
+                            (event.key === 'Enter' || event.key === ' ')
+                          ) {
+                            event.preventDefault();
+                            onRowClick(row);
+                          }
+                        }
+                      : undefined
+                  }
                   className={[
                     'rounded-[16px] border p-4 shadow-[var(--shadow-sm)] transition-colors',
                     checked
                       ? 'border-[var(--forest)] bg-[var(--forest-soft)]/40'
                       : 'border-[var(--line)] bg-[var(--surface)]',
                     onRowClick ? 'cursor-pointer' : '',
+                    extraProps?.className ?? '',
                   ]
                     .filter(Boolean)
                     .join(' ')}
@@ -404,6 +527,8 @@ export function DataTable<T>({
                     >
                       <label className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--ink-muted)]">
                         <input
+                          id={`${tableId}-mrow-${key}`}
+                          name="selectRow"
                           type="checkbox"
                           checked={checked}
                           onChange={() => toggleRow(key)}

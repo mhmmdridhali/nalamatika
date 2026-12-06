@@ -16,21 +16,23 @@ export default async function GuruKontenUnitDetailPage({
   const adminClient = createSupabaseAdminClient();
 
   const [unit, canEdit, questionsByActivity] = await Promise.all([
-    getUnitDetailForTeacher(adminClient, id),
+    getUnitDetailForTeacher(adminClient, id, profile),
     canActorEditContent(adminClient, profile),
-    listQuestionsForUnit(adminClient, id),
+    listQuestionsForUnit(adminClient, id, profile),
   ]);
 
   if (!unit) {
     notFound();
   }
 
+  const isSuperadmin = profile.role === 'superadmin';
+
   return (
     <AppShell
       role={profile.role}
       fullName={profile.fullName}
-      currentPath="/guru/konten"
-      surfaceMode="teacher"
+      currentPath={isSuperadmin ? '/admin/konten' : '/guru/konten'}
+      surfaceMode={isSuperadmin ? 'admin' : 'teacher'}
     >
       <div className="space-y-6">
         <header className="space-y-1">
@@ -42,7 +44,13 @@ export default async function GuruKontenUnitDetailPage({
           </p>
         </header>
 
-        <UnitEditorView unit={unit} canEdit={canEdit} questionsByActivity={questionsByActivity} />
+        <UnitEditorView
+          unit={unit}
+          canEdit={canEdit}
+          questionsByActivity={questionsByActivity}
+          backHref={isSuperadmin ? '/admin/konten' : '/guru/konten'}
+          backLabel={isSuperadmin ? 'Konten kurikulum' : 'Daftar bab'}
+        />
       </div>
     </AppShell>
   );

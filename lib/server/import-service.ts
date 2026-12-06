@@ -9,7 +9,7 @@ import {
 } from '@/lib/content/import-spreadsheet';
 import { parseNalaMd, type NalaMdIssue } from '@/lib/content/nala-md';
 import type { ContentActor, ContentAdminClient } from '@/lib/server/content-service';
-import { canActorEditContent } from '@/lib/server/content-service';
+import { canActorEditContent, isUnitOwnedOrSystem } from '@/lib/server/content-service';
 import { readXlsxWorkbook } from '@/lib/server/xlsx-codec';
 import type { Database, Json } from '@/lib/supabase/database.types';
 
@@ -88,7 +88,7 @@ function ensureReferencedUnitsPresent(payload: NormalizedImportPayload): Normali
         summary: '',
         learning_objectives: [],
         est_minutes: 30,
-        is_public: true,
+        is_public: false,
         year_label: null,
       });
     }
@@ -456,16 +456,26 @@ export async function validateContentImport(input: {
 
   const parsed = await parseImportInput(input);
 
-  // Hitung unit baru vs unit yang sudah ada di DB (read-only)
+  // Hitung unit baru vs unit yang sudah ada di DB (read-only) & pastikan guru tidak menimpa bab milik guru lain
   const codes = parsed.payload.units.map((u) => u.code.toUpperCase());
   let existingCount = 0;
   if (codes.length > 0) {
     const { data: existingUnits } = await input.adminClient
       .from('units')
-      .select('code')
+      .select('code, created_by')
       .in('code', codes);
-    const existingSet = new Set((existingUnits ?? []).map((u) => u.code.toUpperCase()));
+    const existingList = existingUnits ?? [];
+    const existingSet = new Set(existingList.map((u) => u.code.toUpperCase()));
     existingCount = codes.filter((c) => existingSet.has(c)).length;
+
+    const foreignUnit = existingList.find((u) => !isUnitOwnedOrSystem(input.actor, u.created_by));
+    if (foreignUnit) {
+      return {
+        ok: false,
+        status: 403,
+        error: `Anda tidak memiliki izin mengimpor konten ke bab "${foreignUnit.code}" milik guru lain.`,
+      };
+    }
   }
 
   const errorsCount = parsed.issues.filter((i) => i.severity === 'error').length;

@@ -123,7 +123,7 @@ export async function AppShell({
       <div className="min-[900px]:pl-[72px]">
         <main
           id="konten-utama"
-          className="mx-auto w-full max-w-[1360px] px-4 pt-5 pb-28 sm:px-6 min-[900px]:py-8 lg:px-8"
+          className="mx-auto w-full max-w-[1360px] px-4 pt-5 pb-[calc(7rem+env(safe-area-inset-bottom))] sm:px-6 min-[900px]:py-8 lg:px-8"
         >
           {children}
         </main>

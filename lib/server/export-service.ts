@@ -12,6 +12,7 @@ import { addCalendarDays, computeStudyStreak, getLocalDateKey } from '@/lib/mast
 import { writeAuditLog } from '@/lib/server/audit';
 import {
   canActorEditContent,
+  canActorReadUnit,
   type ContentActor,
   type ContentAdminClient,
 } from '@/lib/server/content-service';
@@ -192,9 +193,9 @@ export async function buildContentExport(input: {
   }
 
   const { data: unitsData } = await unitsQuery;
-  const units = unitsData ?? [];
+  const units = (unitsData ?? []).filter((u) => canActorReadUnit(input.actor, u));
   if (input.unitId && units.length === 0) {
-    return { ok: false, status: 404, error: 'Unit tidak ditemukan.' };
+    return { ok: false, status: 404, error: 'Unit tidak ditemukan atau tidak dapat diakses.' };
   }
 
   const unitIds = units.map((u) => u.id);

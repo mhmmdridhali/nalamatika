@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useMemo, useState, useTransition } from 'react';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import { ArrowRight, Check, Play, RotateCcw, Search, Sparkles, Target, X } from 'lucide-react';
 import { NalaMascot, type NalaMood } from '@/components/brand/nala-mascot';
 import { SpeechBubble } from '@/components/brand/speech-bubble';
@@ -65,19 +65,19 @@ const GRADE_SECTION_META: Record<10 | 11 | 12, { label: string; title: string; g
 };
 
 // Kurva S Desktop (>= 640px)
-const DESKTOP_OFFSETS = [0, 38, 52, 22, -30, -50, -22] as const;
+const DESKTOP_OFFSETS = [24, 38, 52, 22, -30, -50, -22] as const;
 const DESKTOP_SVG_HALF = 120;
 
 // Kurva S Mobile (< 640px): selalu menjauh dari tengah agar ruang teks di sisi seberang lega
-const MOBILE_OFFSETS = [36, 52, 32, -36, -52, -32] as const;
+const MOBILE_OFFSETS = [40, 50, 40, -40, -50, -40] as const;
 const MOBILE_SVG_HALF = 76;
 
 function getDesktopOffsetPx(index: number): number {
-  return DESKTOP_OFFSETS[index % DESKTOP_OFFSETS.length] ?? 0;
+  return DESKTOP_OFFSETS[index % DESKTOP_OFFSETS.length] ?? 24;
 }
 
 function getMobileOffsetPx(index: number): number {
-  return MOBILE_OFFSETS[index % MOBILE_OFFSETS.length] ?? 36;
+  return MOBILE_OFFSETS[index % MOBILE_OFFSETS.length] ?? 40;
 }
 
 function getUnitProgressSummary(
@@ -318,7 +318,7 @@ export function LearningMapView({
                         aria-hidden="true"
                         className="h-2 w-2 shrink-0 rounded-full bg-[var(--forest)]"
                       />
-                      <p className="truncate text-xs font-semibold text-[var(--ink)] sm:text-sm">
+                      <p className="line-clamp-2 text-xs font-semibold text-[var(--ink)] sm:text-sm">
                         <span className="text-[var(--forest)]">Sedang berjalan: </span>
                         {activeAttempt.unitCode} · {activeAttempt.activityTitle}
                       </p>
@@ -348,7 +348,7 @@ export function LearningMapView({
                       />
                       <p
                         title={primaryRec.note ?? undefined}
-                        className="truncate text-xs font-semibold text-[var(--ink)] sm:text-sm"
+                        className="line-clamp-2 text-xs font-semibold text-[var(--ink)] sm:text-sm"
                       >
                         <span className="text-[var(--berry)]">Saran guru: </span>
                         {primaryRec.unitCode} · {primaryRec.unitTitle}
@@ -378,7 +378,7 @@ export function LearningMapView({
                         aria-hidden="true"
                         className="shrink-0 text-[var(--ink)]"
                       />
-                      <p className="truncate text-xs font-semibold text-[var(--ink)] sm:text-sm">
+                      <p className="line-clamp-2 text-xs font-semibold text-[var(--ink)] sm:text-sm">
                         {remediationBadge.hasActiveSession
                           ? 'Lanjutkan latihan remedial'
                           : `${remediationBadge.unresolvedCount} soal sempat keliru`}
@@ -387,9 +387,13 @@ export function LearningMapView({
 
                     <Link
                       href="/belajar/remedial"
+                      aria-label={APP_COPY.remediation.mapBannerAction}
                       className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs font-bold text-[var(--ink)] transition-colors hover:bg-[var(--paper)] active:scale-[0.98]"
                     >
-                      <span>{APP_COPY.remediation.mapBannerAction}</span>
+                      <span className="sm:hidden">Latih</span>
+                      <span className="hidden sm:inline">
+                        {APP_COPY.remediation.mapBannerAction}
+                      </span>
                       <ArrowRight size={13} strokeWidth={2.2} aria-hidden="true" />
                     </Link>
                   </section>
@@ -459,14 +463,14 @@ export function LearningMapView({
                       aria-pressed={active}
                       onClick={() => setGradeFilter(opt.value)}
                       className={[
-                        'relative min-h-[44px] flex-1 rounded-[9px] px-3 text-xs font-semibold transition-colors sm:flex-none sm:text-sm',
+                        'relative min-h-[44px] flex-1 whitespace-nowrap rounded-[9px] px-2 text-xs font-semibold transition-colors sm:flex-none sm:px-3 sm:text-sm',
                         active
                           ? 'text-[var(--on-forest)]'
                           : 'text-[var(--ink-muted)] hover:text-[var(--ink)]',
                       ].join(' ')}
                     >
                       {active && (
-                        <motion.span
+                        <m.span
                           layoutId="student-grade-pill"
                           transition={{ type: 'spring', stiffness: 420, damping: 32 }}
                           className="absolute inset-0 rounded-[9px] bg-[var(--forest)]"
@@ -494,16 +498,16 @@ export function LearningMapView({
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Cari judul atau kode bab..."
                   aria-label="Cari bab belajar"
-                  className="min-h-[44px] w-full rounded-[12px] border border-[var(--line)] bg-[var(--paper)] pr-9 pl-9 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--forest)] focus:outline-none"
+                  className="min-h-[44px] w-full rounded-[12px] border border-[var(--line)] bg-[var(--paper)] pr-11 pl-9 text-base text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus-visible:border-[var(--forest)] focus-visible:ring-2 focus-visible:ring-[var(--forest)]/25 sm:text-sm"
                 />
                 {searchQuery && (
                   <button
                     type="button"
                     onClick={() => setSearchQuery('')}
                     aria-label="Hapus pencarian"
-                    className="absolute top-1/2 right-1.5 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-[8px] text-[var(--ink-muted)] hover:bg-[var(--surface)] hover:text-[var(--ink)]"
+                    className="absolute top-1/2 right-0 inline-flex h-11 w-11 min-h-[44px] min-w-[44px] -translate-y-1/2 items-center justify-center rounded-[10px] text-[var(--ink-muted)] hover:bg-[var(--surface)] hover:text-[var(--ink)]"
                   >
-                    <X size={14} strokeWidth={2} aria-hidden="true" />
+                    <X size={15} strokeWidth={2} aria-hidden="true" />
                   </button>
                 )}
               </div>
@@ -695,8 +699,10 @@ export function LearningMapView({
                                   onClick={() => openUnitDrawer(unit.code)}
                                   onMouseEnter={() => setHoveredUnitId(unit.id)}
                                   onMouseLeave={() => setHoveredUnitId(null)}
+                                  onFocus={() => setHoveredUnitId(unit.id)}
+                                  onBlur={() => setHoveredUnitId(null)}
                                   className={[
-                                    'group absolute top-1/2 w-[215px] -translate-y-1/2 rounded-[14px] px-3 py-2 transition-colors md:w-[248px]',
+                                    'group absolute top-1/2 w-[215px] -translate-y-1/2 cursor-pointer rounded-[14px] px-3 py-2 transition-colors focus-visible:ring-2 focus-visible:ring-[var(--forest)] md:w-[248px]',
                                     desktopLabelOnLeft
                                       ? 'right-full mr-4 text-right'
                                       : 'left-full ml-4 text-left',
@@ -742,12 +748,13 @@ export function LearningMapView({
 
                                 <button
                                   type="button"
+                                  tabIndex={-1}
+                                  aria-hidden="true"
                                   onClick={() => openUnitDrawer(unit.code)}
-                                  aria-label={`Buka bab ${unit.code}: ${unit.title}`}
                                   onMouseEnter={() => setHoveredUnitId(unit.id)}
                                   onMouseLeave={() => setHoveredUnitId(null)}
                                   className={[
-                                    'relative z-10 inline-flex items-center justify-center transition-transform duration-150 active:scale-95',
+                                    'relative z-10 inline-flex cursor-pointer items-center justify-center transition-transform duration-150 active:scale-95',
                                     nodeRingClass,
                                     isHovered || isDrawerSelected ? 'scale-105' : '',
                                   ].join(' ')}
@@ -800,10 +807,10 @@ export function LearningMapView({
                                   type="button"
                                   onClick={() => openUnitDrawer(unit.code)}
                                   className={[
-                                    'absolute top-1/2 w-[142px] -translate-y-1/2 rounded-[12px] px-2 py-1.5 transition-colors min-[400px]:w-[162px] active:bg-[var(--paper)]',
+                                    'absolute top-1/2 w-[128px] -translate-y-1/2 cursor-pointer rounded-[12px] px-2 py-1.5 transition-colors min-[400px]:w-[144px] focus-visible:ring-2 focus-visible:ring-[var(--forest)] active:bg-[var(--paper)]',
                                     mobileLabelOnLeft
-                                      ? 'right-full mr-3 text-right'
-                                      : 'left-full ml-3 text-left',
+                                      ? 'right-full mr-2.5 text-right'
+                                      : 'left-full ml-2.5 text-left',
                                     isDrawerSelected ? 'bg-[var(--paper)]' : '',
                                   ].join(' ')}
                                 >
@@ -841,10 +848,11 @@ export function LearningMapView({
 
                                 <button
                                   type="button"
+                                  tabIndex={-1}
+                                  aria-hidden="true"
                                   onClick={() => openUnitDrawer(unit.code)}
-                                  aria-label={`Buka bab ${unit.code}: ${unit.title}`}
                                   className={[
-                                    'relative z-10 inline-flex items-center justify-center active:scale-95',
+                                    'relative z-10 inline-flex cursor-pointer items-center justify-center active:scale-95',
                                     nodeRingClass,
                                   ].join(' ')}
                                 >

@@ -2,8 +2,8 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useState } from 'react';
-import { motion, useReducedMotion } from 'framer-motion';
+import { useCallback, useRef, useState } from 'react';
+import { m, useReducedMotion } from 'framer-motion';
 import {
   ArrowRight,
   BarChart3,
@@ -53,6 +53,7 @@ export function TeacherDashboardView({ dashboard }: TeacherDashboardViewProps) {
   const [drawerLoading, setDrawerLoading] = useState(false);
   const [drawerError, setDrawerError] = useState<string | null>(null);
   const [drawerDetail, setDrawerDetail] = useState<TeacherStudentDetailData | null>(null);
+  const requestSeqRef = useRef(0);
 
   const maxDailySessions = Math.max(
     1,
@@ -88,14 +89,17 @@ export function TeacherDashboardView({ dashboard }: TeacherDashboardViewProps) {
 
   const openStudentDrawer = useCallback(
     async (studentId: string, studentName: string, initialTab: DetailTabKey) => {
+      const seq = ++requestSeqRef.current;
       setDrawerStudentId(studentId);
       setDrawerStudentName(studentName);
       setDrawerTab(initialTab);
       setDrawerOpen(true);
       setDrawerLoading(true);
       setDrawerError(null);
+      setDrawerDetail((prev) => (prev?.student.id === studentId ? prev : null));
 
       const res = await getTeacherStudentDetailAction(studentId);
+      if (seq !== requestSeqRef.current) return;
       if (!res.ok) {
         setDrawerError(res.error);
         setDrawerDetail(null);
@@ -109,7 +113,9 @@ export function TeacherDashboardView({ dashboard }: TeacherDashboardViewProps) {
 
   const refreshActiveDrawer = useCallback(async () => {
     if (!drawerStudentId) return;
+    const seq = ++requestSeqRef.current;
     const res = await getTeacherStudentDetailAction(drawerStudentId);
+    if (seq !== requestSeqRef.current) return;
     if (res.ok) {
       setDrawerDetail(res.data);
     }
@@ -157,8 +163,8 @@ export function TeacherDashboardView({ dashboard }: TeacherDashboardViewProps) {
       hint: dashboard.inactiveSevenDaysCount > 0 ? 'Perlu tindak lanjut →' : 'Semua siswa rutin',
       href: '#inactive-students-heading',
       valueClass:
-        dashboard.inactiveSevenDaysCount > 0 ? 'text-[var(--gold-press)]' : 'text-[var(--ink)]',
-      iconBg: 'bg-[var(--gold-soft)] text-[var(--gold-press)]',
+        dashboard.inactiveSevenDaysCount > 0 ? 'text-[var(--lvl-2-fg)]' : 'text-[var(--ink)]',
+      iconBg: 'bg-[var(--gold-soft)] text-[var(--lvl-2-fg)]',
       Icon: Clock3,
     },
   ] as const;
@@ -192,7 +198,7 @@ export function TeacherDashboardView({ dashboard }: TeacherDashboardViewProps) {
         {kpiCards.map((card, idx) => {
           const Icon = card.Icon;
           return (
-            <motion.div
+            <m.div
               key={card.key}
               initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
@@ -223,14 +229,14 @@ export function TeacherDashboardView({ dashboard }: TeacherDashboardViewProps) {
                   </p>
                 </div>
               </Link>
-            </motion.div>
+            </m.div>
           );
         })}
       </section>
 
       {/* Bento Grid 50/50 Sejajar: Grafik Aktivitas 7 Hari + Kode Guru & Aksi Cepat */}
       <div className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-2">
-        <motion.section
+        <m.section
           initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={enterTransition(0.14)}
@@ -257,7 +263,11 @@ export function TeacherDashboardView({ dashboard }: TeacherDashboardViewProps) {
             </div>
 
             {focusedDay && (
-              <div className="shrink-0 rounded-[10px] border border-[var(--line)] bg-[var(--surface-soft)] px-2.5 py-1 text-xs whitespace-nowrap">
+              <div
+                aria-live="polite"
+                aria-atomic="true"
+                className="shrink-0 rounded-[10px] border border-[var(--line)] bg-[var(--surface-soft)] px-2.5 py-1 text-xs whitespace-nowrap"
+              >
                 <span className="font-bold text-[var(--ink)]">
                   {focusedDay.label}, {focusedDay.shortDate}:
                 </span>{' '}
@@ -274,7 +284,7 @@ export function TeacherDashboardView({ dashboard }: TeacherDashboardViewProps) {
 
           <div>
             <div
-              role="img"
+              role="group"
               aria-label="Diagram batang aktivitas belajar 7 hari terakhir"
               className="grid grid-cols-7 items-end gap-1.5 sm:gap-2"
             >
@@ -286,6 +296,8 @@ export function TeacherDashboardView({ dashboard }: TeacherDashboardViewProps) {
                   <button
                     key={point.dateKey}
                     type="button"
+                    aria-pressed={isFocused}
+                    aria-label={`${point.label} (${point.shortDate}): ${point.activeStudents} siswa aktif, ${point.finishedSessions} sesi selesai`}
                     onMouseEnter={() => setSelectedDayIndex(idx)}
                     onFocus={() => setSelectedDayIndex(idx)}
                     onClick={() => setSelectedDayIndex(idx)}
@@ -298,7 +310,7 @@ export function TeacherDashboardView({ dashboard }: TeacherDashboardViewProps) {
                   >
                     <div className="flex h-24 w-full items-end justify-center gap-1 sm:h-28">
                       {point.activeStudents > 0 ? (
-                        <motion.span
+                        <m.span
                           aria-hidden="true"
                           initial={shouldReduceMotion ? { scaleY: 1 } : { scaleY: 0 }}
                           animate={{ scaleY: 1 }}
@@ -316,7 +328,7 @@ export function TeacherDashboardView({ dashboard }: TeacherDashboardViewProps) {
                         />
                       )}
                       {point.finishedSessions > 0 ? (
-                        <motion.span
+                        <m.span
                           aria-hidden="true"
                           initial={shouldReduceMotion ? { scaleY: 1 } : { scaleY: 0 }}
                           animate={{ scaleY: 1 }}
@@ -337,7 +349,10 @@ export function TeacherDashboardView({ dashboard }: TeacherDashboardViewProps) {
                     <span className="mt-2 text-[11px] font-bold text-[var(--ink)]">
                       {point.label}
                     </span>
-                    <span className="tabular-nums text-[10px] text-[var(--ink-muted)]">
+                    <span
+                      aria-hidden="true"
+                      className="tabular-nums text-[10px] text-[var(--ink-muted)]"
+                    >
                       {point.activeStudents}/{point.finishedSessions}
                     </span>
                   </button>
@@ -356,9 +371,9 @@ export function TeacherDashboardView({ dashboard }: TeacherDashboardViewProps) {
               </span>
             </div>
           </div>
-        </motion.section>
+        </m.section>
 
-        <motion.section
+        <m.section
           initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={enterTransition(0.18)}
@@ -464,7 +479,7 @@ export function TeacherDashboardView({ dashboard }: TeacherDashboardViewProps) {
               </Link>
             </div>
           </div>
-        </motion.section>
+        </m.section>
       </div>
 
       {/* Antrean Aksi Guru */}
@@ -476,7 +491,7 @@ export function TeacherDashboardView({ dashboard }: TeacherDashboardViewProps) {
         <div className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-2">
           <section
             aria-labelledby="pending-essays-heading"
-            className="flex flex-col justify-between gap-3.5 rounded-[20px] border border-[var(--line)] bg-[var(--surface)] p-5"
+            className="flex flex-col justify-start gap-3.5 rounded-[20px] border border-[var(--line)] bg-[var(--surface)] p-5"
           >
             <div>
               <div className="flex items-center justify-between gap-3">
@@ -560,7 +575,7 @@ export function TeacherDashboardView({ dashboard }: TeacherDashboardViewProps) {
 
           <section
             aria-labelledby="inactive-students-heading"
-            className="flex flex-col justify-between gap-3.5 rounded-[20px] border border-[var(--line)] bg-[var(--surface)] p-5"
+            className="flex flex-col justify-start gap-3.5 rounded-[20px] border border-[var(--line)] bg-[var(--surface)] p-5"
           >
             <div>
               <div className="flex items-center gap-2">

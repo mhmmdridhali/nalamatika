@@ -9,7 +9,7 @@ export default function GuruSiswaNotFound() {
       </StatusBanner>
       <Link
         href="/guru/siswa"
-        className="inline-flex min-h-[44px] items-center rounded-[12px] bg-[var(--forest)] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[var(--forest-deep)]"
+        className="inline-flex min-h-[44px] items-center rounded-[12px] bg-[var(--forest)] px-4 py-2.5 text-sm font-semibold text-[var(--on-forest)] hover:bg-[var(--forest-deep)]"
       >
         Kembali ke daftar siswa
       </Link>

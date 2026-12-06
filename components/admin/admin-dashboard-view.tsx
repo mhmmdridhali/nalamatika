@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { motion, useReducedMotion } from 'framer-motion';
+import { m, useReducedMotion } from 'framer-motion';
 import {
   Activity,
   AlertCircle,
@@ -18,6 +18,7 @@ import {
   ShieldCheck,
   Users,
 } from 'lucide-react';
+import { formatAuditActionLabel, formatAuditEntityLabel } from '@/lib/admin/audit-labels';
 import { APP_COPY } from '@/lib/config/copy';
 import type { AdminOverviewDashboardData } from '@/lib/server/admin-overview-service';
 
@@ -92,10 +93,10 @@ export function AdminDashboardView({ data }: AdminDashboardViewProps) {
         ? formatDateTimeId(data.heartbeatAt, data.timezone)
         : 'Perbarui di menu Sistem →',
       href: '/admin/sistem',
-      valueClass: data.heartbeatAt ? 'text-[var(--forest)]' : 'text-[var(--gold-press)]',
+      valueClass: data.heartbeatAt ? 'text-[var(--forest)]' : 'text-[var(--lvl-2-fg)]',
       iconBg: data.heartbeatAt
         ? 'bg-[var(--ok-soft)] text-[var(--ok)]'
-        : 'bg-[var(--gold-soft)] text-[var(--gold-press)]',
+        : 'bg-[var(--gold-soft)] text-[var(--lvl-2-fg)]',
       Icon: HeartPulse,
     },
   ] as const;
@@ -113,7 +114,7 @@ export function AdminDashboardView({ data }: AdminDashboardViewProps) {
           {kpiCards.map((card, idx) => {
             const Icon = card.Icon;
             return (
-              <motion.div
+              <m.div
                 key={card.key}
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -140,7 +141,7 @@ export function AdminDashboardView({ data }: AdminDashboardViewProps) {
                   </p>
                   <p className="mt-1 text-xs font-medium text-[var(--ink-muted)]">{card.hint}</p>
                 </Link>
-              </motion.div>
+              </m.div>
             );
           })}
         </div>
@@ -149,7 +150,7 @@ export function AdminDashboardView({ data }: AdminDashboardViewProps) {
       {/* Baris 2: Bento Grid 50/50 Simetris (Grafik 7 Hari + Status Kurikulum & Aksi Cepat) */}
       <div className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-2">
         {/* Kiri: Aktivitas belajar 7 hari terakhir lintas semua kelas */}
-        <motion.section
+        <m.section
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={enterTransition(0.16)}
@@ -176,7 +177,11 @@ export function AdminDashboardView({ data }: AdminDashboardViewProps) {
             </div>
 
             {focusedDay && (
-              <div className="tabular-nums inline-flex items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--surface-soft)] px-3 py-1 text-xs font-semibold text-[var(--ink)]">
+              <div
+                aria-live="polite"
+                aria-atomic="true"
+                className="tabular-nums inline-flex items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--surface-soft)] px-3 py-1 text-xs font-semibold text-[var(--ink)]"
+              >
                 <span>
                   {focusedDay.label}, {focusedDay.shortDate}:
                 </span>
@@ -203,9 +208,11 @@ export function AdminDashboardView({ data }: AdminDashboardViewProps) {
                 <button
                   key={pt.dateKey}
                   type="button"
+                  aria-pressed={isSelected}
                   onClick={() => setSelectedDayIndex(index)}
                   onMouseEnter={() => setSelectedDayIndex(index)}
-                  aria-label={`${pt.label} ${pt.shortDate}: ${pt.activeStudents} siswa aktif, ${pt.finishedSessions} sesi selesai`}
+                  onFocus={() => setSelectedDayIndex(index)}
+                  aria-label={`${pt.label} (${pt.shortDate}): ${pt.activeStudents} siswa aktif, ${pt.finishedSessions} sesi selesai`}
                   className={[
                     'group flex flex-col items-center gap-2 rounded-[12px] p-1.5 transition-colors',
                     isSelected
@@ -235,7 +242,10 @@ export function AdminDashboardView({ data }: AdminDashboardViewProps) {
                     <span className="block text-[11px] font-bold text-[var(--ink)]">
                       {pt.label}
                     </span>
-                    <span className="tabular-nums block text-[10px] text-[var(--ink-muted)]">
+                    <span
+                      aria-hidden="true"
+                      className="tabular-nums block text-[10px] text-[var(--ink-muted)]"
+                    >
                       {pt.activeStudents}/{pt.finishedSessions}
                     </span>
                   </div>
@@ -254,10 +264,10 @@ export function AdminDashboardView({ data }: AdminDashboardViewProps) {
               <span>Sesi selesai</span>
             </span>
           </div>
-        </motion.section>
+        </m.section>
 
         {/* Kanan: Status kurikulum & Aksi cepat */}
-        <motion.section
+        <m.section
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={enterTransition(0.2)}
@@ -309,7 +319,7 @@ export function AdminDashboardView({ data }: AdminDashboardViewProps) {
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <Link
                 href="/admin/guru"
-                className="flex min-h-[42px] items-center justify-between gap-2 rounded-[12px] border border-[var(--line)] bg-[var(--surface-soft)] px-3 py-2 text-xs font-semibold text-[var(--ink)] transition-colors hover:border-[var(--forest)]/35 hover:bg-[var(--forest-soft)]"
+                className="flex min-h-[44px] items-center justify-between gap-2 rounded-[12px] border border-[var(--line)] bg-[var(--surface-soft)] px-3 py-2 text-xs font-semibold text-[var(--ink)] transition-colors hover:border-[var(--forest)]/35 hover:bg-[var(--forest-soft)]"
               >
                 <span className="inline-flex items-center gap-2">
                   <GraduationCap
@@ -325,7 +335,7 @@ export function AdminDashboardView({ data }: AdminDashboardViewProps) {
 
               <Link
                 href="/admin/siswa"
-                className="flex min-h-[42px] items-center justify-between gap-2 rounded-[12px] border border-[var(--line)] bg-[var(--surface-soft)] px-3 py-2 text-xs font-semibold text-[var(--ink)] transition-colors hover:border-[var(--forest)]/35 hover:bg-[var(--forest-soft)]"
+                className="flex min-h-[44px] items-center justify-between gap-2 rounded-[12px] border border-[var(--line)] bg-[var(--surface-soft)] px-3 py-2 text-xs font-semibold text-[var(--ink)] transition-colors hover:border-[var(--forest)]/35 hover:bg-[var(--forest-soft)]"
               >
                 <span className="inline-flex items-center gap-2">
                   <Users
@@ -341,7 +351,7 @@ export function AdminDashboardView({ data }: AdminDashboardViewProps) {
 
               <Link
                 href="/admin/konten"
-                className="flex min-h-[42px] items-center justify-between gap-2 rounded-[12px] border border-[var(--line)] bg-[var(--surface-soft)] px-3 py-2 text-xs font-semibold text-[var(--ink)] transition-colors hover:border-[var(--forest)]/35 hover:bg-[var(--forest-soft)]"
+                className="flex min-h-[44px] items-center justify-between gap-2 rounded-[12px] border border-[var(--line)] bg-[var(--surface-soft)] px-3 py-2 text-xs font-semibold text-[var(--ink)] transition-colors hover:border-[var(--forest)]/35 hover:bg-[var(--forest-soft)]"
               >
                 <span className="inline-flex items-center gap-2">
                   <BookOpen
@@ -357,7 +367,7 @@ export function AdminDashboardView({ data }: AdminDashboardViewProps) {
 
               <Link
                 href="/admin/sistem"
-                className="flex min-h-[42px] items-center justify-between gap-2 rounded-[12px] border border-[var(--line)] bg-[var(--surface-soft)] px-3 py-2 text-xs font-semibold text-[var(--ink)] transition-colors hover:border-[var(--forest)]/35 hover:bg-[var(--forest-soft)]"
+                className="flex min-h-[44px] items-center justify-between gap-2 rounded-[12px] border border-[var(--line)] bg-[var(--surface-soft)] px-3 py-2 text-xs font-semibold text-[var(--ink)] transition-colors hover:border-[var(--forest)]/35 hover:bg-[var(--forest-soft)]"
               >
                 <span className="inline-flex items-center gap-2">
                   <Server
@@ -372,13 +382,13 @@ export function AdminDashboardView({ data }: AdminDashboardViewProps) {
               </Link>
             </div>
           </div>
-        </motion.section>
+        </m.section>
       </div>
 
       {/* Baris 3: Grid 50/50 Simetris (Catatan Audit Terbaru + Riwayat Impor Terakhir) */}
       <div className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-2">
         {/* Kiri: Catatan audit terbaru */}
-        <motion.section
+        <m.section
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={enterTransition(0.24)}
@@ -426,10 +436,10 @@ export function AdminDashboardView({ data }: AdminDashboardViewProps) {
                         aria-hidden="true"
                       />
                       <span className="truncate font-semibold text-[var(--ink)]">
-                        {entry.action}
+                        {formatAuditActionLabel(entry.action)}
                       </span>
                       <span className="shrink-0 rounded-full border border-[var(--line)] bg-[var(--surface)] px-2 py-0.5 text-[11px] text-[var(--ink-muted)]">
-                        {entry.entity}
+                        {formatAuditEntityLabel(entry.entity)}
                       </span>
                     </div>
                     <span className="tabular-nums shrink-0 text-[11px] text-[var(--ink-muted)]">
@@ -440,10 +450,10 @@ export function AdminDashboardView({ data }: AdminDashboardViewProps) {
               </ul>
             )}
           </div>
-        </motion.section>
+        </m.section>
 
         {/* Kanan: Riwayat impor terakhir */}
-        <motion.section
+        <m.section
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={enterTransition(0.28)}
@@ -524,7 +534,7 @@ export function AdminDashboardView({ data }: AdminDashboardViewProps) {
               </ul>
             )}
           </div>
-        </motion.section>
+        </m.section>
       </div>
     </div>
   );

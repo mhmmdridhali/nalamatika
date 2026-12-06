@@ -216,13 +216,11 @@ export default async function HomePage({
         >
           <div className="mx-auto w-full max-w-[1152px] space-y-6 px-4 py-12 sm:px-6 lg:py-14">
             <BabDivider
+              headingId="cara-belajar-heading"
               label="Cara Belajar"
               title="Alur belajar yang jelas di tiap bab"
               subtitle="Kamu tahu harus mulai dari mana dan apa yang perlu dilatih berikutnya."
             />
-            <h2 id="cara-belajar-heading" className="sr-only">
-              Cara Belajar di Nalamatika
-            </h2>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {LEARNING_STEPS.map((step) => {
@@ -259,13 +257,11 @@ export default async function HomePage({
         >
           <div className="mx-auto w-full max-w-[1152px] space-y-6 px-4 py-12 sm:px-6 lg:py-14">
             <BabDivider
+              headingId="levels-heading"
               label="4 Level Penguasaan"
               title="Naik tingkat pelan-pelan, tidak langsung susah"
               subtitle="Setiap bab punya empat level. Capai skor minimal 70% untuk membuka level berikutnya."
             />
-            <h2 id="levels-heading" className="sr-only">
-              Empat level penguasaan di setiap bab
-            </h2>
 
             <InteractiveLevels />
           </div>
@@ -279,13 +275,11 @@ export default async function HomePage({
         >
           <div className="mx-auto w-full max-w-[1152px] space-y-6 px-4 py-12 sm:px-6 lg:py-14">
             <BabDivider
+              headingId="catalog-heading"
               label="Katalog Bab"
               title="Pilih kelas dan langsung baca materinya"
               subtitle="Materi dan contoh soal di bawah ini bisa dibaca gratis tanpa login."
             />
-            <h2 id="catalog-heading" className="sr-only">
-              Katalog Bab Terbuka
-            </h2>
 
             <InteractiveCatalog units={publicUnits} initialGrade={initialGrade} />
           </div>
@@ -298,13 +292,11 @@ export default async function HomePage({
         >
           <div className="mx-auto w-full max-w-[1152px] space-y-7 px-4 py-12 sm:px-6 lg:py-14">
             <BabDivider
+              headingId="guru-ortu-heading"
               label="Untuk Guru & Orang Tua"
               title="Pantau perkembangan belajar tanpa ribet"
               subtitle="Satu tempat untuk memberi kode kelas, menilai uraian, dan membagikan laporan PDF."
             />
-            <h2 id="guru-ortu-heading" className="sr-only">
-              Fitur pendampingan guru dan laporan orang tua
-            </h2>
 
             <TeacherParentShowcase />
           </div>

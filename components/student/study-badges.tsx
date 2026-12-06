@@ -55,7 +55,7 @@ export function StudyDaysStrip({
 
   if (variant === 'compact') {
     return (
-      <div className="inline-flex flex-wrap items-center gap-2.5 rounded-full border border-[var(--line)] bg-[var(--paper)] px-3 py-1.5">
+      <div className="inline-flex flex-wrap items-center gap-2.5 rounded-[14px] border border-[var(--line)] bg-[var(--paper)] px-3 py-1.5 sm:rounded-full">
         <div
           className="flex items-center gap-1"
           aria-label="Hari belajar pekan ini (Senin sampai Minggu)"
@@ -105,8 +105,19 @@ export function StudyDaysStrip({
             <span className="tabular-nums font-display text-base font-bold leading-none">
               {day.dayNumber}
             </span>
-            <span className="text-[10px] font-medium">
-              {day.studied ? 'Aktif' : day.isToday ? 'Hari ini' : '—'}
+            <span className="whitespace-nowrap text-[10px] font-medium">
+              {day.studied ? (
+                'Aktif'
+              ) : day.isToday ? (
+                <>
+                  <span className="sm:hidden" aria-label="Hari ini">
+                    Kini
+                  </span>
+                  <span className="hidden sm:inline">Hari ini</span>
+                </>
+              ) : (
+                '—'
+              )}
             </span>
           </div>
         ))}

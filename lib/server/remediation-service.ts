@@ -1,9 +1,9 @@
 import 'server-only';
 import { randomInt } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { buildReviewAnswerDisplay } from '@/lib/content/review-answer';
 import {
   createEmptyContentDocument,
-  inlineNodesToPlainText,
   parseContentDocument,
   parseQuestionOptionContent,
 } from '@/lib/content/schema';
@@ -33,6 +33,10 @@ import {
   recordStudyDayActivity,
   type XpAwardInput,
 } from '@/lib/server/progress-service';
+import {
+  getStudentActiveTeacherId,
+  isStudentAllowedToAccessUnit,
+} from '@/lib/server/student-learning-service';
 import type {
   AnswerFeedbackPayload,
   AnsweredQuestionRecord,
@@ -318,7 +322,10 @@ async function loadStudentRemediationContext(
 }> {
   const [unitsRes, activitiesRes, questionsRes, attemptsRes, remAnswersRes, activeSessionRes] =
     await Promise.all([
-      adminClient.from('units').select('id, code, grade, title').eq('status', 'published'),
+      adminClient
+        .from('units')
+        .select('id, code, grade, title, status, visibility, created_by')
+        .eq('status', 'published'),
       adminClient
         .from('activities')
         .select('id, unit_id')
@@ -344,6 +351,12 @@ async function loadStudentRemediationContext(
         .maybeSingle(),
     ]);
 
+  const rawUnits = unitsRes.data ?? [];
+  const activeTeacherId = rawUnits.some((u) => u.visibility === 'private')
+    ? await getStudentActiveTeacherId(adminClient, studentId)
+    : null;
+  const visibleUnits = rawUnits.filter((u) => isStudentAllowedToAccessUnit(u, activeTeacherId));
+
   const unitById = new Map<
     string,
     { id: string; code: string; title: string; grade: 10 | 11 | 12 }
@@ -352,7 +365,7 @@ async function loadStudentRemediationContext(
     string,
     { id: string; code: string; title: string; grade: 10 | 11 | 12 }
   >();
-  for (const u of unitsRes.data ?? []) {
+  for (const u of visibleUnits) {
     const grade = (u.grade === 11 || u.grade === 12 ? u.grade : 10) as 10 | 11 | 12;
     const item = { id: u.id, code: u.code, title: u.title, grade };
     unitById.set(u.id, item);
@@ -1081,33 +1094,16 @@ export async function finishRemediationSession(
     const key = keyMap.get(q.id);
     const resp = parseStoredResponse(ans.response, q.type);
     const opts = optionsByQuestion.get(q.id) ?? [];
-    const optTextMap = new Map(
-      opts.map((o) => [o.id, inlineNodesToPlainText(parseQuestionOptionContent(o.content_json))]),
+    const optionNodesById = new Map(
+      opts.map((o) => [o.id, parseQuestionOptionContent(o.content_json)]),
     );
-
-    let yourAnswerText = '—';
-    let correctAnswerText = '—';
-
-    if (q.type === 'mcq' && resp.type === 'mcq') {
-      yourAnswerText = optTextMap.get(resp.selectedOptionId) ?? '—';
-      correctAnswerText =
-        (key?.correct_option_ids ?? []).map((id) => optTextMap.get(id) ?? id).join(', ') || '—';
-    } else if (q.type === 'mcq_complex' && resp.type === 'mcq_complex') {
-      yourAnswerText =
-        resp.selectedOptionIds.map((id) => optTextMap.get(id) ?? id).join('; ') || 'Tidak ada';
-      correctAnswerText =
-        (key?.correct_option_ids ?? []).map((id) => optTextMap.get(id) ?? id).join('; ') || '—';
-    } else if (q.type === 'short_answer' && resp.type === 'short_answer') {
-      const spec = parseAnswerSpec(key?.answer_spec ?? null);
-      if (spec) {
-        yourAnswerText = spec.fields
-          .map((f, idx) => `${f.label}: ${resp.values[idx]?.trim() || 'kosong'}`)
-          .join(' · ');
-        correctAnswerText = spec.fields
-          .map((f) => `${f.label}: ${f.accepted[0] ?? '—'}`)
-          .join(' · ');
-      }
-    }
+    const reviewDisplay = buildReviewAnswerDisplay({
+      questionType: q.type,
+      optionNodesById,
+      correctOptionIds: key?.correct_option_ids ?? [],
+      answerSpec: q.type === 'short_answer' ? parseAnswerSpec(key?.answer_spec ?? null) : null,
+      response: resp,
+    });
 
     questionsToReview.push({
       questionId: q.id,
@@ -1115,8 +1111,10 @@ export async function finishRemediationSession(
       type: q.type,
       stem: parseContentDocument(q.stem_json) ?? createEmptyContentDocument(),
       outcome,
-      yourAnswerText,
-      correctAnswerText,
+      yourAnswerText: reviewDisplay.yourAnswerText,
+      correctAnswerText: reviewDisplay.correctAnswerText,
+      yourAnswerNodes: reviewDisplay.yourAnswerNodes,
+      correctAnswerNodes: reviewDisplay.correctAnswerNodes,
       explanation: parseContentDocument(key?.explanation_json ?? null),
     });
   }

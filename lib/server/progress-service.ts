@@ -98,6 +98,7 @@ export interface StudentProgressOverview {
   totalXp: number;
   streak: StudyStreakSummary;
   timezone: string;
+  masteryThreshold: number;
   finishedSessionsCount: number;
   activeRecommendations: StudentRecommendationItem[];
   completedRecommendations: StudentRecommendationItem[];
@@ -594,6 +595,7 @@ export async function getStudentProgressOverview(
     totalXp,
     streak,
     timezone: settings.timezone,
+    masteryThreshold: settings.masteryThreshold,
     finishedSessionsCount: finishedAttempts.length,
     activeRecommendations,
     completedRecommendations,

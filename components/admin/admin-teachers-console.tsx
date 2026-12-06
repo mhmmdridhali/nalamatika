@@ -16,10 +16,12 @@ import {
   UserX,
   X,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button, IconButton } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
+import { SelectField } from '@/components/ui/select-field';
 import { SideDrawer } from '@/components/ui/side-drawer';
+import { TextField } from '@/components/ui/text-field';
 import { useToast } from '@/components/ui/toast-provider';
 import {
   adminRotateTeacherCodeAction,
@@ -357,12 +359,11 @@ export function AdminTeachersConsole({ data }: AdminTeachersConsoleProps) {
               <span className="tabular-nums inline-flex min-h-[28px] items-center rounded-[8px] border border-[var(--line)] bg-[var(--surface-soft)] px-2.5 text-xs font-bold tracking-[0.04em] text-[var(--ink)]">
                 {formatInviteCode(row.inviteCode)}
               </span>
-              <button
-                type="button"
+              <IconButton
+                size="xs"
+                variant="secondary"
                 onClick={() => handleCopyText(row.inviteCode!, 'Kode guru', row.id)}
-                title="Salin kode guru"
-                aria-label={`Salin kode guru ${row.fullName}`}
-                className="inline-flex h-[30px] w-[30px] items-center justify-center rounded-[8px] border border-[var(--line)] bg-[var(--surface)] text-[var(--ink-muted)] transition-colors hover:border-[var(--line-strong)] hover:bg-[var(--surface-soft)] hover:text-[var(--ink)]"
+                label={`Salin kode guru ${row.fullName}`}
               >
                 {copiedId === row.id ? (
                   <Check
@@ -374,7 +375,7 @@ export function AdminTeachersConsole({ data }: AdminTeachersConsoleProps) {
                 ) : (
                   <Copy size={14} strokeWidth={1.85} aria-hidden="true" />
                 )}
-              </button>
+              </IconButton>
             </div>
           ) : (
             <span className="text-xs text-[var(--ink-muted)]">—</span>
@@ -437,83 +438,75 @@ export function AdminTeachersConsole({ data }: AdminTeachersConsoleProps) {
         cellClassName: 'whitespace-nowrap',
         cell: (row) => (
           <div
-            className="inline-flex items-center justify-end gap-1.5"
+            className="inline-grid grid-cols-4 items-center justify-end gap-1.5"
             onClick={(e) => e.stopPropagation()}
           >
-            <button
-              type="button"
+            <IconButton
+              size="xs"
+              variant="secondary"
               onClick={() => openDetailDrawer(row)}
-              title="Detail guru"
-              aria-label={`Detail guru ${row.fullName}`}
-              className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] text-[var(--ink)] transition-colors hover:bg-[var(--surface-soft)]"
+              label={`Detail guru ${row.fullName}`}
             >
               <Eye size={15} strokeWidth={1.85} aria-hidden="true" />
-            </button>
+            </IconButton>
 
-            {row.inviteCode && (
-              <button
-                type="button"
+            {row.inviteCode ? (
+              <IconButton
+                size="xs"
+                variant="secondary"
                 disabled={isPending}
                 onClick={() => setTeacherToRotate(row)}
-                title={APP_COPY.admin.rotateTeacherCode}
-                aria-label={`${APP_COPY.admin.rotateTeacherCode} ${row.fullName}`}
-                className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] text-[var(--ink)] transition-colors hover:bg-[var(--surface-soft)] disabled:opacity-50"
+                label={`${APP_COPY.admin.rotateTeacherCode} ${row.fullName}`}
               >
                 <RefreshCw size={15} strokeWidth={1.85} aria-hidden="true" />
-              </button>
+              </IconButton>
+            ) : (
+              <span className="h-9 w-9" aria-hidden="true" />
             )}
 
-            <button
-              type="button"
+            <IconButton
+              size="xs"
+              variant="secondary"
               disabled={isPending}
               onClick={() => handleToggleTeacherEdit(row)}
-              title={
-                row.canEditContent
-                  ? APP_COPY.admin.toggleEditDisable
-                  : APP_COPY.admin.toggleEditEnable
-              }
-              aria-label={
+              label={
                 row.canEditContent
                   ? `${APP_COPY.admin.toggleEditDisable} untuk ${row.fullName}`
                   : `${APP_COPY.admin.toggleEditEnable} untuk ${row.fullName}`
               }
-              className={[
-                'inline-flex h-[34px] w-[34px] items-center justify-center rounded-[10px] border transition-colors disabled:opacity-50',
+              className={
                 row.canEditContent
                   ? 'border-[var(--forest)]/40 bg-[var(--forest-soft)] text-[var(--forest)] hover:bg-[var(--forest-soft)]'
-                  : 'border-[var(--line-strong)] bg-[var(--surface)] text-[var(--ink-muted)] hover:bg-[var(--surface-soft)] hover:text-[var(--ink)]',
-              ].join(' ')}
+                  : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+              }
             >
               <Pencil size={15} strokeWidth={1.85} aria-hidden="true" />
-            </button>
+            </IconButton>
 
-            <button
-              type="button"
+            <IconButton
+              size="xs"
+              variant={row.isActive ? 'danger' : 'secondary'}
               disabled={isPending}
               onClick={() =>
                 row.isActive ? setTeacherToDeactivate(row) : handleActivateTeacher(row)
               }
-              title={
-                row.isActive ? APP_COPY.admin.deactivateTeacher : APP_COPY.admin.activateTeacher
-              }
-              aria-label={
+              label={
                 row.isActive
                   ? `${APP_COPY.admin.deactivateTeacher} ${row.fullName}`
                   : `${APP_COPY.admin.activateTeacher} ${row.fullName}`
               }
-              className={[
-                'inline-flex h-[34px] w-[34px] items-center justify-center rounded-[10px] border transition-colors disabled:opacity-50',
-                row.isActive
-                  ? 'border-[var(--line-strong)] bg-[var(--surface)] text-[var(--bad)] hover:bg-[var(--bad-soft)]'
-                  : 'border-[var(--ok)]/40 bg-[var(--ok-soft)] text-[var(--forest)] hover:opacity-90',
-              ].join(' ')}
+              className={
+                !row.isActive
+                  ? 'border-[var(--ok)]/40 bg-[var(--ok-soft)] text-[var(--forest)] hover:opacity-90'
+                  : undefined
+              }
             >
               {row.isActive ? (
                 <UserX size={15} strokeWidth={1.85} aria-hidden="true" />
               ) : (
                 <UserCheck size={15} strokeWidth={1.85} aria-hidden="true" />
               )}
-            </button>
+            </IconButton>
           </div>
         ),
       },
@@ -539,27 +532,28 @@ export function AdminTeachersConsole({ data }: AdminTeachersConsoleProps) {
               </p>
             </div>
             <div className="flex items-center gap-2">
-              <button
+              <Button
                 type="button"
+                variant="secondary"
+                size="xs"
                 onClick={() =>
                   handleCopyText(
                     `Akun Guru Nalamatika\nNama: ${createdCredentials.fullName}\nEmail: ${createdCredentials.email}\nSandi sementara: ${createdCredentials.temporaryPassword}\nKode guru: ${createdCredentials.inviteCode}`,
                     'Kredensial guru',
                   )
                 }
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--surface-soft)]"
               >
                 <Copy size={14} strokeWidth={1.85} aria-hidden="true" />
                 <span>Salin kredensial</span>
-              </button>
-              <button
-                type="button"
+              </Button>
+              <IconButton
+                size="xs"
+                variant="ghost"
                 onClick={() => setCreatedCredentials(null)}
-                aria-label="Tutup ringkasan kredensial"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-[8px] text-[var(--ink-muted)] hover:bg-[var(--surface)] hover:text-[var(--ink)]"
+                label="Tutup ringkasan kredensial"
               >
                 <X size={15} strokeWidth={1.9} aria-hidden="true" />
-              </button>
+              </IconButton>
             </div>
           </div>
 
@@ -601,51 +595,29 @@ export function AdminTeachersConsole({ data }: AdminTeachersConsoleProps) {
         onRowClick={(row) => openDetailDrawer(row)}
         caption="Daftar akun guru terdaftar"
         filterSlot={
-          <div
-            role="group"
+          <select
             aria-label="Filter status guru"
-            className="inline-flex min-h-[40px] flex-wrap items-center gap-0.5 rounded-[12px] border border-[var(--line)] bg-[var(--surface-soft)] p-1"
+            value={filterMode}
+            onChange={(e) => setFilterMode(e.target.value as TeacherFilterMode)}
+            className="min-h-[40px] w-full rounded-[11px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-base font-semibold text-[var(--ink)] sm:w-auto sm:text-sm"
           >
-            {(
-              [
-                { key: 'all', label: `Semua (${data.teachers.length})` },
-                { key: 'active', label: `Aktif (${activeTeachers.length})` },
-                { key: 'canEdit', label: `Edit konten (${editableTeachersCount})` },
-                {
-                  key: 'inactive',
-                  label: `Nonaktif (${data.teachers.length - activeTeachers.length})`,
-                },
-              ] as const
-            ).map((opt) => {
-              const active = filterMode === opt.key;
-              return (
-                <button
-                  key={opt.key}
-                  type="button"
-                  onClick={() => setFilterMode(opt.key)}
-                  aria-pressed={active}
-                  className={[
-                    'h-8 rounded-[9px] px-2.5 text-xs font-semibold whitespace-nowrap transition-colors',
-                    active
-                      ? 'bg-[var(--forest)] text-[var(--on-forest)] shadow-[var(--shadow-sm)]'
-                      : 'text-[var(--ink-muted)] hover:text-[var(--ink)]',
-                  ].join(' ')}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
+            <option value="all">Semua ({data.teachers.length})</option>
+            <option value="active">Aktif ({activeTeachers.length})</option>
+            <option value="canEdit">Edit konten ({editableTeachersCount})</option>
+            <option value="inactive">
+              Nonaktif ({data.teachers.length - activeTeachers.length})
+            </option>
+          </select>
         }
         toolbarActions={
-          <button
-            type="button"
+          <IconButton
+            size="sm"
+            variant="primary"
             onClick={openAddDrawer}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[11px] bg-[var(--forest)] px-3.5 text-sm font-semibold text-[var(--on-forest)] shadow-[var(--shadow-sm)] transition-colors hover:bg-[var(--forest-press)]"
+            label={APP_COPY.admin.addTeacherTitle}
           >
             <UserPlus size={16} strokeWidth={1.9} aria-hidden="true" />
-            <span>{APP_COPY.admin.addTeacherTitle}</span>
-          </button>
+          </IconButton>
         }
         emptyState={
           <div className="rounded-[20px] border border-dashed border-[var(--line-strong)] bg-[var(--surface)] px-6 py-10 text-center">
@@ -674,15 +646,17 @@ export function AdminTeachersConsole({ data }: AdminTeachersConsoleProps) {
           <div
             role="tablist"
             aria-label="Metode tambah guru"
-            className="grid h-[38px] grid-cols-2 gap-1 rounded-[12px] border border-[var(--line)] bg-[var(--surface-soft)] p-1"
+            className="grid grid-cols-2 gap-1 rounded-[12px] border border-[var(--line)] bg-[var(--surface-soft)] p-1"
           >
             <button
+              id="admin-teacher-tab-promote"
               type="button"
               role="tab"
               aria-selected={addTab === 'promote'}
+              aria-controls="admin-teacher-panel-promote"
               onClick={() => setAddTab('promote')}
               className={[
-                'rounded-[9px] px-2.5 text-xs font-semibold transition-colors',
+                'min-h-[36px] rounded-[9px] px-2.5 text-xs font-semibold transition-colors',
                 addTab === 'promote'
                   ? 'bg-[var(--forest)] text-[var(--on-forest)] shadow-[var(--shadow-sm)]'
                   : 'text-[var(--ink-muted)] hover:text-[var(--ink)]',
@@ -691,12 +665,14 @@ export function AdminTeachersConsole({ data }: AdminTeachersConsoleProps) {
               {APP_COPY.admin.tabPromote}
             </button>
             <button
+              id="admin-teacher-tab-create"
               type="button"
               role="tab"
               aria-selected={addTab === 'create'}
+              aria-controls="admin-teacher-panel-create"
               onClick={() => setAddTab('create')}
               className={[
-                'rounded-[9px] px-2.5 text-xs font-semibold transition-colors',
+                'min-h-[36px] rounded-[9px] px-2.5 text-xs font-semibold transition-colors',
                 addTab === 'create'
                   ? 'bg-[var(--forest)] text-[var(--on-forest)] shadow-[var(--shadow-sm)]'
                   : 'text-[var(--ink-muted)] hover:text-[var(--ink)]',
@@ -711,7 +687,13 @@ export function AdminTeachersConsole({ data }: AdminTeachersConsoleProps) {
           </p>
 
           {addTab === 'promote' ? (
-            <form onSubmit={handlePromoteSubmit} className="space-y-4">
+            <form
+              id="admin-teacher-panel-promote"
+              role="tabpanel"
+              aria-labelledby="admin-teacher-tab-promote"
+              onSubmit={handlePromoteSubmit}
+              className="space-y-4"
+            >
               <p className="text-xs leading-[1.55] text-[var(--ink-muted)]">
                 {APP_COPY.admin.promoteHelp}
               </p>
@@ -724,36 +706,34 @@ export function AdminTeachersConsole({ data }: AdminTeachersConsoleProps) {
                   <p className="mt-1 text-xs text-[var(--ink-muted)]">
                     {APP_COPY.admin.promoteEmpty}
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => setAddTab('create')}
-                    className="mt-3 inline-flex min-h-[34px] items-center rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--forest)] hover:bg-[var(--forest-soft)]"
-                  >
-                    Beralih ke Buat akun baru →
-                  </button>
+                  <div className="mt-3 flex justify-center">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="xs"
+                      onClick={() => setAddTab('create')}
+                      className="text-[var(--forest)]"
+                    >
+                      Beralih ke Buat akun baru →
+                    </Button>
+                  </div>
                 </div>
               ) : (
                 <>
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="pending-user-select"
-                      className="block text-xs font-semibold text-[var(--ink)]"
-                    >
-                      Akun terdaftar (menunggu kode)
-                    </label>
-                    <select
-                      id="pending-user-select"
-                      value={selectedPendingId}
-                      onChange={(e) => setSelectedPendingId(e.target.value)}
-                      className="min-h-[40px] w-full rounded-[11px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-sm text-[var(--ink)]"
-                    >
-                      {data.pendingUsers.map((u) => (
-                        <option key={u.id} value={u.id}>
-                          {u.fullName} ({u.email})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                  <SelectField
+                    id="pending-user-select"
+                    name="pendingUserId"
+                    label="Akun terdaftar (menunggu kode)"
+                    fieldSize="compact"
+                    value={selectedPendingId}
+                    onChange={(e) => setSelectedPendingId(e.target.value)}
+                  >
+                    {data.pendingUsers.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.fullName} ({u.email})
+                      </option>
+                    ))}
+                  </SelectField>
 
                   <label className="flex min-h-[40px] cursor-pointer items-center gap-2.5 rounded-[12px] border border-[var(--line)] bg-[var(--surface-soft)] px-3 py-2 text-xs font-medium text-[var(--ink)]">
                     <input
@@ -769,18 +749,13 @@ export function AdminTeachersConsole({ data }: AdminTeachersConsoleProps) {
                     <Button
                       type="button"
                       variant="secondary"
+                      size="sm"
                       disabled={isPending}
                       onClick={() => setAddDrawerOpen(false)}
-                      className="min-h-[40px]"
                     >
                       Batal
                     </Button>
-                    <Button
-                      type="submit"
-                      variant="primary"
-                      loading={isPending}
-                      className="min-h-[40px]"
-                    >
+                    <Button type="submit" variant="primary" size="sm" loading={isPending}>
                       {APP_COPY.admin.promoteSubmit}
                     </Button>
                   </div>
@@ -788,77 +763,65 @@ export function AdminTeachersConsole({ data }: AdminTeachersConsoleProps) {
               )}
             </form>
           ) : (
-            <form onSubmit={handleCreateSubmit} className="space-y-3.5">
+            <form
+              id="admin-teacher-panel-create"
+              role="tabpanel"
+              aria-labelledby="admin-teacher-tab-create"
+              onSubmit={handleCreateSubmit}
+              className="space-y-3.5"
+            >
               <p className="text-xs leading-[1.55] text-[var(--ink-muted)]">
                 {APP_COPY.admin.createHelp}
               </p>
 
-              <div className="space-y-1">
-                <label
-                  htmlFor="new-teacher-name"
-                  className="block text-xs font-semibold text-[var(--ink)]"
-                >
-                  {APP_COPY.admin.createNameLabel}
-                </label>
-                <input
-                  id="new-teacher-name"
-                  name="fullName"
-                  type="text"
-                  required
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  placeholder="Bapak / Ibu Guru"
-                  className="min-h-[40px] w-full rounded-[11px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)]"
-                />
-              </div>
+              <TextField
+                id="new-teacher-name"
+                name="fullName"
+                type="text"
+                required
+                fieldSize="compact"
+                label={APP_COPY.admin.createNameLabel}
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                placeholder="Bapak / Ibu Guru"
+              />
 
-              <div className="space-y-1">
-                <label
-                  htmlFor="new-teacher-email"
-                  className="block text-xs font-semibold text-[var(--ink)]"
-                >
-                  {APP_COPY.admin.createEmailLabel}
-                </label>
-                <input
-                  id="new-teacher-email"
-                  name="email"
-                  type="email"
-                  required
-                  value={newEmail}
-                  onChange={(e) => setNewEmail(e.target.value)}
-                  placeholder="guru@contoh.sch.id"
-                  className="min-h-[40px] w-full rounded-[11px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)]"
-                />
-              </div>
+              <TextField
+                id="new-teacher-email"
+                name="email"
+                type="email"
+                required
+                fieldSize="compact"
+                label={APP_COPY.admin.createEmailLabel}
+                value={newEmail}
+                onChange={(e) => setNewEmail(e.target.value)}
+                placeholder="guru@contoh.sch.id"
+              />
 
-              <div className="space-y-1">
-                <label
-                  htmlFor="new-teacher-password"
-                  className="block text-xs font-semibold text-[var(--ink)]"
-                >
-                  {APP_COPY.admin.createPasswordLabel}
-                </label>
-                <div className="flex items-center gap-2">
-                  <input
-                    id="new-teacher-password"
-                    name="temporaryPassword"
-                    type="text"
-                    required
-                    minLength={8}
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="Minimal 8 karakter"
-                    className="min-h-[40px] flex-1 rounded-[11px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)]"
-                  />
-                  <button
-                    type="button"
+              <div className="space-y-1.5">
+                <div className="flex items-end gap-2">
+                  <div className="min-w-0 flex-1">
+                    <TextField
+                      id="new-teacher-password"
+                      name="temporaryPassword"
+                      type="text"
+                      required
+                      minLength={8}
+                      fieldSize="compact"
+                      label={APP_COPY.admin.createPasswordLabel}
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder="Minimal 8 karakter"
+                    />
+                  </div>
+                  <IconButton
+                    size="sm"
+                    variant="secondary"
                     onClick={() => setNewPassword(generateTempPassword())}
-                    title="Buat sandi acak"
-                    aria-label="Buat kata sandi sementara acak"
-                    className="inline-flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-[11px] border border-[var(--line-strong)] bg-[var(--surface-soft)] text-[var(--ink)] hover:bg-[var(--surface)]"
+                    label="Buat kata sandi sementara acak"
                   >
                     <KeyRound size={16} strokeWidth={1.85} aria-hidden="true" />
-                  </button>
+                  </IconButton>
                 </div>
                 <p className="text-[11px] text-[var(--ink-muted)]">
                   {APP_COPY.admin.createPasswordHelp}
@@ -879,18 +842,13 @@ export function AdminTeachersConsole({ data }: AdminTeachersConsoleProps) {
                 <Button
                   type="button"
                   variant="secondary"
+                  size="sm"
                   disabled={isPending}
                   onClick={() => setAddDrawerOpen(false)}
-                  className="min-h-[40px]"
                 >
                   Batal
                 </Button>
-                <Button
-                  type="submit"
-                  variant="primary"
-                  loading={isPending}
-                  className="min-h-[40px]"
-                >
+                <Button type="submit" variant="primary" size="sm" loading={isPending}>
                   {APP_COPY.admin.createSubmit}
                 </Button>
               </div>
@@ -953,14 +911,13 @@ export function AdminTeachersConsole({ data }: AdminTeachersConsoleProps) {
 
                 {detailTeacher.inviteCode && (
                   <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
+                    <IconButton
+                      size="xs"
+                      variant="secondary"
                       onClick={() =>
                         handleCopyText(detailTeacher.inviteCode!, 'Kode guru', detailTeacher.id)
                       }
-                      title="Salin kode guru"
-                      aria-label="Salin kode guru"
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--line)] bg-[var(--surface-soft)] text-[var(--ink)] hover:bg-[var(--surface)]"
+                      label="Salin kode guru"
                     >
                       {copiedId === detailTeacher.id ? (
                         <Check
@@ -972,17 +929,16 @@ export function AdminTeachersConsole({ data }: AdminTeachersConsoleProps) {
                       ) : (
                         <Copy size={15} strokeWidth={1.85} aria-hidden="true" />
                       )}
-                    </button>
-                    <button
-                      type="button"
+                    </IconButton>
+                    <IconButton
+                      size="xs"
+                      variant="secondary"
                       disabled={isPending}
                       onClick={() => setTeacherToRotate(detailTeacher)}
-                      title={APP_COPY.admin.rotateTeacherCode}
-                      aria-label={APP_COPY.admin.rotateTeacherCode}
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--line)] bg-[var(--surface-soft)] text-[var(--ink)] hover:bg-[var(--surface)] disabled:opacity-50"
+                      label={APP_COPY.admin.rotateTeacherCode}
                     >
                       <RefreshCw size={15} strokeWidth={1.85} aria-hidden="true" />
-                    </button>
+                    </IconButton>
                   </div>
                 )}
               </div>
@@ -1016,11 +972,12 @@ export function AdminTeachersConsole({ data }: AdminTeachersConsoleProps) {
                 Kontrol akses
               </p>
               <div className="flex flex-wrap gap-2">
-                <button
+                <Button
                   type="button"
+                  variant="secondary"
+                  size="xs"
                   disabled={isPending}
                   onClick={() => handleToggleTeacherEdit(detailTeacher)}
-                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface-soft)] px-3 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--surface)] disabled:opacity-50"
                 >
                   <Pencil size={14} strokeWidth={1.85} aria-hidden="true" />
                   <span>
@@ -1028,22 +985,23 @@ export function AdminTeachersConsole({ data }: AdminTeachersConsoleProps) {
                       ? APP_COPY.admin.toggleEditDisable
                       : APP_COPY.admin.toggleEditEnable}
                   </span>
-                </button>
+                </Button>
 
-                <button
+                <Button
                   type="button"
+                  variant={detailTeacher.isActive ? 'danger' : 'secondary'}
+                  size="xs"
                   disabled={isPending}
                   onClick={() =>
                     detailTeacher.isActive
                       ? setTeacherToDeactivate(detailTeacher)
                       : handleActivateTeacher(detailTeacher)
                   }
-                  className={[
-                    'inline-flex min-h-[36px] items-center gap-1.5 rounded-[10px] border px-3 text-xs font-semibold disabled:opacity-50',
-                    detailTeacher.isActive
-                      ? 'border-[var(--bad)]/40 bg-[var(--bad-soft)] text-[var(--bad)] hover:opacity-90'
-                      : 'border-[var(--ok)]/40 bg-[var(--ok-soft)] text-[var(--forest)] hover:opacity-90',
-                  ].join(' ')}
+                  className={
+                    !detailTeacher.isActive
+                      ? 'border-[var(--ok)]/40 bg-[var(--ok-soft)] text-[var(--forest)] hover:opacity-90'
+                      : undefined
+                  }
                 >
                   {detailTeacher.isActive ? (
                     <UserX size={14} strokeWidth={1.85} aria-hidden="true" />
@@ -1055,7 +1013,7 @@ export function AdminTeachersConsole({ data }: AdminTeachersConsoleProps) {
                       ? APP_COPY.admin.deactivateTeacher
                       : APP_COPY.admin.activateTeacher}
                   </span>
-                </button>
+                </Button>
               </div>
               <p className="text-[11px] text-[var(--ink-muted)]">
                 Terdaftar sejak {formatDateTimeId(detailTeacher.createdAt)}.

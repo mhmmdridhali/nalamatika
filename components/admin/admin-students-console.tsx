@@ -3,8 +3,11 @@
 import { useRouter } from 'next/navigation';
 import { useCallback, useMemo, useState, useTransition } from 'react';
 import { ArrowRightLeft, ShieldAlert, Trash2 } from 'lucide-react';
+import { IconButton } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
+import { SelectField } from '@/components/ui/select-field';
+import { TextField } from '@/components/ui/text-field';
 import { useToast } from '@/components/ui/toast-provider';
 import {
   removeOrAnonymizeStudentAction,
@@ -267,28 +270,31 @@ export function AdminStudentsConsole({
                 : APP_COPY.admin.transferAction;
 
           return (
-            <div className="inline-flex items-center justify-end gap-1.5">
-              <button
-                type="button"
+            <div className="inline-grid grid-cols-2 items-center justify-end gap-1.5">
+              <IconButton
+                size="xs"
+                variant="secondary"
                 disabled={!canTransfer}
                 onClick={() => openTransferDialog(row)}
                 title={transferReason}
-                aria-label={`${APP_COPY.admin.transferAction} ${row.fullName}`}
-                className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] text-[var(--ink)] transition-colors hover:bg-[var(--surface-soft)] disabled:cursor-not-allowed disabled:opacity-40"
+                label={
+                  canTransfer
+                    ? `${APP_COPY.admin.transferAction} ${row.fullName}`
+                    : `${APP_COPY.admin.transferAction} ${row.fullName} — ${transferReason}`
+                }
               >
                 <ArrowRightLeft size={15} strokeWidth={1.85} aria-hidden="true" />
-              </button>
+              </IconButton>
 
-              <button
-                type="button"
+              <IconButton
+                size="xs"
+                variant="danger"
                 disabled={isPending}
                 onClick={() => openDeleteDialog(row)}
-                title={APP_COPY.admin.deleteOrAnonymizeAction}
-                aria-label={`${APP_COPY.admin.deleteOrAnonymizeAction} ${row.fullName}`}
-                className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] text-[var(--bad)] transition-colors hover:bg-[var(--bad-soft)] disabled:opacity-50"
+                label={`${APP_COPY.admin.deleteOrAnonymizeAction} ${row.fullName}`}
               >
                 <Trash2 size={15} strokeWidth={1.85} aria-hidden="true" />
-              </button>
+              </IconButton>
             </div>
           );
         },
@@ -299,6 +305,13 @@ export function AdminStudentsConsole({
 
   return (
     <div className="space-y-5">
+      {activeTeachers.length < 2 && (
+        <p className="rounded-[12px] border border-[var(--line)] bg-[var(--surface-soft)] px-3.5 py-2 text-xs text-[var(--ink-muted)]">
+          Catatan: Fitur pindah guru pembimbing baru aktif apabila terdapat minimal 2 guru aktif di
+          platform.
+        </p>
+      )}
+
       {/* Tabel CRUD Siswa Lintas Guru */}
       <DataTable
         data={filteredStudents}
@@ -309,44 +322,23 @@ export function AdminStudentsConsole({
         pageSize={10}
         caption="Daftar akun siswa lintas guru"
         filterSlot={
-          <div className="flex flex-wrap items-center gap-2">
-            <div
-              role="group"
+          <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
+            <select
               aria-label="Filter status akun siswa"
-              className="inline-flex min-h-[40px] flex-wrap items-center gap-0.5 rounded-[12px] border border-[var(--line)] bg-[var(--surface-soft)] p-1"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as StudentStatusFilter)}
+              className="min-h-[40px] rounded-[11px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-base font-semibold text-[var(--ink)] sm:text-sm"
             >
-              {(
-                [
-                  { key: 'all', label: `Semua (${data.students.length})` },
-                  { key: 'connected', label: `Terhubung (${connectedCount})` },
-                  { key: 'pending', label: `Menunggu kode (${pendingCount})` },
-                ] as const
-              ).map((opt) => {
-                const active = statusFilter === opt.key;
-                return (
-                  <button
-                    key={opt.key}
-                    type="button"
-                    onClick={() => setStatusFilter(opt.key)}
-                    aria-pressed={active}
-                    className={[
-                      'h-8 rounded-[9px] px-2.5 text-xs font-semibold whitespace-nowrap transition-colors',
-                      active
-                        ? 'bg-[var(--forest)] text-[var(--on-forest)] shadow-[var(--shadow-sm)]'
-                        : 'text-[var(--ink-muted)] hover:text-[var(--ink)]',
-                    ].join(' ')}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
+              <option value="all">Semua status ({data.students.length})</option>
+              <option value="connected">Terhubung ({connectedCount})</option>
+              <option value="pending">Menunggu kode ({pendingCount})</option>
+            </select>
 
             <select
               aria-label="Filter guru pembimbing"
               value={teacherFilter}
               onChange={(e) => setTeacherFilter(e.target.value)}
-              className="min-h-[40px] rounded-[11px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--ink)] sm:text-sm"
+              className="min-h-[40px] rounded-[11px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-base font-semibold text-[var(--ink)] sm:text-sm"
             >
               <option value="all">Semua guru</option>
               <option value="unassigned">Belum terhubung</option>
@@ -386,28 +378,22 @@ export function AdminStudentsConsole({
         onConfirm={handleConfirmTransfer}
         onCancel={() => setStudentToTransfer(null)}
       >
-        <div className="space-y-1.5">
-          <label
-            htmlFor="transfer-target-teacher"
-            className="block text-xs font-semibold text-[var(--ink)]"
-          >
-            {APP_COPY.admin.transferTargetLabel}
-          </label>
-          <select
-            id="transfer-target-teacher"
-            value={targetTeacherId}
-            onChange={(e) => setTargetTeacherId(e.target.value)}
-            className="min-h-[40px] w-full rounded-[11px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-sm text-[var(--ink)]"
-          >
-            {activeTeachers
-              .filter((t) => t.id !== studentToTransfer?.teacherId)
-              .map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.fullName} ({t.email})
-                </option>
-              ))}
-          </select>
-        </div>
+        <SelectField
+          id="transfer-target-teacher"
+          name="targetTeacherId"
+          label={APP_COPY.admin.transferTargetLabel}
+          fieldSize="compact"
+          value={targetTeacherId}
+          onChange={(e) => setTargetTeacherId(e.target.value)}
+        >
+          {activeTeachers
+            .filter((t) => t.id !== studentToTransfer?.teacherId)
+            .map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.fullName} ({t.email})
+              </option>
+            ))}
+        </SelectField>
       </ConfirmDialog>
 
       {/* Dialog konfirmasi merusak Hapus / Anonimisasi siswa (FR-SADM-5, D-11) */}
@@ -465,41 +451,30 @@ export function AdminStudentsConsole({
             </label>
           </fieldset>
 
-          <div className="space-y-1">
-            <label
-              htmlFor="delete-reason-input"
-              className="block text-xs font-semibold text-[var(--ink)]"
-            >
-              {APP_COPY.admin.deleteReasonLabel}
-            </label>
-            <input
-              id="delete-reason-input"
-              type="text"
-              required
-              value={deleteReason}
-              onChange={(e) => setDeleteReason(e.target.value)}
-              placeholder={APP_COPY.admin.deleteReasonPlaceholder}
-              className="min-h-[40px] w-full rounded-[11px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)]"
-            />
-          </div>
+          <TextField
+            id="delete-reason-input"
+            name="deleteReason"
+            type="text"
+            required
+            fieldSize="compact"
+            label={APP_COPY.admin.deleteReasonLabel}
+            value={deleteReason}
+            onChange={(e) => setDeleteReason(e.target.value)}
+            placeholder={APP_COPY.admin.deleteReasonPlaceholder}
+          />
 
-          <div className="space-y-1">
-            <label
-              htmlFor="delete-confirm-word"
-              className="block text-xs font-semibold text-[var(--ink)]"
-            >
-              {APP_COPY.admin.deleteConfirmWordLabel}
-            </label>
-            <input
-              id="delete-confirm-word"
-              type="text"
-              required
-              value={deleteConfirmWord}
-              onChange={(e) => setDeleteConfirmWord(e.target.value)}
-              placeholder="KONFIRMASI"
-              className="min-h-[40px] w-full rounded-[11px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-sm font-semibold text-[var(--ink)] placeholder:text-[var(--ink-muted)]"
-            />
-          </div>
+          <TextField
+            id="delete-confirm-word"
+            name="deleteConfirmWord"
+            type="text"
+            required
+            fieldSize="compact"
+            label={APP_COPY.admin.deleteConfirmWordLabel}
+            value={deleteConfirmWord}
+            onChange={(e) => setDeleteConfirmWord(e.target.value)}
+            placeholder="KONFIRMASI"
+            className="font-semibold"
+          />
         </div>
       </ConfirmDialog>
     </div>

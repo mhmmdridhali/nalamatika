@@ -2,11 +2,20 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { ArrowRight, CheckCircle2, ChevronDown, ChevronUp, RotateCcw, Unlock } from 'lucide-react';
+import {
+  ArrowRight,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  ListTree,
+  RotateCcw,
+  Unlock,
+} from 'lucide-react';
 import { NalaMascot, type NalaMood } from '@/components/brand/nala-mascot';
-import { ContentRenderer } from '@/components/content/content-renderer';
+import { ContentRenderer, InlineNodesRenderer } from '@/components/content/content-renderer';
 import { CelebrationSheet } from '@/components/student/celebration-sheet';
 import { XpBadge } from '@/components/student/study-badges';
+import { UnitOutlineDrawer } from '@/components/student/unit-outline-drawer';
 import { Button } from '@/components/ui/button';
 import { MasteryShapeIcon } from '@/components/ui/mastery-icons';
 import { StatusBanner } from '@/components/ui/status-banner';
@@ -33,6 +42,7 @@ export function SessionSummaryView({ summary, restarting, onRestart }: SessionSu
   const [showCelebration, setShowCelebration] = useState<boolean>(
     summary.indicatorChange.newlyAchieved,
   );
+  const [outlineOpen, setOutlineOpen] = useState(false);
 
   const nextHref = summary.nextActivity
     ? `/belajar/${summary.unitCode}/${summary.nextActivity.id}`
@@ -50,7 +60,7 @@ export function SessionSummaryView({ summary, restarting, onRestart }: SessionSu
         : 'thinking';
 
   return (
-    <div className="bg-graph-paper min-h-dvh px-4 py-8 sm:px-6 sm:py-12">
+    <div className="bg-graph-paper min-h-dvh px-4 pt-8 pb-24 sm:px-6 sm:py-12">
       <CelebrationSheet
         open={showCelebration}
         achievedLevel={summary.indicatorChange.level}
@@ -143,7 +153,7 @@ export function SessionSummaryView({ summary, restarting, onRestart }: SessionSu
             </StatusBanner>
           )}
 
-          <div className="flex flex-col justify-center gap-3 pt-1 sm:flex-row">
+          <div className="flex flex-col flex-wrap justify-center gap-3 pt-1 sm:flex-row">
             <Link
               href={nextHref}
               className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[12px] border border-transparent border-b-2 border-b-[var(--forest-press)] bg-[var(--forest)] px-6 py-2.5 text-base font-semibold text-[var(--on-forest)] hover:brightness-95 active:translate-y-[1px]"
@@ -165,6 +175,11 @@ export function SessionSummaryView({ summary, restarting, onRestart }: SessionSu
             >
               <RotateCcw size={16} strokeWidth={1.75} aria-hidden="true" />
               <span>{APP_COPY.session.summary.repeatSessionAction}</span>
+            </Button>
+
+            <Button type="button" variant="secondary" onClick={() => setOutlineOpen(true)}>
+              <ListTree size={16} strokeWidth={1.85} aria-hidden="true" />
+              <span>Peta bab</span>
             </Button>
           </div>
         </section>
@@ -247,18 +262,32 @@ export function SessionSummaryView({ summary, restarting, onRestart }: SessionSu
                       </div>
 
                       <div className="grid grid-cols-1 gap-2 rounded-[10px] border border-[var(--line)] bg-[var(--surface)] p-3 text-sm sm:grid-cols-2">
-                        <p className="text-[var(--ink)]">
+                        <div className="text-[var(--ink)]">
                           <span className="font-semibold text-[var(--bad)]">
                             {APP_COPY.session.yourAnswerLabel}{' '}
                           </span>
-                          <span>{item.yourAnswerText}</span>
-                        </p>
-                        <p className="text-[var(--ink)]">
+                          {item.yourAnswerNodes.length > 0 ? (
+                            <InlineNodesRenderer
+                              nodes={item.yourAnswerNodes}
+                              keyPrefix={`sum-your-${item.questionId}`}
+                            />
+                          ) : (
+                            <span>{item.yourAnswerText}</span>
+                          )}
+                        </div>
+                        <div className="text-[var(--ink)]">
                           <span className="font-semibold text-[var(--ok)]">
                             {APP_COPY.session.correctAnswerLabel}{' '}
                           </span>
-                          <span>{item.correctAnswerText}</span>
-                        </p>
+                          {item.correctAnswerNodes.length > 0 ? (
+                            <InlineNodesRenderer
+                              nodes={item.correctAnswerNodes}
+                              keyPrefix={`sum-ok-${item.questionId}`}
+                            />
+                          ) : (
+                            <span>{item.correctAnswerText}</span>
+                          )}
+                        </div>
                       </div>
 
                       {expanded && item.explanation && (
@@ -274,6 +303,25 @@ export function SessionSummaryView({ summary, restarting, onRestart }: SessionSu
           )}
         </section>
       </main>
+
+      {/* Tombol melayang Peta Bab di halaman hasil (bebas bentrok keypad karena sesi sudah selesai) */}
+      <button
+        type="button"
+        onClick={() => setOutlineOpen(true)}
+        aria-label={`Buka peta bab ${summary.unitCode}`}
+        className="fixed right-4 bottom-[calc(16px+env(safe-area-inset-bottom))] z-20 inline-flex min-h-[48px] items-center gap-2 rounded-full border border-transparent border-b-2 border-b-[var(--forest-press)] bg-[var(--forest)] px-4 text-sm font-bold text-[var(--on-forest)] shadow-[var(--shadow-md)] transition-transform hover:brightness-95 active:scale-95"
+      >
+        <ListTree size={17} strokeWidth={2} aria-hidden="true" />
+        <span>Peta bab</span>
+      </button>
+
+      <UnitOutlineDrawer
+        open={outlineOpen}
+        unitCode={summary.unitCode}
+        unitTitle={summary.unitTitle}
+        refreshKey={1}
+        onClose={() => setOutlineOpen(false)}
+      />
     </div>
   );
 }

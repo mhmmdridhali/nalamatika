@@ -2,13 +2,14 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { Download, Eye, Settings, Star } from 'lucide-react';
 import { StudentDetailView, type DetailTabKey } from '@/components/teacher/student-detail-view';
 import {
   StudentExportModal,
   type ExportStudentOption,
 } from '@/components/teacher/student-export-modal';
+import { IconButton } from '@/components/ui/button';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { SideDrawer } from '@/components/ui/side-drawer';
 import { StatusBanner } from '@/components/ui/status-banner';
@@ -42,6 +43,7 @@ export function StudentsListView({
   const [query, setQuery] = useState(initialQuery);
   const [quickFilter, setQuickFilter] = useState<StudentQuickFilter>('all');
   const [exportOpen, setExportOpen] = useState(false);
+  const requestSeqRef = useRef(0);
 
   // State SideDrawer terpisah agar isi tetap terlihat saat slide-out
   const [drawerOpen, setDrawerOpen] = useState(Boolean(initialDetail));
@@ -111,8 +113,11 @@ export function StudentsListView({
         return;
       }
 
+      const seq = ++requestSeqRef.current;
+      setDrawerDetail(null);
       setDrawerLoading(true);
       const res = await getTeacherStudentDetailAction(studentId);
+      if (seq !== requestSeqRef.current) return;
       if (!res.ok) {
         setDrawerError(res.error);
         setDrawerDetail(null);
@@ -125,6 +130,7 @@ export function StudentsListView({
   );
 
   const closeDrawer = useCallback(() => {
+    requestSeqRef.current += 1;
     setDrawerOpen(false);
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
@@ -137,7 +143,9 @@ export function StudentsListView({
 
   const refreshActiveDrawer = useCallback(async () => {
     if (!selectedStudentId) return;
+    const seq = ++requestSeqRef.current;
     const res = await getTeacherStudentDetailAction(selectedStudentId);
+    if (seq !== requestSeqRef.current) return;
     if (res.ok) {
       setDrawerDetail(res.data);
     }
@@ -248,15 +256,14 @@ export function StudentsListView({
         cellClassName: 'whitespace-nowrap',
         cell: (row) => (
           <div className="flex justify-end" onClick={(event) => event.stopPropagation()}>
-            <button
-              type="button"
+            <IconButton
+              size="xs"
+              variant="secondary"
               onClick={() => void openStudentDrawer(row.studentId, row.fullName, 'ringkasan')}
-              title={`Lihat detail ${row.fullName}`}
-              aria-label={`Lihat detail ${row.fullName}`}
-              className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-[9px] border border-[var(--line-strong)] bg-[var(--surface)] text-[var(--ink)] transition-colors hover:border-[var(--forest)] hover:bg-[var(--forest-soft)] hover:text-[var(--forest)]"
+              label={`Lihat detail ${row.fullName}`}
             >
               <Eye size={16} strokeWidth={1.85} aria-hidden="true" />
-            </button>
+            </IconButton>
           </div>
         ),
       },
@@ -300,47 +307,26 @@ export function StudentsListView({
           void openStudentDrawer(row.studentId, row.fullName, 'ringkasan');
         }}
         filterSlot={
-          <div
-            className="inline-flex flex-wrap items-center gap-1 rounded-[11px] border border-[var(--line)] bg-[var(--surface-soft)] p-1"
-            role="group"
-            aria-label="Filter siswa"
+          <select
+            aria-label="Filter status siswa"
+            value={quickFilter}
+            onChange={(e) => setQuickFilter(e.target.value as StudentQuickFilter)}
+            className="min-h-[40px] w-full rounded-[11px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-base font-semibold text-[var(--ink)] sm:w-auto sm:text-sm"
           >
-            {(
-              [
-                { key: 'all', label: `Semua (${initialData.students.length})` },
-                { key: 'pendingEssays', label: 'Uraian menunggu' },
-                { key: 'inactive7d', label: 'Belum aktif 7 hari' },
-              ] as const
-            ).map((opt) => {
-              const active = quickFilter === opt.key;
-              return (
-                <button
-                  key={opt.key}
-                  type="button"
-                  onClick={() => setQuickFilter(opt.key)}
-                  aria-pressed={active}
-                  className={[
-                    'min-h-[30px] rounded-[8px] px-2.5 text-xs font-semibold transition-colors',
-                    active
-                      ? 'bg-[var(--forest)] text-[var(--on-forest)]'
-                      : 'text-[var(--ink-muted)] hover:text-[var(--ink)]',
-                  ].join(' ')}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
+            <option value="all">Semua ({initialData.students.length})</option>
+            <option value="pendingEssays">Uraian menunggu</option>
+            <option value="inactive7d">Belum aktif 7 hari</option>
+          </select>
         }
         toolbarActions={
-          <button
-            type="button"
+          <IconButton
+            size="sm"
+            variant="secondary"
             onClick={() => setExportOpen(true)}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[11px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--forest-soft)] hover:text-[var(--forest)] sm:text-sm"
+            label="Ekspor data siswa (.xlsx)"
           >
-            <Download size={15} strokeWidth={1.85} aria-hidden="true" />
-            <span>Ekspor Excel</span>
-          </button>
+            <Download size={16} strokeWidth={1.85} aria-hidden="true" />
+          </IconButton>
         }
         emptyState={<StatusBanner tone="info">{copy.emptyFiltered}</StatusBanner>}
       />

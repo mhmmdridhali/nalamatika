@@ -2,13 +2,23 @@
 
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
-import { motion, useReducedMotion } from 'framer-motion';
-import { Calculator, Check, CheckCircle2, Keyboard, RotateCcw, X, XCircle } from 'lucide-react';
+import { m, useReducedMotion } from 'framer-motion';
+import {
+  Calculator,
+  Check,
+  CheckCircle2,
+  Keyboard,
+  ListTree,
+  RotateCcw,
+  X,
+  XCircle,
+} from 'lucide-react';
 import { ContentRenderer, InlineNodesRenderer } from '@/components/content/content-renderer';
 import { MathFormula } from '@/components/math/math-formula';
 import { MathKeypad } from '@/components/math/math-keypad';
 import { FeedbackSheet } from '@/components/student/feedback-sheet';
 import { SessionSummaryView } from '@/components/student/session-summary-view';
+import { UnitOutlineDrawer } from '@/components/student/unit-outline-drawer';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { StatusBanner } from '@/components/ui/status-banner';
@@ -38,8 +48,12 @@ export function QuizSessionRunner({ initialSession }: { initialSession: SafeSess
   const router = useRouter();
   const shouldReduceMotion = useReducedMotion();
   const [session, setSession] = useState<SafeSessionState>(initialSession);
+  const [initialQuestionId] = useState<string | null>(
+    () => initialSession.questions[initialSession.currentIndex]?.id ?? null,
+  );
   const [currentIndex, setCurrentIndex] = useState<number>(initialSession.currentIndex);
   const [summary, setSummary] = useState<SessionSummaryPayload | null>(initialSession.summary);
+  const [outlineOpen, setOutlineOpen] = useState(false);
 
   // Local unsubmitted input state per question
   const [selectedMcq, setSelectedMcq] = useState<string>('');
@@ -119,7 +133,6 @@ export function QuizSessionRunner({ initialSession }: { initialSession: SafeSess
   const handleCheck = useCallback(() => {
     if (!currentQuestion || isLocked || !canSubmit || isChecking) return;
     setErrorMsg(null);
-    setActiveFieldIdx(null);
 
     let response: StudentResponse;
     if (currentQuestion.type === 'mcq') {
@@ -147,6 +160,7 @@ export function QuizSessionRunner({ initialSession }: { initialSession: SafeSess
         return;
       }
 
+      setActiveFieldIdx(null);
       const feedback = res.data;
       setSession((prev) => ({
         ...prev,
@@ -315,6 +329,25 @@ export function QuizSessionRunner({ initialSession }: { initialSession: SafeSess
     }
   }
 
+  function handleNextField() {
+    if (!currentQuestion || currentQuestion.type !== 'short_answer') return;
+    const total = currentQuestion.fields.length;
+    if (total <= 1) return;
+    const startIdx = activeFieldIdx ?? 0;
+    let nextIdx = (startIdx + 1) % total;
+    for (let offset = 1; offset < total; offset++) {
+      const candidate = (startIdx + offset) % total;
+      if ((shortValues[candidate] ?? '').trim().length === 0) {
+        nextIdx = candidate;
+        break;
+      }
+    }
+    handleFocusShortField(nextIdx);
+    requestAnimationFrame(() => {
+      shortInputRefs.current[nextIdx]?.focus();
+    });
+  }
+
   function toggleComplexOption(optionId: string) {
     if (isLocked) return;
     setSelectedComplex((prev) =>
@@ -334,21 +367,22 @@ export function QuizSessionRunner({ initialSession }: { initialSession: SafeSess
 
   if (!currentQuestion) {
     return (
-      <div className="mx-auto max-w-[720px] p-6">
+      <main id="konten-utama" className="mx-auto max-w-[720px] p-6">
         <StatusBanner tone="bad">Soal pada sesi ini tidak dapat dimuat.</StatusBanner>
-      </div>
+      </main>
     );
   }
 
   const progressCount = session.questions.filter((q) => q.answered !== null).length;
   const progressPct = Math.round((progressCount / Math.max(1, session.totalQuestions)) * 100);
   const isLastQuestion = currentIndex >= session.totalQuestions - 1;
+  const isInitialQuestion = currentQuestion.id === initialQuestionId;
 
   return (
     <div
       className={[
         'min-h-dvh bg-[var(--paper)]',
-        isMathKeypadOpen ? 'pb-[400px]' : answeredRecord ? 'pb-[260px]' : 'pb-28',
+        isMathKeypadOpen ? 'pb-[440px]' : answeredRecord ? 'pb-[260px]' : 'pb-28',
       ].join(' ')}
     >
       {/* Header sesi (Design.md bagian 5 & S3) */}
@@ -380,10 +414,20 @@ export function QuizSessionRunner({ initialSession }: { initialSession: SafeSess
           <span className="tabular-nums shrink-0 text-sm font-semibold text-[var(--ink)]">
             {currentIndex + 1} dari {session.totalQuestions}
           </span>
+
+          <button
+            type="button"
+            onClick={() => setOutlineOpen(true)}
+            aria-label="Buka peta bab"
+            title="Peta bab"
+            className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-[12px] border border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] transition-colors hover:bg-[var(--forest-soft)] hover:text-[var(--forest)]"
+          >
+            <ListTree size={18} strokeWidth={1.85} aria-hidden="true" />
+          </button>
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-[720px] space-y-5 px-4 pt-5 sm:px-6">
+      <main id="konten-utama" className="mx-auto w-full max-w-[720px] space-y-5 px-4 pt-5 sm:px-6">
         {session.resumed && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-[var(--line)] bg-[var(--surface)] px-4 py-2.5 text-sm">
             <span className="text-[var(--ink-muted)]">{APP_COPY.session.resumedNotice}</span>
@@ -401,10 +445,10 @@ export function QuizSessionRunner({ initialSession }: { initialSession: SafeSess
         {errorMsg && <StatusBanner tone="bad">{errorMsg}</StatusBanner>}
 
         {/* Pertanyaan */}
-        <motion.section
+        <m.section
           key={currentQuestion.id}
           aria-label={`Soal ${currentIndex + 1}`}
-          initial={shouldReduceMotion ? false : { opacity: 0, x: 14 }}
+          initial={shouldReduceMotion || isInitialQuestion ? false : { opacity: 0, x: 14 }}
           animate={{ opacity: 1, x: 0 }}
           transition={{ type: 'tween', duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
           className="space-y-5 rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-5 shadow-[var(--shadow-sm)] sm:p-7"
@@ -465,7 +509,7 @@ export function QuizSessionRunner({ initialSession }: { initialSession: SafeSess
                     </span>
 
                     {answeredRecord && (isRightKey || isSelected) && (
-                      <motion.span
+                      <m.span
                         initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.82 }}
                         animate={
                           shouldReduceMotion
@@ -502,7 +546,7 @@ export function QuizSessionRunner({ initialSession }: { initialSession: SafeSess
                             </span>
                           </>
                         )}
-                      </motion.span>
+                      </m.span>
                     )}
                   </button>
                 );
@@ -571,7 +615,7 @@ export function QuizSessionRunner({ initialSession }: { initialSession: SafeSess
                       </span>
 
                       {answeredRecord && (isRightKey || isSelected) && (
-                        <motion.span
+                        <m.span
                           initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.82 }}
                           animate={
                             shouldReduceMotion
@@ -608,7 +652,7 @@ export function QuizSessionRunner({ initialSession }: { initialSession: SafeSess
                               </span>
                             </>
                           )}
-                        </motion.span>
+                        </m.span>
                       )}
                     </button>
                   );
@@ -622,7 +666,8 @@ export function QuizSessionRunner({ initialSession }: { initialSession: SafeSess
             <div className="space-y-4">
               {currentQuestion.fields.length > 0 &&
                 currentQuestion.fields.some((f) => f.answerType !== 'text') &&
-                !isLocked && (
+                !isLocked &&
+                !isMathKeypadOpen && (
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-medium text-[var(--ink-muted)]">
                       Isi setiap kotak secara berurutan.
@@ -779,7 +824,7 @@ export function QuizSessionRunner({ initialSession }: { initialSession: SafeSess
               </div>
             </div>
           )}
-        </motion.section>
+        </m.section>
       </main>
 
       {/* Keypad Rumus Visual Kustom (< 5 KB) */}
@@ -789,6 +834,8 @@ export function QuizSessionRunner({ initialSession }: { initialSession: SafeSess
           fieldLabel={activeFieldSpec.label}
           canSubmit={canSubmit}
           submitting={isChecking}
+          hasNextField={currentQuestion.fields.length > 1 && activeFieldIdx !== null}
+          onNextField={handleNextField}
           onAction={handleKeypadAction}
           onSubmit={handleCheck}
           onSwitchToSystemKeyboard={() => {
@@ -825,6 +872,7 @@ export function QuizSessionRunner({ initialSession }: { initialSession: SafeSess
       {/* Bilah Umpan Balik Langsung (tanpa maju otomatis) */}
       {answeredRecord && (
         <FeedbackSheet
+          key={currentQuestion.id}
           questionIndex={currentIndex}
           outcome={answeredRecord.outcome}
           optionFeedback={answeredRecord.optionFeedback}
@@ -864,6 +912,14 @@ export function QuizSessionRunner({ initialSession }: { initialSession: SafeSess
         loading={isRestarting}
         onConfirm={handleRestartSession}
         onCancel={() => setShowRestartConfirm(false)}
+      />
+
+      <UnitOutlineDrawer
+        open={outlineOpen}
+        unitCode={session.unitCode}
+        unitTitle={session.unitTitle}
+        activeActivityId={session.activityId}
+        onClose={() => setOutlineOpen(false)}
       />
     </div>
   );

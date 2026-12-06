@@ -177,6 +177,12 @@ const bulkStatusSchema = z.object({
   nextStatus: z.enum(['draft', 'verified', 'published']),
 });
 
+const questionTransitionOptionsSchema = z
+  .object({
+    confirmVerification: z.boolean().optional(),
+  })
+  .optional();
+
 export async function reorderQuestionsByIdsAction(
   unitId: string,
   activityId: string,
@@ -207,13 +213,15 @@ export async function bulkTransitionQuestionsAction(
   activityId: string,
   questionIds: string[],
   nextStatus: 'draft' | 'verified' | 'published',
+  options?: { confirmVerification?: boolean },
 ): Promise<BulkTransitionResult> {
   const actor = await getAuthenticatedActorOrError(['teacher', 'superadmin']);
   if (!actor.ok) return { ok: false, error: actor.error };
 
   const actCheck = uuidSchema.safeParse({ id: activityId });
   const parsed = bulkStatusSchema.safeParse({ ids: questionIds, nextStatus });
-  if (!actCheck.success || !parsed.success) {
+  const parsedOpts = questionTransitionOptionsSchema.safeParse(options);
+  if (!actCheck.success || !parsed.success || !parsedOpts.success) {
     return { ok: false, error: APP_COPY.errors.validation };
   }
 
@@ -224,6 +232,7 @@ export async function bulkTransitionQuestionsAction(
     actCheck.data.id,
     parsed.data.ids,
     parsed.data.nextStatus,
+    parsedOpts.data,
   );
   if (res.ok) revalidateUnitEditor(unitId);
   return res;
@@ -233,12 +242,15 @@ export async function transitionQuestionStatusAction(
   unitId: string,
   questionId: string,
   nextStatus: 'draft' | 'verified' | 'published',
+  options?: { confirmVerification?: boolean },
 ): Promise<{ ok: boolean; error?: string }> {
   const actor = await getAuthenticatedActorOrError(['teacher', 'superadmin']);
   if (!actor.ok) return { ok: false, error: actor.error };
 
   const parsed = statusSchema.safeParse({ id: questionId, nextStatus });
-  if (!parsed.success) return { ok: false, error: APP_COPY.errors.validation };
+  const parsedOpts = questionTransitionOptionsSchema.safeParse(options);
+  if (!parsed.success || !parsedOpts.success)
+    return { ok: false, error: APP_COPY.errors.validation };
 
   const adminClient = createSupabaseAdminClient();
   const res = await transitionQuestionStatus(
@@ -246,6 +258,7 @@ export async function transitionQuestionStatusAction(
     actor.profile,
     parsed.data.id,
     parsed.data.nextStatus,
+    parsedOpts.data,
   );
   if (res.ok) revalidateUnitEditor(unitId);
   return res;

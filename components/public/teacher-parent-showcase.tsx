@@ -1,6 +1,5 @@
 'use client';
 
-import { AnimatePresence, motion } from 'framer-motion';
 import { Check, FileText, Users } from 'lucide-react';
 import { useState } from 'react';
 import { MasteryShapeIcon, type MasteryLevelCode } from '@/components/ui/mastery-icons';
@@ -113,6 +112,12 @@ export function TeacherParentShowcase() {
         <div
           role="tablist"
           aria-label="Pilih sudut pandang pendampingan"
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+              e.preventDefault();
+              setActiveTab((prev) => (prev === 'teacher' ? 'report' : 'teacher'));
+            }
+          }}
           className="inline-flex w-full rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-1.5 shadow-[var(--shadow-sm)] sm:w-auto"
         >
           {(
@@ -126,26 +131,21 @@ export function TeacherParentShowcase() {
             return (
               <button
                 key={tab.id}
+                id={`showcase-tab-${tab.id}`}
                 type="button"
                 role="tab"
                 aria-selected={active}
+                aria-controls="showcase-tabpanel"
                 onClick={() => setActiveTab(tab.id)}
                 className={[
-                  'relative inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-[12px] px-4 py-2 text-sm font-bold whitespace-nowrap transition-colors sm:flex-initial',
+                  'inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-[12px] px-4 py-2 text-sm font-bold whitespace-nowrap transition-colors duration-150 sm:flex-initial',
                   active
-                    ? 'text-[var(--on-forest)]'
+                    ? 'bg-[var(--forest)] text-[var(--on-forest)] shadow-[var(--shadow-sm)]'
                     : 'text-[var(--ink-muted)] hover:text-[var(--ink)]',
                 ].join(' ')}
               >
-                {active && (
-                  <motion.span
-                    layoutId="teacher-showcase-pill"
-                    transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-                    className="absolute inset-0 rounded-[12px] bg-[var(--forest)]"
-                  />
-                )}
-                <Icon size={16} strokeWidth={1.9} aria-hidden="true" className="relative z-10" />
-                <span className="relative z-10">{tab.label}</span>
+                <Icon size={16} strokeWidth={1.9} aria-hidden="true" />
+                <span>{tab.label}</span>
               </button>
             );
           })}
@@ -174,191 +174,183 @@ export function TeacherParentShowcase() {
 
       {/* Kolom Kanan: Stage Miniatur Produk Interaktif */}
       <div className="lg:col-span-7">
-        <div className="rounded-[24px] border border-[var(--line)] bg-[var(--surface)] p-4 shadow-[var(--shadow-md)] sm:p-6">
-          <AnimatePresence mode="wait">
-            {activeTab === 'teacher' ? (
-              <motion.div
-                key="teacher-preview"
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-                className="space-y-4"
-              >
-                {/* Header miniatur ruang guru */}
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-4">
+        <div
+          id="showcase-tabpanel"
+          role="tabpanel"
+          aria-labelledby={`showcase-tab-${activeTab}`}
+          className="rounded-[24px] border border-[var(--line)] bg-[var(--surface)] p-4 shadow-[var(--shadow-md)] sm:p-6"
+        >
+          {activeTab === 'teacher' ? (
+            <div key="teacher-preview" className="space-y-4">
+              {/* Header miniatur ruang guru */}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-4">
+                <div>
+                  <p className="text-xs font-semibold text-[var(--ink-muted)]">
+                    Ruang Guru · Ringkasan Kelas
+                  </p>
+                  <p className="font-display text-lg font-bold text-[var(--ink)]">
+                    Daftar Siswa Bimbingan
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 rounded-[12px] border border-[var(--forest-soft)] bg-[var(--forest-soft)] px-3 py-1.5">
+                  <span className="text-xs font-medium text-[var(--ink-muted)]">Kode kelas:</span>
+                  <span className="tabular-nums font-display text-sm font-extrabold tracking-wider text-[var(--forest)]">
+                    NALA842K
+                  </span>
+                </div>
+              </div>
+
+              {/* Miniatur tabel siswa (aman digeser horizontal di layar HP kecil) */}
+              <div className="overflow-x-auto rounded-[16px] border border-[var(--line)]">
+                <table className="min-w-[440px] w-full border-collapse text-left text-xs sm:text-sm">
+                  <thead className="border-b border-[var(--line)] bg-[var(--surface-soft)] text-[11px] font-bold uppercase tracking-wide text-[var(--ink-muted)]">
+                    <tr>
+                      <th className="px-3.5 py-2.5">Siswa</th>
+                      <th className="px-3.5 py-2.5">Progres Level</th>
+                      <th className="px-3.5 py-2.5 text-right">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--line)]">
+                    {SAMPLE_STUDENTS.map((stu) => (
+                      <tr key={stu.name} className="bg-[var(--surface)]">
+                        <td className="px-3.5 py-3">
+                          <p className="font-bold text-[var(--ink)]">{stu.name}</p>
+                          <p className="text-[11px] text-[var(--ink-muted)]">{stu.grade}</p>
+                        </td>
+                        <td className="px-3.5 py-3">
+                          <div className="flex items-center gap-1.5">
+                            {LEVEL_CODES.map((lvl, idx) => (
+                              <MasteryShapeIcon
+                                key={lvl}
+                                level={lvl}
+                                status={stu.statuses[idx] ?? 'locked'}
+                                size={18}
+                              />
+                            ))}
+                          </div>
+                        </td>
+                        <td className="px-3.5 py-3 text-right">
+                          <span
+                            className={[
+                              'inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap',
+                              stu.status === 'Perlu dinilai'
+                                ? 'bg-[var(--gold-soft)] text-[var(--lvl-2-fg)]'
+                                : 'bg-[var(--ok-soft)] text-[var(--ok)]',
+                            ].join(' ')}
+                          >
+                            {stu.status}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Miniatur bar penilaian uraian */}
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-[var(--line)] bg-[var(--paper)] px-4 py-3 text-xs">
+                <div>
+                  <span className="font-bold text-[var(--ink)]">Penilaian Uraian · </span>
+                  <span className="text-[var(--ink-muted)]">
+                    &ldquo;Langkah penyederhanaan pangkat sudah runtut.&rdquo;
+                  </span>
+                </div>
+                <span className="inline-flex items-center gap-1 rounded-full bg-[var(--ok-soft)] px-2.5 py-1 font-bold text-[var(--ok)]">
+                  <Check size={13} strokeWidth={2.4} aria-hidden="true" />
+                  Rubrik 3 · Baik
+                </span>
+              </div>
+            </div>
+          ) : (
+            <div
+              key="report-preview"
+              className="rounded-[16px] border border-[var(--line)] bg-[var(--paper)] p-4 sm:p-6"
+            >
+              {/* Simulasi lembar dokumen A4 PDF */}
+              <div className="space-y-4 rounded-[12px] border border-[var(--line)] bg-[var(--surface)] p-4 shadow-[var(--shadow-sm)] sm:p-5">
+                <div className="flex flex-wrap items-start justify-between gap-2 border-b-2 border-[var(--ink)] pb-3">
                   <div>
-                    <p className="text-xs font-semibold text-[var(--ink-muted)]">
-                      Ruang Guru · Ringkasan Kelas
+                    <p className="text-[10px] font-extrabold tracking-widest text-[var(--forest)] uppercase">
+                      NALAMATIKA · LAPORAN BELAJAR
                     </p>
-                    <p className="font-display text-lg font-bold text-[var(--ink)]">
-                      Daftar Siswa Bimbingan
+                    <p className="font-display text-base font-bold text-[var(--ink)]">
+                      Laporan Perkembangan Belajar
                     </p>
                   </div>
-                  <div className="flex items-center gap-2 rounded-[12px] border border-[var(--forest-soft)] bg-[var(--forest-soft)] px-3 py-1.5">
-                    <span className="text-xs font-medium text-[var(--ink-muted)]">Kode kelas:</span>
-                    <span className="tabular-nums font-display text-sm font-extrabold tracking-wider text-[var(--forest)]">
-                      NALA842K
-                    </span>
+                  <div className="text-left text-[11px] text-[var(--ink-muted)] sm:text-right">
+                    <p>Siswa: Siti Rahmawati (Kelas X)</p>
+                    <p>Periode: 30 hari terakhir</p>
                   </div>
                 </div>
 
-                {/* Miniatur tabel siswa */}
-                <div className="overflow-hidden rounded-[16px] border border-[var(--line)]">
-                  <table className="w-full border-collapse text-left text-xs sm:text-sm">
-                    <thead className="border-b border-[var(--line)] bg-[var(--surface-soft)] text-[11px] font-bold uppercase tracking-wide text-[var(--ink-muted)]">
+                {/* 3 Ringkasan KPI PDF */}
+                <div className="grid grid-cols-3 gap-2.5 text-center">
+                  <div className="rounded-[10px] border border-[var(--line)] bg-[var(--paper)] px-2 py-2.5">
+                    <p className="text-[10px] font-semibold text-[var(--ink-muted)]">
+                      Hari belajar
+                    </p>
+                    <p className="tabular-nums font-display text-base font-extrabold text-[var(--ink)]">
+                      14 hari
+                    </p>
+                  </div>
+                  <div className="rounded-[10px] border border-[var(--line)] bg-[var(--paper)] px-2 py-2.5">
+                    <p className="text-[10px] font-semibold text-[var(--ink-muted)]">
+                      Sesi selesai
+                    </p>
+                    <p className="tabular-nums font-display text-base font-extrabold text-[var(--ink)]">
+                      11 sesi
+                    </p>
+                  </div>
+                  <div className="rounded-[10px] border border-[var(--line)] bg-[var(--paper)] px-2 py-2.5">
+                    <p className="text-[10px] font-semibold text-[var(--ink-muted)]">
+                      Level tercapai
+                    </p>
+                    <p className="tabular-nums font-display text-base font-extrabold text-[var(--forest)]">
+                      5 / 12
+                    </p>
+                  </div>
+                </div>
+
+                {/* Matriks mini Bab x Lv. 1-4 (aman digeser horizontal di mobile) */}
+                <div className="overflow-x-auto rounded-[10px] border border-[var(--line)]">
+                  <table className="min-w-[440px] w-full border-collapse text-left text-xs">
+                    <thead className="border-b border-[var(--line)] bg-[var(--surface-soft)] text-[10px] font-bold text-[var(--ink-muted)] uppercase">
                       <tr>
-                        <th className="px-3.5 py-2.5">Siswa</th>
-                        <th className="px-3.5 py-2.5">Progres Level</th>
-                        <th className="px-3.5 py-2.5 text-right">Status</th>
+                        <th className="px-3 py-2">Bab</th>
+                        <th className="px-2 py-2 text-center">Lv. 1</th>
+                        <th className="px-2 py-2 text-center">Lv. 2</th>
+                        <th className="px-2 py-2 text-center">Lv. 3</th>
+                        <th className="px-2 py-2 text-center">Lv. 4</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[var(--line)]">
-                      {SAMPLE_STUDENTS.map((stu) => (
-                        <tr key={stu.name} className="bg-[var(--surface)]">
-                          <td className="px-3.5 py-3">
-                            <p className="font-bold text-[var(--ink)]">{stu.name}</p>
-                            <p className="text-[11px] text-[var(--ink-muted)]">{stu.grade}</p>
-                          </td>
-                          <td className="px-3.5 py-3">
-                            <div className="flex items-center gap-1.5">
-                              {LEVEL_CODES.map((lvl, idx) => (
-                                <MasteryShapeIcon
-                                  key={lvl}
-                                  level={lvl}
-                                  status={stu.statuses[idx] ?? 'locked'}
-                                  size={18}
-                                />
-                              ))}
-                            </div>
-                          </td>
-                          <td className="px-3.5 py-3 text-right">
-                            <span
-                              className={[
-                                'inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold',
-                                stu.status === 'Perlu dinilai'
-                                  ? 'bg-[var(--gold-soft)] text-[var(--on-gold)]'
-                                  : 'bg-[var(--ok-soft)] text-[var(--ok)]',
-                              ].join(' ')}
-                            >
-                              {stu.status}
+                      {REPORT_ROWS.map((row) => (
+                        <tr key={row.code}>
+                          <td className="px-3 py-2 font-semibold text-[var(--ink)]">
+                            <span className="mr-1.5 text-[11px] font-bold text-[var(--forest)] tabular-nums">
+                              {row.code}
                             </span>
+                            <span>{row.bab}</span>
                           </td>
+                          {LEVEL_CODES.map((lvl, idx) => (
+                            <td key={lvl} className="px-2 py-2 text-center">
+                              <span className="inline-flex justify-center">
+                                <MasteryShapeIcon
+                                  level={lvl}
+                                  status={row.statuses[idx] ?? 'locked'}
+                                  size={16}
+                                />
+                              </span>
+                            </td>
+                          ))}
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
-
-                {/* Miniatur bar penilaian uraian */}
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-[var(--line)] bg-[var(--paper)] px-4 py-3 text-xs">
-                  <div>
-                    <span className="font-bold text-[var(--ink)]">Penilaian Uraian · </span>
-                    <span className="text-[var(--ink-muted)]">
-                      &ldquo;Langkah penyederhanaan pangkat sudah runtut.&rdquo;
-                    </span>
-                  </div>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[var(--ok-soft)] px-2.5 py-1 font-bold text-[var(--ok)]">
-                    <Check size={13} strokeWidth={2.4} aria-hidden="true" />
-                    Rubrik 3 · Baik
-                  </span>
-                </div>
-              </motion.div>
-            ) : (
-              <motion.div
-                key="report-preview"
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-                className="rounded-[16px] border border-[var(--line)] bg-[var(--paper)] p-4 sm:p-6"
-              >
-                {/* Simulasi lembar dokumen A4 PDF */}
-                <div className="space-y-4 rounded-[12px] border border-[var(--line)] bg-[var(--surface)] p-4 shadow-[var(--shadow-sm)] sm:p-5">
-                  <div className="flex flex-wrap items-start justify-between gap-2 border-b-2 border-[var(--ink)] pb-3">
-                    <div>
-                      <p className="text-[10px] font-extrabold tracking-widest text-[var(--forest)] uppercase">
-                        NALAMATIKA · LAPORAN BELAJAR
-                      </p>
-                      <p className="font-display text-base font-bold text-[var(--ink)]">
-                        Laporan Perkembangan Belajar
-                      </p>
-                    </div>
-                    <div className="text-left text-[11px] text-[var(--ink-muted)] sm:text-right">
-                      <p>Siswa: Siti Rahmawati (Kelas X)</p>
-                      <p>Periode: 30 hari terakhir</p>
-                    </div>
-                  </div>
-
-                  {/* 3 Ringkasan KPI PDF */}
-                  <div className="grid grid-cols-3 gap-2.5 text-center">
-                    <div className="rounded-[10px] border border-[var(--line)] bg-[var(--paper)] px-2 py-2.5">
-                      <p className="text-[10px] font-semibold text-[var(--ink-muted)]">
-                        Hari belajar
-                      </p>
-                      <p className="tabular-nums font-display text-base font-extrabold text-[var(--ink)]">
-                        14 hari
-                      </p>
-                    </div>
-                    <div className="rounded-[10px] border border-[var(--line)] bg-[var(--paper)] px-2 py-2.5">
-                      <p className="text-[10px] font-semibold text-[var(--ink-muted)]">
-                        Sesi selesai
-                      </p>
-                      <p className="tabular-nums font-display text-base font-extrabold text-[var(--ink)]">
-                        11 sesi
-                      </p>
-                    </div>
-                    <div className="rounded-[10px] border border-[var(--line)] bg-[var(--paper)] px-2 py-2.5">
-                      <p className="text-[10px] font-semibold text-[var(--ink-muted)]">
-                        Level tercapai
-                      </p>
-                      <p className="tabular-nums font-display text-base font-extrabold text-[var(--forest)]">
-                        5 / 12
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Matriks mini Bab x Lv. 1-4 */}
-                  <div className="overflow-hidden rounded-[10px] border border-[var(--line)]">
-                    <table className="w-full border-collapse text-left text-xs">
-                      <thead className="border-b border-[var(--line)] bg-[var(--surface-soft)] text-[10px] font-bold text-[var(--ink-muted)] uppercase">
-                        <tr>
-                          <th className="px-3 py-2">Bab</th>
-                          <th className="px-2 py-2 text-center">Lv. 1</th>
-                          <th className="px-2 py-2 text-center">Lv. 2</th>
-                          <th className="px-2 py-2 text-center">Lv. 3</th>
-                          <th className="px-2 py-2 text-center">Lv. 4</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-[var(--line)]">
-                        {REPORT_ROWS.map((row) => (
-                          <tr key={row.code}>
-                            <td className="px-3 py-2 font-semibold text-[var(--ink)]">
-                              <span className="mr-1.5 text-[11px] font-bold text-[var(--forest)] tabular-nums">
-                                {row.code}
-                              </span>
-                              <span>{row.bab}</span>
-                            </td>
-                            {LEVEL_CODES.map((lvl, idx) => (
-                              <td key={lvl} className="px-2 py-2 text-center">
-                                <span className="inline-flex justify-center">
-                                  <MasteryShapeIcon
-                                    level={lvl}
-                                    status={row.statuses[idx] ?? 'locked'}
-                                    size={16}
-                                  />
-                                </span>
-                              </td>
-                            ))}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

@@ -1,6 +1,7 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { parseContentDocument, type ContentDocument } from '@/lib/content/schema';
+import { createSupabaseAdminClient } from '@/lib/server/admin-client';
 import type { Database, Json } from '@/lib/supabase/database.types';
 import { getSupabasePublicConfig } from '@/lib/supabase/env';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
@@ -17,6 +18,7 @@ export interface PublicUnitSummary {
   estMinutes: number;
   sortOrder: number;
   isPublic: boolean;
+  createdByName: string | null;
 }
 
 export interface PublicPrerequisiteItem {
@@ -58,6 +60,34 @@ function parseObjectives(raw: Json): string[] {
 }
 
 /**
+ * Mengambil nama tampilan pembuat unit publik tanpa mengekspos email/ID atau membuka tabel profiles ke anon.
+ */
+async function resolvePublicCreatorNames(
+  client: PublicContentClient,
+  creatorIds: string[],
+  hasClientOverride: boolean,
+): Promise<Map<string, string>> {
+  const result = new Map<string, string>();
+  const uniqueIds = [...new Set(creatorIds.filter((id) => Boolean(id)))];
+  if (uniqueIds.length === 0) return result;
+
+  try {
+    const reader = hasClientOverride ? client : createSupabaseAdminClient();
+    const { data } = await reader.from('profiles').select('id, full_name').in('id', uniqueIds);
+    for (const row of data ?? []) {
+      const cleanName = typeof row.full_name === 'string' ? row.full_name.trim() : '';
+      if (cleanName) {
+        result.set(row.id, cleanName);
+      }
+    }
+  } catch {
+    return result;
+  }
+
+  return result;
+}
+
+/**
  * Mengambil daftar unit terbit dan terbuka untuk publik menggunakan klien SSR (RLS aktif).
  * Tidak pernah menyentuh tabel questions, question_options, atau question_keys.
  */
@@ -72,8 +102,11 @@ export async function listPublicPublishedUnits(
   const supabase = clientOverride ?? (await createSupabaseServerClient());
   let query = supabase
     .from('units')
-    .select('id, code, grade, track, title, summary, est_minutes, sort_order, is_public')
+    .select(
+      'id, code, grade, track, title, summary, est_minutes, sort_order, is_public, created_by',
+    )
     .eq('status', 'published')
+    .eq('visibility', 'public')
     .eq('is_public', true)
     .order('sort_order', { ascending: true })
     .order('code', { ascending: true });
@@ -87,6 +120,12 @@ export async function listPublicPublishedUnits(
     return [];
   }
 
+  const creatorNames = await resolvePublicCreatorNames(
+    supabase,
+    data.map((u) => u.created_by).filter((id): id is string => Boolean(id)),
+    Boolean(clientOverride),
+  );
+
   return data.map((u) => ({
     id: u.id,
     code: u.code,
@@ -97,6 +136,7 @@ export async function listPublicPublishedUnits(
     estMinutes: u.est_minutes,
     sortOrder: u.sort_order,
     isPublic: u.is_public,
+    createdByName: u.created_by ? (creatorNames.get(u.created_by) ?? null) : null,
   }));
 }
 
@@ -120,10 +160,11 @@ export async function getPublicPublishedUnitByCode(
   const { data: unit, error } = await supabase
     .from('units')
     .select(
-      'id, code, grade, track, title, summary, learning_objectives, est_minutes, sort_order, is_public',
+      'id, code, grade, track, title, summary, learning_objectives, est_minutes, sort_order, is_public, created_by',
     )
     .eq('code', normalizedCode)
     .eq('status', 'published')
+    .eq('visibility', 'public')
     .eq('is_public', true)
     .maybeSingle();
 
@@ -131,7 +172,7 @@ export async function getPublicPublishedUnitByCode(
     return null;
   }
 
-  const [{ data: prereqRows }, { data: activityRows }] = await Promise.all([
+  const [{ data: prereqRows }, { data: activityRows }, creatorNames] = await Promise.all([
     supabase.from('unit_prerequisites').select('requires_unit_id').eq('unit_id', unit.id),
     supabase
       .from('activities')
@@ -142,6 +183,9 @@ export async function getPublicPublishedUnitByCode(
       .eq('status', 'published')
       .order('sort_order', { ascending: true })
       .order('created_at', { ascending: true }),
+    unit.created_by
+      ? resolvePublicCreatorNames(supabase, [unit.created_by], Boolean(clientOverride))
+      : Promise.resolve(new Map<string, string>()),
   ]);
 
   const prereqIds = (prereqRows ?? []).map((row) => row.requires_unit_id);
@@ -150,14 +194,14 @@ export async function getPublicPublishedUnitByCode(
   if (prereqIds.length > 0) {
     const { data: reqUnits } = await supabase
       .from('units')
-      .select('id, code, title, status, is_public')
+      .select('id, code, title, status, visibility, is_public')
       .in('id', prereqIds);
 
     prerequisites = (reqUnits ?? []).map((ru) => ({
       id: ru.id,
       code: ru.code,
       title: ru.title,
-      isReadablePublicly: ru.status === 'published' && ru.is_public,
+      isReadablePublicly: ru.status === 'published' && ru.visibility !== 'private' && ru.is_public,
     }));
   }
 
@@ -196,6 +240,7 @@ export async function getPublicPublishedUnitByCode(
     estMinutes: unit.est_minutes,
     sortOrder: unit.sort_order,
     isPublic: unit.is_public,
+    createdByName: unit.created_by ? (creatorNames.get(unit.created_by) ?? null) : null,
     prerequisites,
     activities,
   };

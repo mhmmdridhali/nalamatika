@@ -102,6 +102,9 @@ test.describe
     const revokeAdvBtn = page.getByRole('button', { name: 'Cabut Lv. 3' }).first();
     await expect(revokeAdvBtn).toBeVisible();
     await revokeAdvBtn.click();
+    const revokeDialog = page.getByRole('dialog', { name: 'Cabut akses level manual?' });
+    await expect(revokeDialog).toBeVisible();
+    await revokeDialog.getByRole('button', { name: 'Cabut akses', exact: true }).click();
     await expect(page.getByText('Pembukaan level manual dicabut.')).toBeVisible();
 
     // Riwayat & Uraian: nilai rubrik jika ada uraian menunggu (dikirim oleh quiz-session.spec.ts)

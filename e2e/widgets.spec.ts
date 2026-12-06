@@ -102,7 +102,7 @@ test.describe('EkspoLog & Kelas X interactive widgets E2E', () => {
           .getByRole('button', { name: /Atur nilai presisi/i })
           .first()
           .click();
-        await expect(page.getByLabel(/Suku pertama a/i)).toBeVisible();
+        await expect(page.getByRole('slider', { name: /Suku pertama a/i })).toBeVisible();
         await assertNoOverflowAndTouchTargets(page);
 
         // 4. Unit X-04: Garis Bilangan Pertidaksamaan & Nilai Mutlak

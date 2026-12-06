@@ -14,6 +14,7 @@ import {
   type ActivityKind,
   type ContentStatus,
 } from '@/lib/content/status';
+import { optionMetaMapSchema, type OptionMetaMap } from '@/lib/grading/types';
 import { writeAuditLog } from '@/lib/server/audit';
 import type { UserRole } from '@/lib/auth/redirect';
 import type { Database, Json } from '@/lib/supabase/database.types';
@@ -26,6 +27,8 @@ export interface ContentActor {
   isActive: boolean;
 }
 
+export type UnitVisibility = 'private' | 'public';
+
 export interface TeacherUnitListItem {
   id: string;
   code: string;
@@ -36,12 +39,17 @@ export interface TeacherUnitListItem {
   estMinutes: number;
   sortOrder: number;
   status: ContentStatus;
+  visibility: UnitVisibility;
   isPublic: boolean;
+  createdById: string | null;
+  createdByName: string | null;
+  canEdit: boolean;
   yearLabel: number | null;
   activityCount: number;
   publishedActivityCount: number;
   prerequisiteCodes: string[];
   updatedAt: string;
+  latestUpdatedAt: string;
 }
 
 export interface TeacherActivityItem {
@@ -76,7 +84,11 @@ export interface TeacherUnitDetail {
   estMinutes: number;
   sortOrder: number;
   status: ContentStatus;
+  visibility: UnitVisibility;
   isPublic: boolean;
+  createdById: string | null;
+  createdByName: string | null;
+  canEdit: boolean;
   yearLabel: number | null;
   verifiedBy: string | null;
   verifiedByName: string | null;
@@ -99,8 +111,79 @@ export type BulkTransitionResult =
   | { ok: true; updatedCount: number; skippedCount: number; errors: string[] }
   | { ok: false; error: string };
 
+export interface TransitionStatusOptions {
+  confirmVerification?: boolean;
+}
+
+export interface TransitionUnitOptions extends TransitionStatusOptions {
+  cascadeReadyActivities?: boolean;
+}
+
 const CONTENT_PERMISSION_ERROR =
   'Akun guru Anda belum memiliki izin menyunting konten. Hubungi pengelola utama untuk mengaktifkannya.';
+const UNIT_OWNER_PERMISSION_ERROR =
+  'Hanya guru pembuat bab atau pengelola utama yang dapat mengubah konten ini.';
+
+export function normalizeUnitRowVisibility(raw: unknown): UnitVisibility {
+  return raw === 'private' ? 'private' : 'public';
+}
+
+export function canActorReadUnit(
+  actor: ContentActor,
+  unit: { visibility?: unknown; created_by?: string | null },
+): boolean {
+  if (!actor.isActive) return false;
+  if (actor.role === 'superadmin') return true;
+  if (actor.role !== 'teacher') return false;
+  if (normalizeUnitRowVisibility(unit.visibility) === 'public') return true;
+  return Boolean(unit.created_by && unit.created_by === actor.id);
+}
+
+export function isUnitOwnedOrSystem(
+  actor: ContentActor,
+  unitCreatedBy: string | null | undefined,
+): boolean {
+  if (actor.role === 'superadmin') return true;
+  if (unitCreatedBy == null) return true;
+  return unitCreatedBy === actor.id;
+}
+
+export async function canActorEditUnit(
+  adminClient: ContentAdminClient,
+  actor: ContentActor,
+  unit: { created_by?: string | null },
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!(await canActorEditContent(adminClient, actor))) {
+    return { ok: false, error: CONTENT_PERMISSION_ERROR };
+  }
+  if (!isUnitOwnedOrSystem(actor, unit.created_by)) {
+    return { ok: false, error: UNIT_OWNER_PERMISSION_ERROR };
+  }
+  return { ok: true };
+}
+
+export async function canActorEditUnitById(
+  adminClient: ContentAdminClient,
+  actor: ContentActor,
+  unitId: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!(await canActorEditContent(adminClient, actor))) {
+    return { ok: false, error: CONTENT_PERMISSION_ERROR };
+  }
+  const { data: unit } = await adminClient
+    .from('units')
+    .select('id, created_by')
+    .eq('id', unitId)
+    .maybeSingle();
+
+  if (!unit) {
+    return { ok: false, error: 'Bab tidak ditemukan.' };
+  }
+  if (!isUnitOwnedOrSystem(actor, unit.created_by)) {
+    return { ok: false, error: UNIT_OWNER_PERMISSION_ERROR };
+  }
+  return { ok: true };
+}
 
 export async function canActorEditContent(
   adminClient: ContentAdminClient,
@@ -124,28 +207,69 @@ function parseLearningObjectives(raw: Json): string[] {
   return raw.filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
 }
 
+function pickLatestTimestamp(
+  current: string | undefined,
+  candidate: string | null | undefined,
+): string {
+  if (!candidate) return current ?? '';
+  if (!current) return candidate;
+  const curMs = Date.parse(current);
+  const candMs = Date.parse(candidate);
+  if (Number.isFinite(curMs) && Number.isFinite(candMs)) {
+    return candMs > curMs ? candidate : current;
+  }
+  return candidate > current ? candidate : current;
+}
+
 export async function listUnitsForTeacher(
   adminClient: ContentAdminClient,
+  actor?: ContentActor,
 ): Promise<TeacherUnitListItem[]> {
-  const [unitsRes, prereqRes, activitiesRes] = await Promise.all([
-    adminClient
-      .from('units')
-      .select(
-        'id, code, grade, track, title, summary, est_minutes, sort_order, status, is_public, year_label, updated_at',
-      )
-      .order('sort_order', { ascending: true })
-      .order('code', { ascending: true }),
-    adminClient.from('unit_prerequisites').select('unit_id, requires_unit_id'),
-    adminClient.from('activities').select('id, unit_id, status'),
-  ]);
+  const [unitsRes, prereqRes, activitiesRes, questionsRes, actorCanEditContent] = await Promise.all(
+    [
+      adminClient
+        .from('units')
+        .select(
+          'id, code, grade, track, title, summary, est_minutes, sort_order, status, visibility, is_public, created_by, year_label, updated_at',
+        )
+        .order('sort_order', { ascending: true })
+        .order('code', { ascending: true }),
+      adminClient.from('unit_prerequisites').select('unit_id, requires_unit_id'),
+      adminClient.from('activities').select('id, unit_id, status, updated_at'),
+      adminClient.from('questions').select('unit_id, updated_at'),
+      actor ? canActorEditContent(adminClient, actor) : Promise.resolve(true),
+    ],
+  );
 
-  const units = unitsRes.data ?? [];
+  const rawUnits = unitsRes.data ?? [];
+  const units = actor ? rawUnits.filter((u) => canActorReadUnit(actor, u)) : rawUnits;
   const prereqs = prereqRes.data ?? [];
   const activities = activitiesRes.data ?? [];
+  const questions = questionsRes.data ?? [];
+
+  const creatorIds = [
+    ...new Set(units.map((u) => u.created_by).filter((id): id is string => Boolean(id))),
+  ];
+  const creatorNameMap = new Map<string, string>();
+  if (creatorIds.length > 0) {
+    const { data: profiles } = await adminClient
+      .from('profiles')
+      .select('id, full_name')
+      .in('id', creatorIds);
+
+    for (const profile of profiles ?? []) {
+      const cleanName = typeof profile.full_name === 'string' ? profile.full_name.trim() : '';
+      if (cleanName) {
+        creatorNameMap.set(profile.id, cleanName);
+      }
+    }
+  }
 
   const codeById = new Map<string, string>();
-  for (const unit of units) {
+  const latestByUnit = new Map<string, string>();
+  for (const unit of rawUnits) {
     codeById.set(unit.id, unit.code);
+    latestByUnit.set(unit.id, unit.updated_at);
   }
 
   const prereqsByUnit = new Map<string, string[]>();
@@ -163,10 +287,22 @@ export async function listUnitsForTeacher(
     entry.total += 1;
     if (act.status === 'published') entry.published += 1;
     countsByUnit.set(act.unit_id, entry);
+    latestByUnit.set(
+      act.unit_id,
+      pickLatestTimestamp(latestByUnit.get(act.unit_id), act.updated_at),
+    );
+  }
+
+  for (const q of questions) {
+    latestByUnit.set(q.unit_id, pickLatestTimestamp(latestByUnit.get(q.unit_id), q.updated_at));
   }
 
   return units.map((u) => {
     const counts = countsByUnit.get(u.id) ?? { total: 0, published: 0 };
+    const visibility = normalizeUnitRowVisibility(u.visibility);
+    const createdById = u.created_by ?? null;
+    const canEdit = actor ? actorCanEditContent && isUnitOwnedOrSystem(actor, createdById) : true;
+
     return {
       id: u.id,
       code: u.code,
@@ -177,12 +313,17 @@ export async function listUnitsForTeacher(
       estMinutes: u.est_minutes,
       sortOrder: u.sort_order,
       status: u.status,
-      isPublic: u.is_public,
+      visibility,
+      isPublic: visibility === 'public' ? u.is_public : false,
+      createdById,
+      createdByName: createdById ? (creatorNameMap.get(createdById) ?? null) : null,
+      canEdit,
       yearLabel: u.year_label,
       activityCount: counts.total,
       publishedActivityCount: counts.published,
       prerequisiteCodes: prereqsByUnit.get(u.id) ?? [],
       updatedAt: u.updated_at,
+      latestUpdatedAt: latestByUnit.get(u.id) ?? u.updated_at,
     };
   });
 }
@@ -190,29 +331,43 @@ export async function listUnitsForTeacher(
 export async function getUnitDetailForTeacher(
   adminClient: ContentAdminClient,
   unitId: string,
+  actor?: ContentActor,
 ): Promise<TeacherUnitDetail | null> {
   const { data: unit } = await adminClient.from('units').select('*').eq('id', unitId).maybeSingle();
 
   if (!unit) return null;
+  if (actor && !canActorReadUnit(actor, unit)) return null;
 
-  const [prereqRes, activitiesRes, questionsRes, allUnitsRes, verifierRes] = await Promise.all([
-    adminClient.from('unit_prerequisites').select('requires_unit_id').eq('unit_id', unitId),
-    adminClient
-      .from('activities')
-      .select('*')
-      .eq('unit_id', unitId)
-      .order('sort_order', { ascending: true })
-      .order('created_at', { ascending: true }),
-    adminClient.from('questions').select('id, activity_id, type, status').eq('unit_id', unitId),
-    adminClient
-      .from('units')
-      .select('id, code, title, grade')
-      .order('sort_order', { ascending: true })
-      .order('code', { ascending: true }),
-    unit.verified_by
-      ? adminClient.from('profiles').select('full_name').eq('id', unit.verified_by).maybeSingle()
-      : Promise.resolve({ data: null }),
-  ]);
+  const profileIdsToFetch = [
+    ...new Set([unit.verified_by, unit.created_by].filter((id): id is string => Boolean(id))),
+  ];
+
+  const [prereqRes, activitiesRes, questionsRes, allUnitsRes, profilesRes, actorCanEditContent] =
+    await Promise.all([
+      adminClient.from('unit_prerequisites').select('requires_unit_id').eq('unit_id', unitId),
+      adminClient
+        .from('activities')
+        .select('*')
+        .eq('unit_id', unitId)
+        .order('sort_order', { ascending: true })
+        .order('created_at', { ascending: true }),
+      adminClient.from('questions').select('id, activity_id, type, status').eq('unit_id', unitId),
+      adminClient
+        .from('units')
+        .select('id, code, title, grade, visibility, created_by')
+        .order('sort_order', { ascending: true })
+        .order('code', { ascending: true }),
+      profileIdsToFetch.length > 0
+        ? adminClient.from('profiles').select('id, full_name').in('id', profileIdsToFetch)
+        : Promise.resolve({ data: [] as Array<{ id: string; full_name: string }> }),
+      actor ? canActorEditContent(adminClient, actor) : Promise.resolve(true),
+    ]);
+
+  const profileNameMap = new Map<string, string>();
+  for (const row of profilesRes.data ?? []) {
+    const cleanName = typeof row.full_name === 'string' ? row.full_name.trim() : '';
+    if (cleanName) profileNameMap.set(row.id, cleanName);
+  }
 
   const questionCounts = new Map<string, { total: number; automatic: number; essay: number }>();
   for (const q of questionsRes.data ?? []) {
@@ -250,6 +405,12 @@ export async function getUnitDetailForTeacher(
     };
   });
 
+  const visibility = normalizeUnitRowVisibility(unit.visibility);
+  const createdById = unit.created_by ?? null;
+  const visibleSummaryUnits = actor
+    ? (allUnitsRes.data ?? []).filter((u) => canActorReadUnit(actor, u))
+    : (allUnitsRes.data ?? []);
+
   return {
     id: unit.id,
     code: unit.code,
@@ -261,15 +422,19 @@ export async function getUnitDetailForTeacher(
     estMinutes: unit.est_minutes,
     sortOrder: unit.sort_order,
     status: unit.status,
-    isPublic: unit.is_public,
+    visibility,
+    isPublic: visibility === 'public' ? unit.is_public : false,
+    createdById,
+    createdByName: createdById ? (profileNameMap.get(createdById) ?? null) : null,
+    canEdit: actor ? actorCanEditContent && isUnitOwnedOrSystem(actor, createdById) : true,
     yearLabel: unit.year_label,
     verifiedBy: unit.verified_by,
-    verifiedByName: verifierRes.data?.full_name ?? null,
+    verifiedByName: unit.verified_by ? (profileNameMap.get(unit.verified_by) ?? null) : null,
     verifiedAt: unit.verified_at,
     publishedAt: unit.published_at,
     prerequisiteIds: (prereqRes.data ?? []).map((p) => p.requires_unit_id),
     activities,
-    allUnitsSummary: (allUnitsRes.data ?? []).map((u) => ({
+    allUnitsSummary: visibleSummaryUnits.map((u) => ({
       id: u.id,
       code: u.code,
       title: u.title,
@@ -286,6 +451,7 @@ export interface CreateUnitInput {
   summary: string;
   learningObjectives: string[];
   estMinutes: number;
+  visibility?: UnitVisibility;
   isPublic: boolean;
   yearLabel: number | null;
   prerequisiteIds?: string[];
@@ -301,6 +467,9 @@ export async function createUnit(
   }
 
   const normalizedCode = input.code.trim().toUpperCase();
+  const visibility: UnitVisibility = input.visibility === 'public' ? 'public' : 'private';
+  const normalizedIsPublic = visibility === 'public' ? input.isPublic : false;
+
   const { data: existingMax } = await adminClient
     .from('units')
     .select('sort_order')
@@ -321,7 +490,8 @@ export async function createUnit(
       est_minutes: input.estMinutes,
       sort_order: nextSortOrder,
       status: 'draft',
-      is_public: input.isPublic,
+      visibility,
+      is_public: normalizedIsPublic,
       year_label: input.yearLabel,
       created_by: actor.id,
     })
@@ -367,6 +537,7 @@ export interface UpdateUnitInput {
   summary: string;
   learningObjectives: string[];
   estMinutes: number;
+  visibility?: UnitVisibility;
   isPublic: boolean;
   yearLabel: number | null;
   prerequisiteIds: string[];
@@ -377,10 +548,6 @@ export async function updateUnit(
   actor: ContentActor,
   input: UpdateUnitInput,
 ): Promise<ContentServiceResult<{ resetToDraft: boolean }>> {
-  if (!(await canActorEditContent(adminClient, actor))) {
-    return { ok: false, error: CONTENT_PERMISSION_ERROR };
-  }
-
   const [{ data: current }, { data: currentPrereqs }] = await Promise.all([
     adminClient.from('units').select('*').eq('id', input.unitId).maybeSingle(),
     adminClient.from('unit_prerequisites').select('requires_unit_id').eq('unit_id', input.unitId),
@@ -390,8 +557,16 @@ export async function updateUnit(
     return { ok: false, error: 'Unit tidak ditemukan.' };
   }
 
+  const perm = await canActorEditUnit(adminClient, actor, current);
+  if (!perm.ok) {
+    return perm;
+  }
+
   const normalizedCode = input.code.trim().toUpperCase();
   const cleanPrereqs = [...new Set(input.prerequisiteIds)].filter((id) => id !== input.unitId);
+  const nextVisibility: UnitVisibility =
+    input.visibility ?? normalizeUnitRowVisibility(current.visibility);
+  const nextIsPublic = nextVisibility === 'public' ? input.isPublic : false;
 
   const resetToDraft = shouldResetUnitStatus(
     {
@@ -413,7 +588,8 @@ export async function updateUnit(
       summary: input.summary.trim(),
       learningObjectives: input.learningObjectives,
       estMinutes: input.estMinutes,
-      isPublic: input.isPublic,
+      visibility: nextVisibility,
+      isPublic: nextIsPublic,
       yearLabel: input.yearLabel,
       prerequisiteIds: cleanPrereqs,
     },
@@ -427,7 +603,8 @@ export async function updateUnit(
     summary: input.summary.trim(),
     learning_objectives: input.learningObjectives as unknown as Json,
     est_minutes: input.estMinutes,
-    is_public: input.isPublic,
+    visibility: nextVisibility,
+    is_public: nextIsPublic,
     year_label: input.yearLabel,
   };
 
@@ -462,10 +639,58 @@ export async function updateUnit(
     action: 'unit_updated',
     entity: 'units',
     entityId: input.unitId,
-    meta: { code: normalizedCode, resetToDraft },
+    meta: {
+      code: normalizedCode,
+      visibility: nextVisibility,
+      isPublic: nextIsPublic,
+      resetToDraft,
+    },
   });
 
   return { ok: true, data: { resetToDraft } };
+}
+
+export async function updateUnitVisibility(
+  adminClient: ContentAdminClient,
+  actor: ContentActor,
+  input: { unitId: string; visibility: UnitVisibility; isPublic: boolean },
+): Promise<ContentServiceResult> {
+  const { data: current } = await adminClient
+    .from('units')
+    .select('id, code, created_by')
+    .eq('id', input.unitId)
+    .maybeSingle();
+
+  if (!current) {
+    return { ok: false, error: 'Unit tidak ditemukan.' };
+  }
+
+  const perm = await canActorEditUnit(adminClient, actor, current);
+  if (!perm.ok) {
+    return perm;
+  }
+
+  const visibility: UnitVisibility = input.visibility === 'public' ? 'public' : 'private';
+  const normalizedIsPublic = visibility === 'public' ? input.isPublic : false;
+
+  const { error } = await adminClient
+    .from('units')
+    .update({ visibility, is_public: normalizedIsPublic })
+    .eq('id', input.unitId);
+
+  if (error) {
+    return { ok: false, error: 'Gagal memperbarui pengaturan visibilitas bab.' };
+  }
+
+  await writeAuditLog(adminClient, {
+    actorId: actor.id,
+    action: 'unit_visibility_changed',
+    entity: 'units',
+    entityId: input.unitId,
+    meta: { code: current.code, visibility, isPublic: normalizedIsPublic },
+  });
+
+  return { ok: true };
 }
 
 export async function reorderUnit(
@@ -534,21 +759,31 @@ export async function duplicateUnit(
     .eq('id', unitId)
     .maybeSingle();
 
-  if (!source) {
+  if (!source || !canActorReadUnit(actor, source)) {
     return { ok: false, error: 'Unit sumber tidak ditemukan.' };
   }
 
-  const [{ data: existingCodes }, { data: prereqs }, { data: sourceActivities }] =
-    await Promise.all([
-      adminClient.from('units').select('code, sort_order'),
-      adminClient.from('unit_prerequisites').select('requires_unit_id').eq('unit_id', unitId),
-      adminClient
-        .from('activities')
-        .select('*')
-        .eq('unit_id', unitId)
-        .neq('kind', 'QUIZ')
-        .order('sort_order', { ascending: true }),
-    ]);
+  const [
+    { data: existingCodes },
+    { data: prereqs },
+    { data: sourceActivities },
+    { data: sourceQuestions },
+  ] = await Promise.all([
+    adminClient.from('units').select('code, sort_order'),
+    adminClient.from('unit_prerequisites').select('requires_unit_id').eq('unit_id', unitId),
+    adminClient
+      .from('activities')
+      .select('*')
+      .eq('unit_id', unitId)
+      .neq('kind', 'QUIZ')
+      .order('sort_order', { ascending: true }),
+    adminClient
+      .from('questions')
+      .select('*')
+      .eq('unit_id', unitId)
+      .order('sort_order', { ascending: true })
+      .order('created_at', { ascending: true }),
+  ]);
 
   const usedCodes = new Set((existingCodes ?? []).map((u) => u.code.toUpperCase()));
   let suffix = 1;
@@ -560,6 +795,7 @@ export async function duplicateUnit(
 
   const maxSortOrder = (existingCodes ?? []).reduce((max, u) => Math.max(max, u.sort_order), 0);
 
+  // Salinan selalu dimulai sebagai bab Privat + Konsep berpemilik guru penyalin (MAN-05).
   // Trigger `on_unit_created_create_quizzes` otomatis membuat 4 aktivitas QUIZ.
   const { data: created, error } = await adminClient
     .from('units')
@@ -573,7 +809,8 @@ export async function duplicateUnit(
       est_minutes: source.est_minutes,
       sort_order: maxSortOrder + 1,
       status: 'draft',
-      is_public: source.is_public,
+      visibility: 'private',
+      is_public: false,
       year_label: source.year_label,
       created_by: actor.id,
     })
@@ -608,8 +845,123 @@ export async function duplicateUnit(
         widget_key: act.widget_key,
         video_url: act.video_url,
         status: 'draft' as const,
+        created_by: actor.id,
       })),
     );
+  }
+
+  const qList = sourceQuestions ?? [];
+  if (qList.length > 0) {
+    const qIds = qList.map((q) => q.id);
+    const [{ data: newQuizzes }, { data: sourceOpts }, { data: sourceKeys }] = await Promise.all([
+      adminClient
+        .from('activities')
+        .select('id, level')
+        .eq('unit_id', created.id)
+        .eq('kind', 'QUIZ'),
+      adminClient
+        .from('question_options')
+        .select('*')
+        .in('question_id', qIds)
+        .order('sort_order', { ascending: true }),
+      adminClient.from('question_keys').select('*').in('question_id', qIds),
+    ]);
+
+    const quizIdByLevel = new Map<string, string>();
+    for (const qz of newQuizzes ?? []) {
+      if (qz.level) quizIdByLevel.set(qz.level, qz.id);
+    }
+
+    const optsByQuestion = new Map<string, NonNullable<typeof sourceOpts>>();
+    for (const opt of sourceOpts ?? []) {
+      const list = optsByQuestion.get(opt.question_id) ?? [];
+      list.push(opt);
+      optsByQuestion.set(opt.question_id, list);
+    }
+
+    const keyByQuestion = new Map<string, NonNullable<typeof sourceKeys>[number]>();
+    for (const key of sourceKeys ?? []) {
+      keyByQuestion.set(key.question_id, key);
+    }
+
+    for (const sq of qList) {
+      const targetQuizId = quizIdByLevel.get(sq.level);
+      if (!targetQuizId) continue;
+
+      const { data: createdQ } = await adminClient
+        .from('questions')
+        .insert({
+          unit_id: created.id,
+          activity_id: targetQuizId,
+          level: sq.level,
+          type: sq.type,
+          stem_json: sq.stem_json,
+          max_points: sq.max_points,
+          partial_credit: sq.partial_credit,
+          shuffle_options: sq.shuffle_options,
+          tags: sq.tags,
+          status: 'draft',
+          sort_order: sq.sort_order,
+          created_by: actor.id,
+        })
+        .select('id')
+        .single();
+
+      if (!createdQ) continue;
+
+      const oldOpts = optsByQuestion.get(sq.id) ?? [];
+      const oldToNewOptId = new Map<string, string>();
+      if (oldOpts.length > 0) {
+        const { data: newOpts } = await adminClient
+          .from('question_options')
+          .insert(
+            oldOpts.map((opt, idx) => ({
+              question_id: createdQ.id,
+              sort_order: idx + 1,
+              content_json: opt.content_json,
+            })),
+          )
+          .select('id, sort_order');
+
+        const sortedNew = [...(newOpts ?? [])].sort((a, b) => a.sort_order - b.sort_order);
+        oldOpts.forEach((oldOpt, idx) => {
+          const mapped = sortedNew[idx];
+          if (mapped) oldToNewOptId.set(oldOpt.id, mapped.id);
+        });
+      }
+
+      const sk = keyByQuestion.get(sq.id);
+      if (sk) {
+        const newCorrectIds = (sk.correct_option_ids ?? [])
+          .map((oldId) => oldToNewOptId.get(oldId))
+          .filter((id): id is string => Boolean(id));
+
+        let newOptionMeta: OptionMetaMap | null = null;
+        if (sk.option_meta && typeof sk.option_meta === 'object') {
+          const parsedMeta = optionMetaMapSchema.safeParse(sk.option_meta);
+          if (parsedMeta.success) {
+            const remapped: OptionMetaMap = {};
+            for (const [oldId, metaVal] of Object.entries(parsedMeta.data)) {
+              const newId = oldToNewOptId.get(oldId);
+              if (newId) remapped[newId] = metaVal;
+            }
+            if (Object.keys(remapped).length > 0) {
+              newOptionMeta = remapped;
+            }
+          }
+        }
+
+        await adminClient.from('question_keys').insert({
+          question_id: createdQ.id,
+          correct_option_ids: sk.correct_option_ids ? newCorrectIds : null,
+          answer_spec: sk.answer_spec,
+          option_meta: newOptionMeta as unknown as Json,
+          explanation_json: sk.explanation_json,
+          hint_json: sk.hint_json,
+          rubric_json: sk.rubric_json,
+        });
+      }
+    }
   }
 
   await writeAuditLog(adminClient, {
@@ -628,18 +980,19 @@ export async function deleteUnit(
   actor: ContentActor,
   unitId: string,
 ): Promise<ContentServiceResult> {
-  if (!(await canActorEditContent(adminClient, actor))) {
-    return { ok: false, error: CONTENT_PERMISSION_ERROR };
-  }
-
   const { data: unit } = await adminClient
     .from('units')
-    .select('id, code')
+    .select('id, code, created_by')
     .eq('id', unitId)
     .maybeSingle();
 
   if (!unit) {
     return { ok: false, error: 'Unit tidak ditemukan.' };
+  }
+
+  const perm = await canActorEditUnit(adminClient, actor, unit);
+  if (!perm.ok) {
+    return perm;
   }
 
   const { error } = await adminClient.from('units').delete().eq('id', unitId);
@@ -658,19 +1011,98 @@ export async function deleteUnit(
   return { ok: true };
 }
 
+async function cascadeQuizQuestionsStatus(
+  adminClient: ContentAdminClient,
+  actorId: string,
+  activityId: string,
+  nextStatus: 'verified' | 'published',
+  nowIso: string,
+): Promise<void> {
+  if (nextStatus === 'verified') {
+    await adminClient
+      .from('questions')
+      .update({
+        status: 'verified',
+        verified_by: actorId,
+        verified_at: nowIso,
+      })
+      .eq('activity_id', activityId)
+      .eq('status', 'draft');
+    return;
+  }
+
+  await adminClient
+    .from('questions')
+    .update({
+      status: 'published',
+      verified_by: actorId,
+      verified_at: nowIso,
+    })
+    .eq('activity_id', activityId)
+    .neq('status', 'published');
+}
+
+async function cascadeUnitReadyActivities(
+  adminClient: ContentAdminClient,
+  actorId: string,
+  unitId: string,
+  nowIso: string,
+): Promise<{ cascadedActivitiesCount: number; skippedQuizCount: number }> {
+  const [{ data: unitActivities }, { data: unitQuestions }] = await Promise.all([
+    adminClient
+      .from('activities')
+      .select('id, kind, status, verified_by, verified_at')
+      .eq('unit_id', unitId),
+    adminClient.from('questions').select('id, activity_id, type').eq('unit_id', unitId),
+  ]);
+
+  const autoCounts = new Map<string, number>();
+  for (const q of unitQuestions ?? []) {
+    if (isAutomaticQuestionType(q.type)) {
+      autoCounts.set(q.activity_id, (autoCounts.get(q.activity_id) ?? 0) + 1);
+    }
+  }
+
+  let cascadedActivitiesCount = 0;
+  let skippedQuizCount = 0;
+
+  for (const act of unitActivities ?? []) {
+    if (act.status === 'published') continue;
+    if (act.kind === 'QUIZ' && (autoCounts.get(act.id) ?? 0) < 1) {
+      skippedQuizCount += 1;
+      continue;
+    }
+
+    const { error } = await adminClient
+      .from('activities')
+      .update({
+        status: 'published',
+        verified_by: act.verified_by ?? actorId,
+        verified_at: act.verified_at ?? nowIso,
+      })
+      .eq('id', act.id);
+
+    if (error) continue;
+
+    if (act.kind === 'QUIZ') {
+      await cascadeQuizQuestionsStatus(adminClient, actorId, act.id, 'published', nowIso);
+    }
+    cascadedActivitiesCount += 1;
+  }
+
+  return { cascadedActivitiesCount, skippedQuizCount };
+}
+
 export async function transitionUnitStatus(
   adminClient: ContentAdminClient,
   actor: ContentActor,
   unitId: string,
   nextStatus: ContentStatus,
-): Promise<ContentServiceResult> {
-  if (!(await canActorEditContent(adminClient, actor))) {
-    return { ok: false, error: CONTENT_PERMISSION_ERROR };
-  }
-
+  options?: TransitionUnitOptions,
+): Promise<ContentServiceResult<{ cascadedActivitiesCount: number; skippedQuizCount: number }>> {
   const { data: unit } = await adminClient
     .from('units')
-    .select('id, code, status')
+    .select('id, code, status, created_by')
     .eq('id', unitId)
     .maybeSingle();
 
@@ -678,10 +1110,16 @@ export async function transitionUnitStatus(
     return { ok: false, error: 'Unit tidak ditemukan.' };
   }
 
+  const perm = await canActorEditUnit(adminClient, actor, unit);
+  if (!perm.ok) {
+    return perm;
+  }
+
   const check = validateStatusTransition({
     entity: 'unit',
     currentStatus: unit.status,
     nextStatus,
+    confirmVerification: options?.confirmVerification,
   });
 
   if (!check.ok) {
@@ -700,6 +1138,10 @@ export async function transitionUnitStatus(
     patch.verified_at = nowIso;
     patch.published_at = null;
   } else if (nextStatus === 'published') {
+    if (unit.status === 'draft') {
+      patch.verified_by = actor.id;
+      patch.verified_at = nowIso;
+    }
     patch.published_at = nowIso;
   }
 
@@ -708,15 +1150,30 @@ export async function transitionUnitStatus(
     return { ok: false, error: 'Gagal memperbarui status unit.' };
   }
 
+  let cascadedActivitiesCount = 0;
+  let skippedQuizCount = 0;
+  if (nextStatus === 'published' && options?.cascadeReadyActivities) {
+    const cascadeRes = await cascadeUnitReadyActivities(adminClient, actor.id, unitId, nowIso);
+    cascadedActivitiesCount = cascadeRes.cascadedActivitiesCount;
+    skippedQuizCount = cascadeRes.skippedQuizCount;
+  }
+
   await writeAuditLog(adminClient, {
     actorId: actor.id,
     action: 'unit_status_changed',
     entity: 'units',
     entityId: unitId,
-    meta: { code: unit.code, from: unit.status, to: nextStatus },
+    meta: {
+      code: unit.code,
+      from: unit.status,
+      to: nextStatus,
+      confirmVerification: Boolean(options?.confirmVerification),
+      cascadedActivitiesCount,
+      skippedQuizCount,
+    },
   });
 
-  return { ok: true };
+  return { ok: true, data: { cascadedActivitiesCount, skippedQuizCount } };
 }
 
 export interface CreateActivityInput {
@@ -733,8 +1190,9 @@ export async function createActivity(
   actor: ContentActor,
   input: CreateActivityInput,
 ): Promise<ContentServiceResult<{ id: string }>> {
-  if (!(await canActorEditContent(adminClient, actor))) {
-    return { ok: false, error: CONTENT_PERMISSION_ERROR };
+  const perm = await canActorEditUnitById(adminClient, actor, input.unitId);
+  if (!perm.ok) {
+    return perm;
   }
 
   if (input.kind === 'VID' && input.videoUrl) {
@@ -769,6 +1227,7 @@ export async function createActivity(
       content_schema_version: 1,
       video_url: input.kind === 'VID' ? input.videoUrl?.trim() || null : null,
       status: 'draft',
+      created_by: actor.id,
     })
     .select('id')
     .single();
@@ -802,10 +1261,6 @@ export async function updateActivity(
   actor: ContentActor,
   input: UpdateActivityInput,
 ): Promise<ContentServiceResult<{ resetToDraft: boolean }>> {
-  if (!(await canActorEditContent(adminClient, actor))) {
-    return { ok: false, error: CONTENT_PERMISSION_ERROR };
-  }
-
   const { data: current } = await adminClient
     .from('activities')
     .select('*')
@@ -814,6 +1269,11 @@ export async function updateActivity(
 
   if (!current) {
     return { ok: false, error: 'Aktivitas tidak ditemukan.' };
+  }
+
+  const perm = await canActorEditUnitById(adminClient, actor, current.unit_id);
+  if (!perm.ok) {
+    return perm;
   }
 
   let validatedContent = current.content_json;
@@ -905,10 +1365,6 @@ export async function reorderActivity(
   activityId: string,
   direction: 'up' | 'down',
 ): Promise<ContentServiceResult> {
-  if (!(await canActorEditContent(adminClient, actor))) {
-    return { ok: false, error: CONTENT_PERMISSION_ERROR };
-  }
-
   const { data: target } = await adminClient
     .from('activities')
     .select('id, unit_id')
@@ -917,6 +1373,11 @@ export async function reorderActivity(
 
   if (!target) {
     return { ok: false, error: 'Aktivitas tidak ditemukan.' };
+  }
+
+  const perm = await canActorEditUnitById(adminClient, actor, target.unit_id);
+  if (!perm.ok) {
+    return perm;
   }
 
   const { data: activities } = await adminClient
@@ -964,10 +1425,6 @@ export async function duplicateActivity(
   actor: ContentActor,
   activityId: string,
 ): Promise<ContentServiceResult<{ id: string }>> {
-  if (!(await canActorEditContent(adminClient, actor))) {
-    return { ok: false, error: CONTENT_PERMISSION_ERROR };
-  }
-
   const { data: source } = await adminClient
     .from('activities')
     .select('*')
@@ -976,6 +1433,11 @@ export async function duplicateActivity(
 
   if (!source) {
     return { ok: false, error: 'Aktivitas tidak ditemukan.' };
+  }
+
+  const perm = await canActorEditUnitById(adminClient, actor, source.unit_id);
+  if (!perm.ok) {
+    return perm;
   }
 
   if (source.kind === 'QUIZ') {
@@ -1008,6 +1470,7 @@ export async function duplicateActivity(
       widget_key: source.widget_key,
       video_url: source.video_url,
       status: 'draft',
+      created_by: actor.id,
     })
     .select('id')
     .single();
@@ -1032,10 +1495,6 @@ export async function deleteActivity(
   actor: ContentActor,
   activityId: string,
 ): Promise<ContentServiceResult> {
-  if (!(await canActorEditContent(adminClient, actor))) {
-    return { ok: false, error: CONTENT_PERMISSION_ERROR };
-  }
-
   const { data: activity } = await adminClient
     .from('activities')
     .select('id, unit_id, kind, title')
@@ -1044,6 +1503,11 @@ export async function deleteActivity(
 
   if (!activity) {
     return { ok: false, error: 'Aktivitas tidak ditemukan.' };
+  }
+
+  const perm = await canActorEditUnitById(adminClient, actor, activity.unit_id);
+  if (!perm.ok) {
+    return perm;
   }
 
   if (activity.kind === 'QUIZ') {
@@ -1074,11 +1538,8 @@ export async function transitionActivityStatus(
   actor: ContentActor,
   activityId: string,
   nextStatus: ContentStatus,
+  options?: TransitionStatusOptions,
 ): Promise<ContentServiceResult> {
-  if (!(await canActorEditContent(adminClient, actor))) {
-    return { ok: false, error: CONTENT_PERMISSION_ERROR };
-  }
-
   const { data: activity } = await adminClient
     .from('activities')
     .select('id, unit_id, kind, status')
@@ -1087,6 +1548,11 @@ export async function transitionActivityStatus(
 
   if (!activity) {
     return { ok: false, error: 'Aktivitas tidak ditemukan.' };
+  }
+
+  const perm = await canActorEditUnitById(adminClient, actor, activity.unit_id);
+  if (!perm.ok) {
+    return perm;
   }
 
   let automaticQuestionCount = 0;
@@ -1107,6 +1573,7 @@ export async function transitionActivityStatus(
     nextStatus,
     activityKind: activity.kind,
     automaticQuestionCount,
+    confirmVerification: options?.confirmVerification,
   });
 
   if (!check.ok) {
@@ -1122,12 +1589,19 @@ export async function transitionActivityStatus(
   } else if (nextStatus === 'verified') {
     patch.verified_by = actor.id;
     patch.verified_at = nowIso;
+  } else if (nextStatus === 'published' && activity.status === 'draft') {
+    patch.verified_by = actor.id;
+    patch.verified_at = nowIso;
   }
 
   const { error } = await adminClient.from('activities').update(patch).eq('id', activityId);
 
   if (error) {
     return { ok: false, error: 'Gagal memperbarui status aktivitas.' };
+  }
+
+  if (activity.kind === 'QUIZ' && (nextStatus === 'verified' || nextStatus === 'published')) {
+    await cascadeQuizQuestionsStatus(adminClient, actor.id, activityId, nextStatus, nowIso);
   }
 
   await writeAuditLog(adminClient, {
@@ -1140,6 +1614,7 @@ export async function transitionActivityStatus(
       kind: activity.kind,
       from: activity.status,
       to: nextStatus,
+      confirmVerification: Boolean(options?.confirmVerification),
     },
   });
 
@@ -1165,7 +1640,7 @@ export async function reorderUnitsByIds(
 
   const { data: units } = await adminClient
     .from('units')
-    .select('id, sort_order, code')
+    .select('id, sort_order, code, created_by')
     .order('sort_order', { ascending: true })
     .order('code', { ascending: true });
 
@@ -1176,6 +1651,10 @@ export async function reorderUnitsByIds(
   const orderedExisting = uniqueOrderedIds
     .map((id) => byId.get(id))
     .filter((u): u is NonNullable<typeof u> => Boolean(u));
+
+  if (orderedExisting.some((u) => !isUnitOwnedOrSystem(actor, u.created_by))) {
+    return { ok: false, error: UNIT_OWNER_PERMISSION_ERROR };
+  }
 
   if (orderedExisting.length < 2) {
     return { ok: true };
@@ -1220,6 +1699,7 @@ export async function bulkTransitionUnits(
   actor: ContentActor,
   unitIds: string[],
   nextStatus: ContentStatus,
+  options?: TransitionUnitOptions,
 ): Promise<BulkTransitionResult> {
   if (!(await canActorEditContent(adminClient, actor))) {
     return { ok: false, error: CONTENT_PERMISSION_ERROR };
@@ -1232,7 +1712,7 @@ export async function bulkTransitionUnits(
 
   const { data: rows } = await adminClient
     .from('units')
-    .select('id, code, status')
+    .select('id, code, status, created_by')
     .in('id', uniqueIds);
 
   const nowIso = new Date().toISOString();
@@ -1241,6 +1721,12 @@ export async function bulkTransitionUnits(
   const errors: string[] = [];
 
   for (const unit of rows ?? []) {
+    if (!isUnitOwnedOrSystem(actor, unit.created_by)) {
+      skippedCount += 1;
+      errors.push(`${unit.code}: hanya dapat diubah oleh guru pembuat bab.`);
+      continue;
+    }
+
     if (unit.status === nextStatus) {
       skippedCount += 1;
       continue;
@@ -1250,6 +1736,7 @@ export async function bulkTransitionUnits(
       entity: 'unit',
       currentStatus: unit.status,
       nextStatus,
+      confirmVerification: options?.confirmVerification,
     });
     if (!check.ok) {
       skippedCount += 1;
@@ -1267,6 +1754,10 @@ export async function bulkTransitionUnits(
       patch.verified_at = nowIso;
       patch.published_at = null;
     } else if (nextStatus === 'published') {
+      if (unit.status === 'draft') {
+        patch.verified_by = actor.id;
+        patch.verified_at = nowIso;
+      }
       patch.published_at = nowIso;
     }
 
@@ -1275,6 +1766,9 @@ export async function bulkTransitionUnits(
       skippedCount += 1;
       errors.push(`${unit.code}: gagal memperbarui status.`);
     } else {
+      if (nextStatus === 'published' && options?.cascadeReadyActivities) {
+        await cascadeUnitReadyActivities(adminClient, actor.id, unit.id, nowIso);
+      }
       updatedCount += 1;
     }
   }
@@ -1285,7 +1779,13 @@ export async function bulkTransitionUnits(
       action: 'units_status_bulk_changed',
       entity: 'units',
       entityId: uniqueIds[0]!,
-      meta: { to: nextStatus, updatedCount, skippedCount },
+      meta: {
+        to: nextStatus,
+        updatedCount,
+        skippedCount,
+        confirmVerification: Boolean(options?.confirmVerification),
+        cascadeReadyActivities: Boolean(options?.cascadeReadyActivities),
+      },
     });
   }
 
@@ -1301,8 +1801,9 @@ export async function reorderActivitiesByIds(
   unitId: string,
   orderedIds: string[],
 ): Promise<ContentServiceResult> {
-  if (!(await canActorEditContent(adminClient, actor))) {
-    return { ok: false, error: CONTENT_PERMISSION_ERROR };
+  const perm = await canActorEditUnitById(adminClient, actor, unitId);
+  if (!perm.ok) {
+    return perm;
   }
 
   const uniqueOrderedIds = [...new Set(orderedIds)];
@@ -1369,9 +1870,11 @@ export async function bulkTransitionActivities(
   unitId: string,
   activityIds: string[],
   nextStatus: ContentStatus,
+  options?: TransitionStatusOptions,
 ): Promise<BulkTransitionResult> {
-  if (!(await canActorEditContent(adminClient, actor))) {
-    return { ok: false, error: CONTENT_PERMISSION_ERROR };
+  const perm = await canActorEditUnitById(adminClient, actor, unitId);
+  if (!perm.ok) {
+    return perm;
   }
 
   const uniqueIds = [...new Set(activityIds)];
@@ -1412,6 +1915,7 @@ export async function bulkTransitionActivities(
       nextStatus,
       activityKind: act.kind,
       automaticQuestionCount: autoCounts.get(act.id) ?? 0,
+      confirmVerification: options?.confirmVerification,
     });
     if (!check.ok) {
       skippedCount += 1;
@@ -1426,6 +1930,9 @@ export async function bulkTransitionActivities(
     } else if (nextStatus === 'verified') {
       patch.verified_by = actor.id;
       patch.verified_at = nowIso;
+    } else if (nextStatus === 'published' && act.status === 'draft') {
+      patch.verified_by = actor.id;
+      patch.verified_at = nowIso;
     }
 
     const { error } = await adminClient.from('activities').update(patch).eq('id', act.id);
@@ -1433,6 +1940,9 @@ export async function bulkTransitionActivities(
       skippedCount += 1;
       errors.push(`${act.title}: gagal memperbarui status.`);
     } else {
+      if (act.kind === 'QUIZ' && (nextStatus === 'verified' || nextStatus === 'published')) {
+        await cascadeQuizQuestionsStatus(adminClient, actor.id, act.id, nextStatus, nowIso);
+      }
       updatedCount += 1;
     }
   }
@@ -1443,7 +1953,13 @@ export async function bulkTransitionActivities(
       action: 'activities_status_bulk_changed',
       entity: 'activities',
       entityId: unitId,
-      meta: { unitId, to: nextStatus, updatedCount, skippedCount },
+      meta: {
+        unitId,
+        to: nextStatus,
+        updatedCount,
+        skippedCount,
+        confirmVerification: Boolean(options?.confirmVerification),
+      },
     });
   }
 

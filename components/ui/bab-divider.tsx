@@ -4,6 +4,7 @@ export interface BabDividerProps {
   label: string;
   title?: string;
   subtitle?: string;
+  headingId?: string;
   badge?: ReactNode;
   className?: string;
 }
@@ -11,7 +12,14 @@ export interface BabDividerProps {
 /**
  * Pemisah antar Bab atau seksi halaman agar struktur belajar terbaca jernih tanpa kartu berlebih.
  */
-export function BabDivider({ label, title, subtitle, badge, className = '' }: BabDividerProps) {
+export function BabDivider({
+  label,
+  title,
+  subtitle,
+  headingId,
+  badge,
+  className = '',
+}: BabDividerProps) {
   return (
     <div className={['space-y-1.5 py-2', className].filter(Boolean).join(' ')}>
       <div className="flex items-center gap-3">
@@ -25,7 +33,12 @@ export function BabDivider({ label, title, subtitle, badge, className = '' }: Ba
       {(title || subtitle) && (
         <div className="pl-1">
           {title && (
-            <h2 className="font-display text-lg font-bold text-[var(--ink)] sm:text-xl">{title}</h2>
+            <h2
+              id={headingId}
+              className="font-display text-lg font-bold text-[var(--ink)] sm:text-xl"
+            >
+              {title}
+            </h2>
           )}
           {subtitle && <p className="text-sm text-[var(--ink-muted)]">{subtitle}</p>}
         </div>

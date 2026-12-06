@@ -1,12 +1,11 @@
 'use client';
 
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import { CheckCircle2 } from 'lucide-react';
 import Link from 'next/link';
 import { useActionState, useState } from 'react';
 import { NalaMascot } from '@/components/brand/nala-mascot';
 import { Button } from '@/components/ui/button';
-import { StatusBanner } from '@/components/ui/status-banner';
 import { TextField } from '@/components/ui/text-field';
 import { redeemCodeAction, type RedeemActionState } from '@/lib/actions/invite';
 import { APP_COPY } from '@/lib/config/copy';
@@ -27,7 +26,7 @@ export function JoinCodeForm({ continueTarget }: JoinCodeFormProps) {
 
   if (state.ok && state.teacherName) {
     return (
-      <motion.div
+      <m.div
         initial={{ opacity: 0, scale: 0.96, y: 10 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ type: 'tween', duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
@@ -56,7 +55,7 @@ export function JoinCodeForm({ continueTarget }: JoinCodeFormProps) {
         >
           {APP_COPY.join.successButton}
         </Link>
-      </motion.div>
+      </m.div>
     );
   }
 
@@ -69,17 +68,17 @@ export function JoinCodeForm({ continueTarget }: JoinCodeFormProps) {
         <p className="text-sm leading-[1.5] text-[var(--ink-muted)]">{APP_COPY.join.subtitle}</p>
       </div>
 
-      {state.message && <StatusBanner tone="bad">{state.message}</StatusBanner>}
-
       <TextField
         id="teacher-invite-code-input"
         name="code"
         type="text"
         label={APP_COPY.join.codeLabel}
         helperText={APP_COPY.join.codeHelp}
+        error={state.ok ? undefined : state.message}
         value={codeValue}
         onChange={(event) => setCodeValue(formatInviteCodeInput(event.target.value))}
         autoCapitalize="characters"
+        autoComplete="off"
         autoCorrect="off"
         spellCheck={false}
         maxLength={9}

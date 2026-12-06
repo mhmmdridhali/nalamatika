@@ -3,31 +3,22 @@
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { Check, CheckCircle2, Copy, Lock, LockOpen, RefreshCw, Share2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { StatusBanner } from '@/components/ui/status-banner';
 import { useToast } from '@/components/ui/toast-provider';
 import { APP_COPY } from '@/lib/config/copy';
 import { formatInviteCode } from '@/lib/invite/code';
+import { DEFAULT_TIMEZONE } from '@/lib/mastery/rules';
+import { formatDateTimeInTimeZone } from '@/lib/mastery/streak';
 
 export interface InviteCodeCardProps {
   inviteCode: string;
   inviteEnabled: boolean;
   codeRotatedAt: string | null;
+  timezone?: string;
   onToggleEnabled: (nextEnabled: boolean) => Promise<{ ok: boolean; error?: string }>;
   onRotateCode: () => Promise<{ ok: boolean; error?: string }>;
-}
-
-function formatDateTimeId(iso: string | null): string | null {
-  if (!iso) return null;
-  try {
-    return new Intl.DateTimeFormat('id-ID', {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-      timeZone: 'Asia/Makassar',
-    }).format(new Date(iso));
-  } catch {
-    return null;
-  }
 }
 
 /**
@@ -37,6 +28,7 @@ export function InviteCodeCard({
   inviteCode,
   inviteEnabled,
   codeRotatedAt,
+  timezone = DEFAULT_TIMEZONE,
   onToggleEnabled,
   onRotateCode,
 }: InviteCodeCardProps) {
@@ -45,10 +37,11 @@ export function InviteCodeCard({
   const [copiedRecently, setCopiedRecently] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [pendingAction, setPendingAction] = useState<'toggle' | 'rotate' | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const formattedCode = formatInviteCode(inviteCode);
-  const rotatedLabel = formatDateTimeId(codeRotatedAt);
+  const rotatedLabel = codeRotatedAt ? formatDateTimeInTimeZone(codeRotatedAt, timezone) : null;
 
   async function handleCopyCode() {
     setErrorMsg(null);
@@ -94,34 +87,44 @@ export function InviteCodeCard({
   function handleToggle() {
     setErrorMsg(null);
     const nextState = !inviteEnabled;
+    setPendingAction('toggle');
     startTransition(async () => {
-      const res = await onToggleEnabled(nextState);
-      if (!res.ok) {
-        setErrorMsg(res.error ?? APP_COPY.errors.unexpected);
-        return;
+      try {
+        const res = await onToggleEnabled(nextState);
+        if (!res.ok) {
+          setErrorMsg(res.error ?? APP_COPY.errors.unexpected);
+          return;
+        }
+        toast({
+          title: nextState ? 'Pendaftaran kode guru dibuka' : 'Pendaftaran kode guru ditutup',
+          tone: 'success',
+        });
+        router.refresh();
+      } finally {
+        setPendingAction(null);
       }
-      toast({
-        title: nextState ? 'Pendaftaran kode guru dibuka' : 'Pendaftaran kode guru ditutup',
-        tone: 'success',
-      });
-      router.refresh();
     });
   }
 
   function handleRotateConfirm() {
     setErrorMsg(null);
+    setPendingAction('rotate');
     startTransition(async () => {
-      const res = await onRotateCode();
-      setConfirmOpen(false);
-      if (!res.ok) {
-        setErrorMsg(res.error ?? APP_COPY.errors.unexpected);
-      } else {
-        toast({
-          title: 'Kode guru baru aktif',
-          description: 'Kode lama langsung tidak berlaku untuk pendaftaran baru.',
-          tone: 'success',
-        });
-        router.refresh();
+      try {
+        const res = await onRotateCode();
+        setConfirmOpen(false);
+        if (!res.ok) {
+          setErrorMsg(res.error ?? APP_COPY.errors.unexpected);
+        } else {
+          toast({
+            title: 'Kode guru baru aktif',
+            description: 'Kode lama langsung tidak berlaku untuk pendaftaran baru.',
+            tone: 'success',
+          });
+          router.refresh();
+        }
+      } finally {
+        setPendingAction(null);
       }
     });
   }
@@ -167,15 +170,15 @@ export function InviteCodeCard({
         </div>
 
         <p className="text-xs text-[var(--ink-muted)]">
-          {rotatedLabel
-            ? `Terakhir diganti: ${rotatedLabel} WITA`
+          {rotatedLabel && rotatedLabel !== '—'
+            ? `Terakhir diganti: ${rotatedLabel}`
             : 'Bagikan kode ini ke siswa untuk bergabung ke kelas Anda.'}
         </p>
       </div>
 
       {errorMsg && <StatusBanner tone="bad">{errorMsg}</StatusBanner>}
 
-      <div className="flex min-h-[48px] flex-wrap items-center justify-between gap-2 rounded-[12px] border border-[var(--line)] bg-[var(--surface-soft)] py-1.5 pr-1.5 pl-3.5">
+      <div className="flex flex-col gap-3 rounded-[12px] border border-[var(--line)] bg-[var(--surface-soft)] p-3">
         <p
           data-testid="teacher-invite-code"
           className="font-mono tabular-nums text-base font-extrabold tracking-[0.14em] text-[var(--ink)] sm:text-lg"
@@ -183,64 +186,55 @@ export function InviteCodeCard({
           {formattedCode}
         </p>
 
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={handleCopyCode}
-            title={copiedRecently ? 'Kode tersalin' : APP_COPY.teacher.codeCard.copy}
-            aria-label={copiedRecently ? 'Kode tersalin' : APP_COPY.teacher.codeCard.copy}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] bg-[var(--forest)] text-[var(--on-forest)] transition-all hover:brightness-95 active:scale-[0.97]"
-          >
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Button type="button" variant="primary" size="xs" onClick={handleCopyCode}>
             {copiedRecently ? (
-              <Check size={15} strokeWidth={2.1} aria-hidden="true" />
+              <Check size={14} strokeWidth={2.1} aria-hidden="true" />
             ) : (
-              <Copy size={15} strokeWidth={1.9} aria-hidden="true" />
+              <Copy size={14} strokeWidth={1.9} aria-hidden="true" />
             )}
-          </button>
+            <span>{copiedRecently ? 'Tersalin' : 'Salin'}</span>
+          </Button>
 
-          <button
-            type="button"
-            onClick={handleShareCode}
-            title={APP_COPY.teacher.codeCard.share}
-            aria-label={APP_COPY.teacher.codeCard.share}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] border border-[var(--line-strong)] bg-[var(--surface)] text-[var(--ink)] transition-colors hover:bg-[var(--forest-soft)] hover:text-[var(--forest)]"
-          >
-            <Share2 size={15} strokeWidth={1.85} aria-hidden="true" />
-          </button>
+          <Button type="button" variant="secondary" size="xs" onClick={handleShareCode}>
+            <Share2 size={14} strokeWidth={1.85} aria-hidden="true" />
+            <span>Bagikan</span>
+          </Button>
 
-          <button
+          <Button
             type="button"
+            variant="secondary"
+            size="xs"
             disabled={isPending}
-            onClick={handleToggle}
-            title={
-              inviteEnabled
-                ? APP_COPY.teacher.codeCard.closeCode
-                : APP_COPY.teacher.codeCard.openCode
-            }
+            loading={isPending && pendingAction === 'toggle'}
             aria-label={
               inviteEnabled
                 ? APP_COPY.teacher.codeCard.closeCode
                 : APP_COPY.teacher.codeCard.openCode
             }
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] border border-[var(--line-strong)] bg-[var(--surface)] text-[var(--ink)] transition-colors hover:bg-[var(--forest-soft)] hover:text-[var(--forest)] disabled:cursor-not-allowed disabled:opacity-55"
+            onClick={handleToggle}
           >
             {inviteEnabled ? (
-              <Lock size={15} strokeWidth={1.85} aria-hidden="true" />
+              <Lock size={14} strokeWidth={1.85} aria-hidden="true" />
             ) : (
-              <LockOpen size={15} strokeWidth={1.85} aria-hidden="true" />
+              <LockOpen size={14} strokeWidth={1.85} aria-hidden="true" />
             )}
-          </button>
+            <span>{inviteEnabled ? 'Tutup' : 'Buka'}</span>
+          </Button>
 
-          <button
+          <Button
             type="button"
+            variant="secondary"
+            size="xs"
             disabled={isPending}
-            onClick={() => setConfirmOpen(true)}
-            title={APP_COPY.teacher.codeCard.rotateCode}
+            loading={isPending && pendingAction === 'rotate'}
             aria-label={APP_COPY.teacher.codeCard.rotateCode}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] border border-[var(--line-strong)] bg-[var(--surface)] text-[var(--ink)] transition-colors hover:bg-[var(--bad-soft)] hover:text-[var(--bad)] disabled:cursor-not-allowed disabled:opacity-55"
+            onClick={() => setConfirmOpen(true)}
+            className="text-[var(--bad)] hover:bg-[var(--bad-soft)]"
           >
-            <RefreshCw size={15} strokeWidth={1.85} aria-hidden="true" />
-          </button>
+            <RefreshCw size={14} strokeWidth={1.85} aria-hidden="true" />
+            <span>Ganti</span>
+          </Button>
         </div>
       </div>
 

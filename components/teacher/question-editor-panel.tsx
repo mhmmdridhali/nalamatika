@@ -7,7 +7,7 @@ import { MathFormula } from '@/components/math/math-formula';
 import { Button } from '@/components/ui/button';
 import { StatusBanner } from '@/components/ui/status-banner';
 import { createQuestionAction, updateQuestionAction } from '@/lib/actions/questions';
-import type { ContentDocument, InlineNode } from '@/lib/content/schema';
+import type { ContentDocument, InlineNode } from '@/lib/content/types';
 import type { QuestionType } from '@/lib/content/status';
 import type { AnswerSpec, ErrorType } from '@/lib/grading/types';
 import { canonicalToLatex } from '@/lib/math/canonical';

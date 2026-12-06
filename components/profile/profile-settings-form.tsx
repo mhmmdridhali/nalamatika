@@ -3,7 +3,6 @@
 import { useEffect, useState, useTransition } from 'react';
 import { LogOut, Moon, Sun } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { StatusBanner } from '@/components/ui/status-banner';
 import { TextField } from '@/components/ui/text-field';
 import { THEME_CHANGE_EVENT } from '@/components/ui/theme-toggle';
 import { useToast } from '@/components/ui/toast-provider';
@@ -115,14 +114,16 @@ export function ProfileSettingsForm({
         </dl>
 
         <form onSubmit={handleSaveName} className="mt-5 max-w-[440px] space-y-4">
-          {nameError && <StatusBanner tone="bad">{nameError}</StatusBanner>}
-
           <TextField
             id="profile-fullname"
             name="fullName"
             label={APP_COPY.profile.nameLabel}
             value={nameInput}
-            onChange={(e) => setNameInput(e.target.value)}
+            onChange={(e) => {
+              setNameInput(e.target.value);
+              if (nameError) setNameError(null);
+            }}
+            error={nameError ?? undefined}
             required
           />
 

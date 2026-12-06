@@ -1,8 +1,15 @@
 import { Loader2 } from 'lucide-react';
 import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react';
 
+export {
+  IconButton,
+  type IconButtonProps,
+  type IconButtonSize,
+  type IconButtonVariant,
+} from './icon-button';
+
 export type ButtonVariant = 'primary' | 'secondary' | 'tertiary' | 'danger';
-export type ButtonSize = 'sm' | 'md' | 'lg';
+export type ButtonSize = 'xs' | 'sm' | 'md' | 'lg';
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   ref?: Ref<HTMLButtonElement>;
@@ -26,19 +33,11 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
     'border border-transparent border-b-2 border-b-[var(--bad-press)] bg-[var(--bad)] text-[var(--on-bad)] hover:brightness-95 active:translate-y-[1px]',
 };
 
-const SIZE_CLASSES: Record<ButtonSize, Record<'default' | 'compact', string>> = {
-  sm: {
-    default: 'min-h-[44px] px-3.5 py-2 text-sm',
-    compact: 'min-h-[44px] px-2.5 py-1.5 text-sm',
-  },
-  md: {
-    default: 'min-h-[48px] px-5 py-2.5 text-base',
-    compact: 'min-h-[44px] px-4 py-2 text-base',
-  },
-  lg: {
-    default: 'min-h-[52px] px-6 py-3 text-base',
-    compact: 'min-h-[48px] px-5 py-2.5 text-base',
-  },
+const SIZE_CLASSES: Record<ButtonSize, string> = {
+  xs: 'min-h-[36px] px-3 py-1.5 text-xs sm:text-sm',
+  sm: 'min-h-[40px] px-3.5 py-2 text-sm',
+  md: 'min-h-[44px] px-5 py-2.5 text-base',
+  lg: 'min-h-[48px] px-6 py-3 text-base',
 };
 
 /**
@@ -62,7 +61,6 @@ export function Button({
 }: ButtonProps) {
   const isDisabled = Boolean(disabled || loading);
   const showReason = Boolean(disabledReason && isDisabled && !loading);
-  const sizeBucket = variant === 'secondary' || variant === 'tertiary' ? 'compact' : 'default';
 
   const buttonNode = (
     <button
@@ -73,7 +71,7 @@ export function Button({
       className={[
         'inline-flex items-center justify-center gap-2 rounded-[12px] text-center font-semibold transition-all duration-150 ease-[var(--ease-out)] active:scale-[0.98]',
         'disabled:cursor-not-allowed disabled:opacity-55 disabled:active:translate-y-0 disabled:active:scale-100',
-        SIZE_CLASSES[size][sizeBucket],
+        SIZE_CLASSES[size],
         VARIANT_CLASSES[variant],
         fullWidth ? 'w-full' : '',
         className,

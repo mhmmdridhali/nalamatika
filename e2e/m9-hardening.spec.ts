@@ -129,6 +129,7 @@ test.describe('superadmin /admin/sistem management E2E (M9)', () => {
     // Kembalikan ke default 8 agar tes lain tidak terpengaruh
     await sessionSizeInput.fill('8');
     await page.getByRole('button', { name: /Simpan pengaturan/i }).click();
-    await expect(page.getByText(/Pengaturan sistem disimpan/i)).toBeVisible();
+    await expect(page.getByText(/Pengaturan sistem disimpan/i).last()).toBeVisible();
+    await expect(page.getByText(/8 soal\/sesi/i)).toBeVisible();
   });
 });

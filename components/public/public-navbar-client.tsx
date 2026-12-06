@@ -1,6 +1,5 @@
 'use client';
 
-import { motion } from 'framer-motion';
 import { BookOpen, Compass, Home, Layers } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -53,8 +52,8 @@ export function PublicNavbarClient({
   const isHomePage = pathname === '/';
   const isUnitPage = pathname.startsWith('/unit');
 
-  const [scrollY, setScrollY] = useState(0);
-  const [isDesktop, setIsDesktop] = useState(false);
+  const [isDesktopScrolled, setIsDesktopScrolled] = useState(false);
+  const [isMobileScrolled, setIsMobileScrolled] = useState(false);
   const [scrollSection, setScrollSection] = useState<PublicNavSectionId>('beranda');
 
   const activeSection: PublicNavSectionId | null = isHomePage
@@ -64,31 +63,28 @@ export function PublicNavbarClient({
       : null;
 
   useEffect(() => {
-    const syncViewport = () => {
-      setScrollY(window.scrollY);
-      setIsDesktop(window.innerWidth >= 768);
-    };
-
-    const rafId = window.requestAnimationFrame(syncViewport);
-
-    const handleScroll = () => {
-      setScrollY(window.scrollY);
-      if (isHomePage && window.scrollY < 120) {
+    const syncScrollFlags = () => {
+      const y = window.scrollY;
+      setIsDesktopScrolled((prev) => {
+        const next = y > 80;
+        return prev === next ? prev : next;
+      });
+      setIsMobileScrolled((prev) => {
+        const next = y > 40;
+        return prev === next ? prev : next;
+      });
+      if (isHomePage && y < 120) {
         setScrollSection('beranda');
       }
     };
 
-    const handleResize = () => {
-      setIsDesktop(window.innerWidth >= 768);
-    };
+    const rafId = window.requestAnimationFrame(syncScrollFlags);
 
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    window.addEventListener('resize', handleResize, { passive: true });
+    window.addEventListener('scroll', syncScrollFlags, { passive: true });
 
     return () => {
       window.cancelAnimationFrame(rafId);
-      window.removeEventListener('scroll', handleScroll);
-      window.removeEventListener('resize', handleResize);
+      window.removeEventListener('scroll', syncScrollFlags);
     };
   }, [isHomePage]);
 
@@ -148,39 +144,18 @@ export function PublicNavbarClient({
     }
   }
 
-  const isFloating = isDesktop && scrollY > 80;
-  const mobileScrolled = !isDesktop && scrollY > 40;
-
   return (
     <>
       <header className="pointer-events-none fixed inset-x-0 top-0 z-40 px-0 md:px-4">
-        <motion.div
-          initial={false}
-          animate={
-            isDesktop
-              ? {
-                  maxWidth: isFloating ? 1024 : 1152,
-                  minHeight: isFloating ? 64 : 76,
-                  y: isFloating ? 14 : 0,
-                  borderRadius: isFloating ? 9999 : 0,
-                }
-              : {
-                  maxWidth: 1152,
-                  minHeight: 64,
-                  y: 0,
-                  borderRadius: 0,
-                }
-          }
-          transition={{ duration: 0.38, ease: [0.16, 1, 0.3, 1] }}
+        <div
           className={[
-            'pointer-events-auto mx-auto flex w-full items-center justify-between gap-2 px-4 py-2 transition-[background-color,border-color,box-shadow,backdrop-filter] duration-300 sm:px-6',
-            isDesktop
-              ? isFloating
-                ? 'border border-[var(--nav-float-border)] bg-[var(--nav-float-bg)] shadow-xl backdrop-blur-xl'
-                : 'border border-transparent bg-transparent shadow-none backdrop-blur-none'
-              : mobileScrolled
-                ? 'border-b border-[var(--nav-float-border)] bg-[var(--nav-float-bg)] shadow-sm backdrop-blur-md'
-                : 'border-b border-transparent bg-transparent shadow-none backdrop-blur-none',
+            'pointer-events-auto mx-auto flex w-full max-w-[1152px] min-h-[64px] items-center justify-between gap-2 px-4 py-2 transition-[max-width,min-height,transform,border-radius,background-color,border-color,box-shadow,backdrop-filter] duration-300 ease-[var(--ease-out)] sm:px-6 md:min-h-[76px]',
+            isDesktopScrolled
+              ? 'md:max-w-[1024px] md:min-h-[64px] md:translate-y-[14px] md:rounded-full md:border md:border-[var(--nav-float-border)] md:bg-[var(--nav-float-bg)] md:shadow-[var(--shadow-md)] md:backdrop-blur-xl'
+              : 'md:border md:border-transparent md:bg-transparent md:shadow-none md:backdrop-blur-none',
+            isMobileScrolled
+              ? 'max-md:border-b max-md:border-[var(--nav-float-border)] max-md:bg-[var(--nav-float-bg)] max-md:shadow-[var(--shadow-sm)] max-md:backdrop-blur-md'
+              : 'max-md:border-b max-md:border-transparent max-md:bg-transparent max-md:shadow-none max-md:backdrop-blur-none',
           ].join(' ')}
         >
           <Link
@@ -200,17 +175,17 @@ export function PublicNavbarClient({
               href={workspaceHref}
               className={[
                 'inline-flex min-h-[44px] shrink-0 items-center justify-center border border-transparent border-b-2 border-b-[var(--forest-press)] bg-[var(--forest)] px-4 py-2 text-sm font-semibold whitespace-nowrap text-[var(--on-forest)] transition-all duration-150 hover:brightness-95 active:translate-y-[1px]',
-                isFloating ? 'rounded-full px-5' : 'rounded-[12px]',
+                isDesktopScrolled ? 'rounded-[12px] md:rounded-full md:px-5' : 'rounded-[12px]',
               ].join(' ')}
             >
               {workspaceLabel}
             </Link>
           </nav>
-        </motion.div>
+        </div>
       </header>
 
       {/* Spacer aman untuk rute non-landing agar konten tidak tertutup fixed navbar */}
-      {!isHomePage && <div className="h-[72px] md:h-[76px]" aria-hidden="true" />}
+      {!isHomePage && <div className="h-[64px] md:h-[76px]" aria-hidden="true" />}
 
       {/* Floating Pill Mobile Dock (< 768px) */}
       <nav

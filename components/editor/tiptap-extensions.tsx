@@ -15,6 +15,7 @@ import {
   ImagePlus,
   Info,
   Lightbulb,
+  Loader2,
   Plus,
   Table2,
   Trash2,
@@ -22,7 +23,7 @@ import {
 import { InlineNodesRenderer } from '@/components/content/content-renderer';
 import { MathFormula } from '@/components/math/math-formula';
 import { WidgetPickerPanel } from '@/components/widgets/widget-picker-panel';
-import type { CalloutVariant, InlineNode } from '@/lib/content/schema';
+import type { CalloutVariant, InlineNode } from '@/lib/content/types';
 
 export interface OpenMathModalRequest {
   initialLatex: string;
@@ -426,7 +427,16 @@ function ImageBlockNodeView({ node, updateAttributes, deleteNode, editor }: Node
       {!disabled && (
         <div className="mb-3">
           <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--forest-soft)]">
-            <ImagePlus size={15} strokeWidth={1.75} aria-hidden="true" />
+            {uploading ? (
+              <Loader2
+                size={15}
+                strokeWidth={1.85}
+                aria-hidden="true"
+                className="animate-spin motion-reduce:animate-none"
+              />
+            ) : (
+              <ImagePlus size={15} strokeWidth={1.75} aria-hidden="true" />
+            )}
             <span>
               {uploading ? 'Mengunggah...' : assetId ? 'Ganti gambar' : 'Pilih berkas gambar'}
             </span>
@@ -444,25 +454,33 @@ function ImageBlockNodeView({ node, updateAttributes, deleteNode, editor }: Node
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <input
-          type="text"
-          disabled={disabled}
-          value={alt}
-          onChange={(e) => updateAttributes({ alt: e.target.value })}
-          placeholder="Deskripsi gambar wajib (alt text)"
-          aria-label="Deskripsi gambar untuk pembaca layar"
-          className="min-h-[44px] rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs text-[var(--ink)]"
-        />
-        <input
-          type="text"
-          disabled={disabled}
-          value={caption}
-          onChange={(e) => updateAttributes({ caption: e.target.value || null })}
-          placeholder="Keterangan gambar (opsional)"
-          aria-label="Keterangan gambar"
-          className="min-h-[44px] rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs text-[var(--ink)]"
-        />
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+        <label className="space-y-1">
+          <span className="block text-xs font-semibold text-[var(--ink-muted)]">
+            Deskripsi gambar (pembaca layar)
+          </span>
+          <input
+            type="text"
+            disabled={disabled}
+            value={alt}
+            onChange={(e) => updateAttributes({ alt: e.target.value })}
+            placeholder="Contoh: Grafik fungsi eksponen naik"
+            className="min-h-[44px] w-full rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-base text-[var(--ink)] focus-visible:border-[var(--forest)] sm:text-sm"
+          />
+        </label>
+        <label className="space-y-1">
+          <span className="block text-xs font-semibold text-[var(--ink-muted)]">
+            Keterangan gambar (opsional)
+          </span>
+          <input
+            type="text"
+            disabled={disabled}
+            value={caption}
+            onChange={(e) => updateAttributes({ caption: e.target.value || null })}
+            placeholder="Keterangan singkat di bawah gambar"
+            className="min-h-[44px] w-full rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-base text-[var(--ink)] focus-visible:border-[var(--forest)] sm:text-sm"
+          />
+        </label>
       </div>
     </NodeViewWrapper>
   );
@@ -905,7 +923,7 @@ function TableBlockNodeView({ node, updateAttributes, deleteNode, editor }: Node
             <button
               type="button"
               onClick={addColumn}
-              className="inline-flex min-h-[38px] items-center rounded-[8px] border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 text-xs font-semibold text-[var(--ink)]"
+              className="inline-flex min-h-[40px] items-center rounded-[8px] border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--forest-soft)]"
             >
               + Kolom
             </button>
@@ -913,14 +931,14 @@ function TableBlockNodeView({ node, updateAttributes, deleteNode, editor }: Node
               type="button"
               onClick={removeLastColumn}
               disabled={headers.length <= 1}
-              className="inline-flex min-h-[38px] items-center rounded-[8px] border border-[var(--line)] bg-[var(--surface)] px-2.5 text-xs font-semibold text-[var(--ink-muted)] disabled:opacity-40"
+              className="inline-flex min-h-[40px] items-center rounded-[8px] border border-[var(--line)] bg-[var(--surface)] px-2.5 text-xs font-semibold text-[var(--ink-muted)] disabled:opacity-40"
             >
               − Kolom
             </button>
             <button
               type="button"
               onClick={addRow}
-              className="inline-flex min-h-[38px] items-center rounded-[8px] border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 text-xs font-semibold text-[var(--ink)]"
+              className="inline-flex min-h-[40px] items-center rounded-[8px] border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--forest-soft)]"
             >
               + Baris
             </button>
@@ -928,7 +946,7 @@ function TableBlockNodeView({ node, updateAttributes, deleteNode, editor }: Node
               type="button"
               onClick={deleteNode}
               aria-label="Hapus blok tabel"
-              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[10px] border border-[var(--bad)] bg-[var(--bad-soft)] text-[var(--bad)]"
+              className="inline-flex h-10 w-10 min-h-[40px] min-w-[40px] items-center justify-center rounded-[10px] border border-[var(--bad)] bg-[var(--bad-soft)] text-[var(--bad)]"
             >
               <Trash2 size={15} strokeWidth={1.75} aria-hidden="true" />
             </button>

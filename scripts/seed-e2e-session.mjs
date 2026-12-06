@@ -153,10 +153,11 @@ async function main() {
   await supabase.from('recommendations').delete().eq('student_id', studentId);
 
   // Pastikan unit X-01 & X-02 terbit untuk E2E (data dummy sintetis)
-  const { data: unit } = await supabase
+  const { data: unit, error: unitX01Err } = await supabase
     .from('units')
     .update({
       status: 'published',
+      visibility: 'public',
       is_public: true,
       learning_objectives: [
         'Menghitung bilangan berpangkat bulat positif.',
@@ -168,14 +169,18 @@ async function main() {
     .select('id, code')
     .single();
 
+  if (unitX01Err) {
+    throw new Error(`Gagal memperbarui unit X-01 untuk E2E: ${unitX01Err.message}`);
+  }
   if (!unit) {
     throw new Error('Unit X-01 tidak ditemukan di seed database.');
   }
 
-  const { data: unitX02 } = await supabase
+  const { data: unitX02, error: unitX02Err } = await supabase
     .from('units')
     .update({
       status: 'published',
+      visibility: 'public',
       is_public: true,
       learning_objectives: ['Memahami hubungan eksponen dan logaritma.'],
       published_at: new Date().toISOString(),
@@ -183,6 +188,10 @@ async function main() {
     .eq('code', 'X-02')
     .select('id, code')
     .single();
+
+  if (unitX02Err) {
+    throw new Error(`Gagal memperbarui unit X-02 untuk E2E: ${unitX02Err.message}`);
+  }
 
   if (unitX02) {
     const x02ContentJson = {
@@ -329,10 +338,11 @@ async function main() {
   ];
 
   for (const cfg of stage2aSeedUnits) {
-    const { data: stageUnit } = await supabase
+    const { data: stageUnit, error: stageUnitErr } = await supabase
       .from('units')
       .update({
         status: 'published',
+        visibility: 'public',
         is_public: true,
         learning_objectives: [cfg.objective],
         published_at: new Date().toISOString(),
@@ -341,6 +351,9 @@ async function main() {
       .select('id')
       .single();
 
+    if (stageUnitErr) {
+      throw new Error(`Gagal memperbarui unit ${cfg.code} untuk E2E: ${stageUnitErr.message}`);
+    }
     if (!stageUnit) continue;
 
     const stageContentJson = {

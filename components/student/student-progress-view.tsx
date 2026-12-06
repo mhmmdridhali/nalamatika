@@ -2,8 +2,8 @@
 
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
-import { motion } from 'framer-motion';
-import { ArrowRight, CheckCircle2, RotateCcw, Sparkles } from 'lucide-react';
+import { m } from 'framer-motion';
+import { AlertCircle, ArrowRight, CheckCircle2, RotateCcw, Sparkles } from 'lucide-react';
 import { ContentRenderer } from '@/components/content/content-renderer';
 import { StudyDaysStrip, XpBadge } from '@/components/student/study-badges';
 import { MasteryShapeIcon } from '@/components/ui/mastery-icons';
@@ -116,9 +116,24 @@ export function StudentProgressView({
 
           {overview.activeRecommendations.length === 0 &&
           overview.completedRecommendations.length === 0 ? (
-            <p className="text-sm text-[var(--ink-muted)]">
-              {APP_COPY.progress.recommendationsEmpty}
-            </p>
+            <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-[14px] border border-dashed border-[var(--line-strong)] bg-[var(--paper)] px-4 py-6 text-center">
+              <Sparkles
+                size={20}
+                strokeWidth={1.85}
+                aria-hidden="true"
+                className="text-[var(--berry)]"
+              />
+              <p className="text-sm text-[var(--ink-muted)]">
+                {APP_COPY.progress.recommendationsEmpty}
+              </p>
+              <Link
+                href="/belajar"
+                className="inline-flex min-h-[44px] items-center gap-1 text-xs font-semibold text-[var(--forest)] underline-offset-4 hover:underline"
+              >
+                <span>Jelajahi peta belajar</span>
+                <ArrowRight size={13} strokeWidth={2} aria-hidden="true" />
+              </Link>
+            </div>
           ) : (
             <div className="space-y-2.5">
               {overview.activeRecommendations.map((rec) => (
@@ -241,7 +256,7 @@ export function StudentProgressView({
                     ].join(' ')}
                   >
                     {active && (
-                      <motion.span
+                      <m.span
                         layoutId="progress-grade-pill"
                         transition={{ type: 'spring', stiffness: 420, damping: 32 }}
                         className="absolute inset-0 rounded-[9px] bg-[var(--forest)]"
@@ -329,43 +344,63 @@ export function StudentProgressView({
           <p className="text-sm text-[var(--ink-muted)]">{APP_COPY.progress.essaysEmpty}</p>
         ) : (
           <ul className="divide-y divide-[var(--line)]">
-            {overview.reviewedEssays.map((essay) => (
-              <li key={essay.answerId} className="space-y-3 py-4 first:pt-1 last:pb-1">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="font-semibold text-[var(--forest)]">
-                    {essay.unitCode} · {MASTERY_LEVEL_META[essay.level].fullLabel}
-                  </span>
-                  <span className="tabular-nums rounded-full border border-[var(--ok)] bg-[var(--ok-soft)] px-2.5 py-0.5 font-semibold text-[var(--ok)]">
-                    {APP_COPY.progress.rubricLabels[essay.reviewScore] ??
-                      `Skor ${essay.reviewScore}`}
-                  </span>
-                </div>
+            {overview.reviewedEssays.map((essay) => {
+              const rubricBadgeStyle =
+                essay.reviewScore >= 3
+                  ? 'border-[var(--ok)] bg-[var(--ok-soft)] text-[var(--ok)]'
+                  : essay.reviewScore === 2
+                    ? 'border-[var(--forest)] bg-[var(--forest-soft)] text-[var(--forest)]'
+                    : 'border-[var(--bad)] bg-[var(--bad-soft)] text-[var(--bad)]';
 
-                <div className="text-sm text-[var(--ink)]">
-                  <ContentRenderer document={essay.stem} />
-                </div>
-
-                {essay.answerText && (
-                  <div className="rounded-[12px] border border-[var(--line)] bg-[var(--paper)] p-3 text-sm">
-                    <p className="text-xs font-semibold text-[var(--ink-muted)]">Jawabanmu</p>
-                    <p className="mt-1 whitespace-pre-wrap text-[var(--ink)]">{essay.answerText}</p>
+              return (
+                <li key={essay.answerId} className="space-y-3 py-4 first:pt-1 last:pb-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-[var(--forest)]">
+                      {essay.unitCode} · {MASTERY_LEVEL_META[essay.level].fullLabel}
+                    </span>
+                    <span
+                      className={`tabular-nums inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-semibold ${rubricBadgeStyle}`}
+                    >
+                      {essay.reviewScore <= 1 ? (
+                        <AlertCircle size={13} strokeWidth={2} aria-hidden="true" />
+                      ) : (
+                        <CheckCircle2 size={13} strokeWidth={2} aria-hidden="true" />
+                      )}
+                      <span>
+                        {APP_COPY.progress.rubricLabels[essay.reviewScore] ??
+                          `Skor ${essay.reviewScore}`}
+                      </span>
+                    </span>
                   </div>
-                )}
 
-                {essay.reviewComment && (
-                  <div className="rounded-[12px] border border-[var(--forest)] bg-[var(--forest-soft)] p-3 text-sm">
-                    <p className="text-xs font-semibold text-[var(--forest)]">Komentar guru</p>
-                    <p className="mt-1 whitespace-pre-wrap text-[var(--ink)]">
-                      {essay.reviewComment}
-                    </p>
+                  <div className="text-sm text-[var(--ink)]">
+                    <ContentRenderer document={essay.stem} />
                   </div>
-                )}
 
-                <p className="tabular-nums text-xs text-[var(--ink-muted)]">
-                  Dinilai pada {essay.formattedDate}
-                </p>
-              </li>
-            ))}
+                  {essay.answerText && (
+                    <div className="rounded-[12px] border border-[var(--line)] bg-[var(--paper)] p-3 text-sm">
+                      <p className="text-xs font-semibold text-[var(--ink-muted)]">Jawabanmu</p>
+                      <p className="mt-1 whitespace-pre-wrap text-[var(--ink)]">
+                        {essay.answerText}
+                      </p>
+                    </div>
+                  )}
+
+                  {essay.reviewComment && (
+                    <div className="rounded-[12px] border border-[var(--forest)] bg-[var(--forest-soft)] p-3 text-sm">
+                      <p className="text-xs font-semibold text-[var(--forest)]">Komentar guru</p>
+                      <p className="mt-1 whitespace-pre-wrap text-[var(--ink)]">
+                        {essay.reviewComment}
+                      </p>
+                    </div>
+                  )}
+
+                  <p className="tabular-nums text-xs text-[var(--ink-muted)]">
+                    Dinilai pada {essay.formattedDate}
+                  </p>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>
@@ -391,7 +426,11 @@ export function StudentProgressView({
                 <div className="flex items-start gap-3">
                   <MasteryShapeIcon
                     level={item.level}
-                    status={item.scorePct >= 70 ? 'achieved' : 'in_progress'}
+                    status={
+                      item.scorePct >= (overview.masteryThreshold ?? 70)
+                        ? 'achieved'
+                        : 'in_progress'
+                    }
                     size={22}
                     className="mt-0.5 shrink-0"
                   />

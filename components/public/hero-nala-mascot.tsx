@@ -1,82 +1,81 @@
 'use client';
 
-import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useRef, useState } from 'react';
 import { NalaMascot, type NalaMood } from '@/components/brand/nala-mascot';
 
 interface FunnyReaction {
   mood: NalaMood;
   spark: string;
-  rotate: number[];
-  y: number[];
-  scale: number[];
+  poseClass: string;
 }
 
 const FUNNY_REACTIONS: readonly FunnyReaction[] = [
-  {
-    mood: 'excited',
-    spark: 'π!',
-    rotate: [-3, 8, -6, 0],
-    y: [0, -18, 2, 0],
-    scale: [1, 1.09, 0.97, 1],
-  },
-  {
-    mood: 'laughing',
-    spark: 'x²',
-    rotate: [-3, -10, 10, -4, 0],
-    y: [0, -10, 0],
-    scale: [1, 1.06, 1],
-  },
-  { mood: 'wow', spark: '?!', rotate: [-3, 6, -3], y: [0, -14, 0], scale: [1, 1.1, 1] },
-  { mood: 'love', spark: '♥', rotate: [-3, -8, 4, 0], y: [0, -12, 0], scale: [1, 1.08, 1] },
-  { mood: 'idea', spark: '∑', rotate: [-3, 7, 0], y: [0, -16, 0], scale: [1, 1.07, 1] },
-  { mood: 'approve', spark: '+1', rotate: [-3, 5, -2, 0], y: [0, -10, 0], scale: [1, 1.06, 1] },
-  { mood: 'bye', spark: '∞', rotate: [-3, 9, -6, 0], y: [0, -12, 0], scale: [1, 1.05, 1] },
-  { mood: 'confused', spark: '√?', rotate: [-3, -12, 5, 0], y: [0, -6, 0], scale: [1, 1.04, 1] },
+  { mood: 'excited', spark: 'π!', poseClass: '-translate-y-2 rotate-3 scale-105' },
+  { mood: 'laughing', spark: 'x²', poseClass: '-translate-y-1.5 -rotate-3 scale-105' },
+  { mood: 'wow', spark: '?!', poseClass: '-translate-y-2 scale-105' },
+  { mood: 'love', spark: '♥', poseClass: '-translate-y-1.5 rotate-2 scale-105' },
+  { mood: 'idea', spark: '∑', poseClass: '-translate-y-2 -rotate-2 scale-105' },
+  { mood: 'approve', spark: '+1', poseClass: '-translate-y-1 rotate-3 scale-[1.03]' },
+  { mood: 'bye', spark: '∞', poseClass: '-translate-y-1.5 rotate-6 scale-[1.03]' },
+  { mood: 'confused', spark: '√?', poseClass: '-translate-y-1 -rotate-6 scale-[1.02]' },
 ];
 
 /**
  * Maskot Hero khusus desktop (>= 1024px):
- * - Tersembunyi di mobile & tablet kecil agar layout mobile tetap lega.
- * - Pupil mata mengikuti posisi kursor dengan halus.
- * - Saat diklik memicu reaksi pose & partikel matematika lucu secara acak tanpa Speech Bubble.
+ * - Tersembunyi di mobile & tablet kecil agar layout mobile tetap lega dan bebas beban JS.
+ * - Pupil mata mengikuti posisi kursor ter-throttle `requestAnimationFrame`.
+ * - Tanpa runtime framer-motion agar halaman depan `L1` ringan dan responsif.
  */
 export function HeroNalaMascot() {
   const containerRef = useRef<HTMLButtonElement | null>(null);
   const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const rafRef = useRef<number | null>(null);
 
   const [pupilOffset, setPupilOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [reaction, setReaction] = useState<FunnyReaction | null>(null);
   const [burstKey, setBurstKey] = useState(0);
 
   useEffect(() => {
-    const reducedMotion =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reducedMotion) return;
+    if (typeof window === 'undefined') return;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const isDesktopFinePointer = window.matchMedia(
+      '(min-width: 1024px) and (pointer: fine)',
+    ).matches;
+    if (reducedMotion || !isDesktopFinePointer) return;
 
     function handlePointerMove(event: PointerEvent) {
-      const node = containerRef.current;
-      if (!node || window.innerWidth < 1024) return;
+      if (rafRef.current !== null) return;
+      const clientX = event.clientX;
+      const clientY = event.clientY;
 
-      const rect = node.getBoundingClientRect();
-      // Pusat kacamata Nala berada sekitar 36% dari atas kontainer
-      const eyeCenterX = rect.left + rect.width * 0.5;
-      const eyeCenterY = rect.top + rect.height * 0.36;
+      rafRef.current = window.requestAnimationFrame(() => {
+        rafRef.current = null;
+        const node = containerRef.current;
+        if (!node || window.innerWidth < 1024) return;
 
-      const dx = event.clientX - eyeCenterX;
-      const dy = event.clientY - eyeCenterY;
-      const dist = Math.hypot(dx, dy) || 1;
-      const factor = Math.min(1, dist / 260);
+        const rect = node.getBoundingClientRect();
+        const eyeCenterX = rect.left + rect.width * 0.5;
+        const eyeCenterY = rect.top + rect.height * 0.36;
 
-      setPupilOffset({
-        x: (dx / dist) * 3.1 * factor,
-        y: (dy / dist) * 2.4 * factor,
+        const dx = clientX - eyeCenterX;
+        const dy = clientY - eyeCenterY;
+        const dist = Math.hypot(dx, dy) || 1;
+        const factor = Math.min(1, dist / 260);
+
+        setPupilOffset({
+          x: (dx / dist) * 3.1 * factor,
+          y: (dy / dist) * 2.4 * factor,
+        });
       });
     }
 
     window.addEventListener('pointermove', handlePointerMove, { passive: true });
-    return () => window.removeEventListener('pointermove', handlePointerMove);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+      }
+    };
   }, []);
 
   useEffect(() => {
@@ -101,53 +100,29 @@ export function HeroNalaMascot() {
 
   return (
     <div className="hidden lg:flex lg:justify-end">
-      <motion.button
+      <button
         ref={containerRef}
         type="button"
         onClick={handlePokeNala}
         aria-label="Sapa maskot Nala"
         title="Klik Nala!"
-        initial={{ rotate: -3, scale: 1 }}
-        animate={{ rotate: -3, scale: 1 }}
-        whileHover={{ rotate: 1, scale: 1.04 }}
-        whileTap={{ scale: 0.94 }}
-        transition={{ type: 'spring', stiffness: 320, damping: 18 }}
-        className="relative cursor-pointer rounded-[28px] p-3 focus-visible:outline-3 focus-visible:outline-[var(--forest)]"
+        className="relative -rotate-3 cursor-pointer rounded-[28px] p-3 transition-transform duration-200 ease-[var(--ease-out)] hover:rotate-1 hover:scale-[1.04] active:scale-[0.94] focus-visible:outline-3 focus-visible:outline-[var(--forest)]"
       >
-        <AnimatePresence>
-          {reaction && (
-            <motion.span
-              key={burstKey}
-              aria-hidden="true"
-              initial={{ opacity: 0, y: 12, scale: 0.5, rotate: -10 }}
-              animate={{
-                opacity: [0, 1, 1, 0],
-                y: [-6, -34, -46],
-                scale: [0.6, 1.15, 1],
-                rotate: [0, 10, -4],
-              }}
-              exit={{ opacity: 0 }}
-              transition={{ type: 'tween', duration: 1.1, ease: [0.16, 1, 0.3, 1] }}
-              className="font-display pointer-events-none absolute -top-2 right-6 z-10 rounded-full border border-[var(--gold-press)] bg-[var(--gold)] px-3 py-1 text-base font-extrabold text-[var(--on-gold)] shadow-[var(--shadow-sm)]"
-            >
-              {reaction.spark}
-            </motion.span>
-          )}
-        </AnimatePresence>
+        {reaction && (
+          <span
+            key={burstKey}
+            aria-hidden="true"
+            className="animate-nala-pop-in font-display pointer-events-none absolute -top-2 right-6 z-10 rounded-full border border-[var(--gold-press)] bg-[var(--gold)] px-3 py-1 text-base font-extrabold text-[var(--on-gold)] shadow-[var(--shadow-sm)]"
+          >
+            {reaction.spark}
+          </span>
+        )}
 
-        <motion.div
-          key={burstKey}
-          initial={false}
-          animate={
-            reaction
-              ? {
-                  rotate: reaction.rotate,
-                  y: reaction.y,
-                  scale: reaction.scale,
-                }
-              : { rotate: 0, y: 0, scale: 1 }
-          }
-          transition={{ type: 'tween', duration: 0.58, ease: [0.22, 1, 0.36, 1] }}
+        <div
+          className={[
+            'transition-transform duration-300 ease-[var(--ease-out)]',
+            reaction ? reaction.poseClass : 'translate-y-0 rotate-0 scale-100',
+          ].join(' ')}
         >
           <NalaMascot
             mood={reaction?.mood ?? 'standing'}
@@ -155,8 +130,8 @@ export function HeroNalaMascot() {
             interactive={false}
             pupilOffset={pupilOffset}
           />
-        </motion.div>
-      </motion.button>
+        </div>
+      </button>
     </div>
   );
 }

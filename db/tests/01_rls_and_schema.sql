@@ -35,6 +35,10 @@ DECLARE
   v_active boolean;
   v_blocked boolean;
   v_new_unit_id uuid;
+  v_priv_unit_id uuid;
+  v_priv_act_id uuid;
+  v_pub_unit_id uuid;
+  v_pub_q_id uuid;
 BEGIN
   -- =========================================================================
   -- 1. Metadata Audit: RLS enabled on ALL 29 public tables & no exposed SECURITY DEFINER
@@ -582,13 +586,13 @@ BEGIN
   END;
   IF NOT v_blocked THEN RAISE EXCEPTION 'teacher1 escalated role to superadmin'; END IF;
 
-  -- Teacher 2 (can_edit_content=false): sees all 29 units (incl draft), but CANNOT read keys or insert units
+  -- Teacher 2 (can_edit_content=false): sees 28 public units (NOT teacher1 private TEST-01), CANNOT read keys or insert units
   PERFORM set_config('request.jwt.claim.sub', v_teacher2_id::text, true);
   PERFORM set_config('request.jwt.claims', json_build_object('sub', v_teacher2_id::text, 'role', 'authenticated')::text, true);
 
   SELECT count(*) INTO v_count FROM public.units;
-  IF v_count <> 29 THEN
-    RAISE EXCEPTION 'teacher2 expected 29 units (including draft), saw %', v_count;
+  IF v_count <> 28 THEN
+    RAISE EXCEPTION 'teacher2 expected 28 public units (excluding teacher1 private unit), saw %', v_count;
   END IF;
 
   SELECT count(*) INTO v_count FROM public.question_keys;
@@ -603,14 +607,110 @@ BEGIN
 
   v_blocked := false;
   BEGIN
-    INSERT INTO public.units (code, grade, track, title, sort_order, status)
-    VALUES ('TEST-02', 10, 'REG', 'Unit Ditolak', 100, 'draft');
+    INSERT INTO public.units (code, grade, track, title, sort_order, status, created_by)
+    VALUES ('TEST-02', 10, 'REG', 'Unit Ditolak', 100, 'draft', v_teacher2_id);
   EXCEPTION WHEN insufficient_privilege THEN
     v_blocked := true;
   END;
   IF NOT v_blocked THEN
     RAISE EXCEPTION 'teacher2 (can_edit_content=false) inserted unit!';
   END IF;
+
+  -- =========================================================================
+  -- 8b. Fase 3 (MAN-05): Unit Visibility (Privat vs Publik) & Creator Isolation
+  -- =========================================================================
+  RESET ROLE;
+  -- Beri teacher2 izin edit konten untuk menguji batas kepemilikan lintas guru
+  UPDATE public.teacher_settings SET can_edit_content = true WHERE teacher_id = v_teacher2_id;
+
+  -- Constraint check: unit 'private' tidak boleh memiliki is_public = true
+  v_blocked := false;
+  BEGIN
+    INSERT INTO public.units (code, grade, track, title, sort_order, status, visibility, is_public, created_by)
+    VALUES ('PRIV-BAD', 10, 'REG', 'Kontradiksi', 101, 'draft', 'private', true, v_teacher1_id);
+  EXCEPTION WHEN check_violation THEN
+    v_blocked := true;
+  END;
+  IF NOT v_blocked THEN
+    RAISE EXCEPTION 'chk_units_private_not_public_catalog failed to block private + is_public=true';
+  END IF;
+
+  -- Buat unit Privat + Published milik teacher1 & unit Publik + Published milik teacher1
+  INSERT INTO public.units (code, grade, track, title, sort_order, status, visibility, is_public, created_by, published_at)
+  VALUES ('PRIV-T1', 10, 'REG', 'Bab Privat Guru 1', 102, 'published', 'private', false, v_teacher1_id, now())
+  RETURNING id INTO v_priv_unit_id;
+
+  INSERT INTO public.activities (unit_id, kind, title, sort_order, status, created_by)
+  VALUES (v_priv_unit_id, 'MAT', 'Materi Privat Guru 1', 1, 'published', v_teacher1_id)
+  RETURNING id INTO v_priv_act_id;
+
+  INSERT INTO public.units (code, grade, track, title, sort_order, status, visibility, is_public, created_by, published_at)
+  VALUES ('PUB-T1', 10, 'REG', 'Bab Publik Guru 1', 103, 'published', 'public', false, v_teacher1_id, now())
+  RETURNING id INTO v_pub_unit_id;
+
+  INSERT INTO public.questions (unit_id, activity_id, level, type, stem_json, status, sort_order, created_by)
+  SELECT v_pub_unit_id, id, 'FND', 'mcq', '{"version":1,"blocks":[]}'::jsonb, 'published', 1, v_teacher1_id
+  FROM public.activities
+  WHERE unit_id = v_pub_unit_id AND kind = 'QUIZ' AND level = 'FND'
+  LIMIT 1
+  RETURNING id INTO v_pub_q_id;
+
+  -- Anon hanya boleh melihat X-01 (published + public + is_public=true), BUKAN PRIV-T1 maupun PUB-T1 (is_public=false)
+  SET LOCAL ROLE anon;
+  PERFORM set_config('request.jwt.claim.sub', '', true);
+  PERFORM set_config('request.jwt.claims', '', true);
+
+  SELECT count(*) INTO v_count FROM public.units WHERE id IN (v_priv_unit_id, v_pub_unit_id);
+  IF v_count <> 0 THEN
+    RAISE EXCEPTION 'anon read non-catalog private/public unit!';
+  END IF;
+
+  -- Teacher2 (can_edit_content=true) TIDAK bisa SELECT unit Privat Guru 1, bisa SELECT unit Publik Guru 1, tapi DILARANG UPDATE/DELETE
+  SET LOCAL ROLE authenticated;
+  PERFORM set_config('request.jwt.claim.sub', v_teacher2_id::text, true);
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_teacher2_id::text, 'role', 'authenticated')::text, true);
+
+  SELECT count(*) INTO v_count FROM public.units WHERE id = v_priv_unit_id;
+  IF v_count <> 0 THEN RAISE EXCEPTION 'teacher2 read teacher1 private unit!'; END IF;
+
+  SELECT count(*) INTO v_count FROM public.activities WHERE id = v_priv_act_id;
+  IF v_count <> 0 THEN RAISE EXCEPTION 'teacher2 read teacher1 private activity!'; END IF;
+
+  SELECT count(*) INTO v_count FROM public.units WHERE id = v_pub_unit_id;
+  IF v_count <> 1 THEN RAISE EXCEPTION 'teacher2 could not read teacher1 public unit!'; END IF;
+
+  UPDATE public.units SET title = 'Dibajak' WHERE id = v_pub_unit_id;
+  GET DIAGNOSTICS v_count = ROW_COUNT;
+  IF v_count <> 0 THEN RAISE EXCEPTION 'teacher2 updated teacher1 public unit!'; END IF;
+
+  DELETE FROM public.units WHERE id = v_pub_unit_id;
+  GET DIAGNOSTICS v_count = ROW_COUNT;
+  IF v_count <> 0 THEN RAISE EXCEPTION 'teacher2 deleted teacher1 public unit!'; END IF;
+
+  UPDATE public.questions SET status = 'draft' WHERE id = v_pub_q_id;
+  GET DIAGNOSTICS v_count = ROW_COUNT;
+  IF v_count <> 0 THEN RAISE EXCEPTION 'teacher2 updated teacher1 question!'; END IF;
+
+  -- Student1 (aktif di Guru 1) BISA melihat unit Privat Guru 1 & unit Publik Guru 1
+  PERFORM set_config('request.jwt.claim.sub', v_student1_id::text, true);
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_student1_id::text, 'role', 'authenticated')::text, true);
+
+  SELECT count(*) INTO v_count FROM public.units WHERE id = v_priv_unit_id;
+  IF v_count <> 1 THEN RAISE EXCEPTION 'student1 could not read own teacher private published unit!'; END IF;
+
+  -- Student2 (aktif di Guru 2) TIDAK boleh melihat unit Privat Guru 1, tapi BISA melihat unit Publik Guru 1
+  PERFORM set_config('request.jwt.claim.sub', v_student2_id::text, true);
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_student2_id::text, 'role', 'authenticated')::text, true);
+
+  SELECT count(*) INTO v_count FROM public.units WHERE id = v_priv_unit_id;
+  IF v_count <> 0 THEN RAISE EXCEPTION 'student2 read teacher1 private unit!'; END IF;
+
+  SELECT count(*) INTO v_count FROM public.units WHERE id = v_pub_unit_id;
+  IF v_count <> 1 THEN RAISE EXCEPTION 'student2 could not read teacher1 public published unit!'; END IF;
+
+  RESET ROLE;
+  UPDATE public.teacher_settings SET can_edit_content = false WHERE teacher_id = v_teacher2_id;
+  DELETE FROM public.units WHERE id IN (v_priv_unit_id, v_pub_unit_id);
 
   -- =========================================================================
   -- 9. Removed Student Isolation & Re-Join Lifecycle (FR-INV-4)

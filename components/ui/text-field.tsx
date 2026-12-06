@@ -7,11 +7,12 @@ export interface TextFieldProps extends InputHTMLAttributes<HTMLInputElement> {
   helperText?: string;
   error?: string;
   trailingAction?: ReactNode;
+  fieldSize?: 'md' | 'compact';
 }
 
 /**
  * Kolom isian terstruktur Nalamatika (Design.md bagian 5 & 12).
- * Label selalu terlihat di atas kolom, font >= 16px agar iOS tidak auto-zoom,
+ * Label selalu terlihat di atas kolom, font >= 16px di mobile agar iOS tidak auto-zoom,
  * dan pesan galat terhubung via aria-describedby.
  */
 export function TextField({
@@ -20,12 +21,14 @@ export function TextField({
   helperText,
   error,
   trailingAction,
+  fieldSize = 'md',
   className = '',
   ...props
 }: TextFieldProps) {
   const helperId = helperText ? `${id}-helper` : undefined;
   const errorId = error ? `${id}-error` : undefined;
   const describedBy = error ? errorId : helperId;
+  const sizeClass = fieldSize === 'compact' ? 'min-h-[40px] py-1.5' : 'min-h-[48px] py-2.5';
 
   return (
     <div className="space-y-1.5">
@@ -39,9 +42,10 @@ export function TextField({
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
           className={[
-            'min-h-[48px] w-full rounded-[12px] border bg-[var(--surface)] px-3.5 py-2.5 text-base text-[var(--ink)]',
+            sizeClass,
+            'w-full rounded-[12px] border bg-[var(--surface)] px-3.5 text-base text-[var(--ink)] sm:text-sm',
             'placeholder:text-[var(--ink-muted)]',
-            'transition-colors duration-120',
+            'transition-colors duration-120 focus-visible:border-[var(--forest)]',
             error ? 'border-[var(--bad)]' : 'border-[var(--line-strong)]',
             trailingAction ? 'pr-12' : '',
             className,

@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useId, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { AnimatePresence, m, useReducedMotion } from 'framer-motion';
 import { X } from 'lucide-react';
+import { getFocusableElements, handleFocusTrapKeyDown } from '@/lib/ui/focus-trap';
 
 export interface SideDrawerProps {
   open: boolean;
@@ -71,6 +72,8 @@ export function SideDrawer({
 }: SideDrawerProps) {
   const titleId = useId();
   const subtitleId = useId();
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const previousActiveRef = useRef<HTMLElement | null>(null);
   const shouldReduceMotion = useReducedMotion();
   const isClient = useSyncExternalStore(
     subscribeClientOnly,
@@ -86,19 +89,47 @@ export function SideDrawer({
   useEffect(() => {
     if (!open) return;
 
+    previousActiveRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
+    const focusRaf = window.requestAnimationFrame(() => {
+      const panel = panelRef.current;
+      if (!panel) return;
+      if (panel.contains(document.activeElement)) return;
+      const focusables = getFocusableElements(panel);
+      (focusables[0] ?? panel).focus({ preventScroll: true });
+    });
+
+    function hasNestedOverlayOpen(): boolean {
+      return Boolean(document.querySelector('dialog[open], [data-nested-dialog="true"]'));
+    }
+
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape' && !busy && !document.querySelector('dialog[open]')) {
+      if (hasNestedOverlayOpen()) return;
+
+      if (event.key === 'Escape' && !busy) {
         onClose();
+        return;
+      }
+
+      if (event.key === 'Tab' && panelRef.current) {
+        handleFocusTrapKeyDown(panelRef.current, event);
       }
     }
 
     window.addEventListener('keydown', handleKeyDown);
     return () => {
+      window.cancelAnimationFrame(focusRaf);
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', handleKeyDown);
+      const prevEl = previousActiveRef.current;
+      previousActiveRef.current = null;
+      if (prevEl && prevEl.isConnected) {
+        prevEl.focus({ preventScroll: true });
+      }
     };
   }, [open, busy, onClose]);
 
@@ -129,27 +160,29 @@ export function SideDrawer({
           className="fixed inset-0 z-40 m-0 flex items-end justify-center overflow-hidden md:items-stretch md:justify-end"
         >
           {/* Latar belakang gelap transparan */}
-          <motion.button
-            type="button"
-            aria-label="Tutup panel"
-            disabled={busy}
-            onClick={onClose}
+          <m.div
+            aria-hidden="true"
+            onClick={() => {
+              if (!busy) onClose();
+            }}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ type: 'tween', duration: shouldReduceMotion ? 0.05 : 0.24 }}
-            className="fixed inset-0 bg-black/50 backdrop-blur-[2px]"
+            className="fixed inset-0 bg-[var(--backdrop)] backdrop-blur-[2px]"
           />
 
           {/* Kontainer Drawer / Bottom Sheet */}
-          <motion.div
+          <m.div
+            ref={panelRef}
+            tabIndex={-1}
             key={isDesktop ? 'drawer-desktop' : 'drawer-mobile'}
             initial={panelInitial}
             animate={panelAnimate}
             exit={panelExit}
             transition={shouldReduceMotion ? { type: 'tween', duration: 0.05 } : PANEL_TRANSITION}
             className={[
-              'relative z-10 flex max-h-[92dvh] w-full flex-col rounded-t-[24px] border-x border-t border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] shadow-[var(--shadow-md)] will-change-transform md:h-full md:max-h-none md:rounded-t-none md:rounded-l-[20px] md:border-y-0 md:border-r-0 md:border-l',
+              'relative z-10 flex h-[88dvh] max-h-[88dvh] w-full flex-col rounded-t-[24px] border-x border-t border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] shadow-[var(--shadow-md)] outline-none will-change-transform md:h-full md:max-h-none md:rounded-t-none md:rounded-l-[20px] md:border-y-0 md:border-r-0 md:border-l',
               WIDTH_CLASSES[width],
             ].join(' ')}
           >
@@ -188,7 +221,7 @@ export function SideDrawer({
                 {footer}
               </footer>
             )}
-          </motion.div>
+          </m.div>
         </div>
       )}
     </AnimatePresence>,

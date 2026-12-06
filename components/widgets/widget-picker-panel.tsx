@@ -182,20 +182,25 @@ export function WidgetPickerPanel({
                 className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[var(--ink-muted)]"
               />
               <input
+                id="widget-picker-search"
+                name="widgetPickerSearch"
                 type="search"
+                autoComplete="off"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Cari nama atau topik widget..."
                 aria-label="Cari widget interaktif"
-                className="min-h-[44px] w-full rounded-[12px] border border-[var(--line-strong)] bg-[var(--paper)] pr-3 pl-9 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)]"
+                className="min-h-[44px] w-full rounded-[12px] border border-[var(--line-strong)] bg-[var(--paper)] pr-3 pl-9 text-base text-[var(--ink)] placeholder:text-[var(--ink-muted)] sm:text-sm"
               />
             </div>
 
             <select
+              id="widget-picker-unit-filter"
+              name="widgetPickerUnitFilter"
               value={unitFilter}
               onChange={(e) => setUnitFilter(e.target.value)}
               aria-label="Filter bab widget"
-              className="h-[44px] w-full rounded-[12px] border border-[var(--line-strong)] bg-[var(--paper)] px-3 py-2 text-sm font-semibold text-[var(--ink)] sm:w-[190px]"
+              className="h-[44px] w-full rounded-[12px] border border-[var(--line-strong)] bg-[var(--paper)] px-3 py-2 text-base font-semibold text-[var(--ink)] sm:w-[190px] sm:text-sm"
             >
               <option value="all">Semua bab ({widgetList.length})</option>
               {unitOptions.map((opt) => (

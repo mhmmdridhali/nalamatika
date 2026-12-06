@@ -2,17 +2,24 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
+import { formatBulkTransitionDescription } from '@/lib/content/status';
+
 import {
   bulkTransitionActivities,
   bulkTransitionUnits,
+  createActivity,
+  createUnit,
   deleteActivity,
+  deleteUnit,
   duplicateUnit,
+  listUnitsForTeacher,
   reorderActivitiesByIds,
   reorderUnitsByIds,
   transitionActivityStatus,
   transitionUnitStatus,
   updateActivity,
   updateUnit,
+  updateUnitVisibility,
   type ContentActor,
   type ContentAdminClient,
 } from '../content-service';
@@ -21,17 +28,32 @@ import {
   listPublicPublishedUnits,
   type PublicContentClient,
 } from '../public-content-service';
+import { createQuestion } from '../question-service';
+import {
+  getStudentUnitDetailByCode,
+  listPublishedUnitsForStudent,
+  type LearningAdminClient,
+} from '../student-learning-service';
 
 type Row = Record<string, unknown>;
 
 interface MockDbState {
   teacher_settings: Row[];
+  teacher_students: Row[];
+  app_settings: Row[];
   units: Row[];
   unit_prerequisites: Row[];
   activities: Row[];
   questions: Row[];
   question_options: Row[];
   question_keys: Row[];
+  unit_level_progress: Row[];
+  level_unlocks: Row[];
+  recommendations: Row[];
+  attempts: Row[];
+  xp_events: Row[];
+  study_days: Row[];
+  activity_progress: Row[];
   audit_log: Row[];
   profiles: Row[];
 }
@@ -39,12 +61,24 @@ interface MockDbState {
 function createMockContentClient(initial?: Partial<MockDbState>) {
   const state: MockDbState = {
     teacher_settings: [],
+    teacher_students: [],
+    app_settings: [
+      { key: 'timezone', value: 'Asia/Makassar' },
+      { key: 'mastery_threshold', value: 70 },
+    ],
     units: [],
     unit_prerequisites: [],
     activities: [],
     questions: [],
     question_options: [],
     question_keys: [],
+    unit_level_progress: [],
+    level_unlocks: [],
+    recommendations: [],
+    attempts: [],
+    xp_events: [],
+    study_days: [],
+    activity_progress: [],
     audit_log: [],
     profiles: [],
     ...initial,
@@ -216,7 +250,7 @@ function createMockContentClient(initial?: Partial<MockDbState>) {
     queriedTables,
     client: {
       from: (table: keyof MockDbState) => makeQuery(table),
-    } as unknown as ContentAdminClient & PublicContentClient,
+    } as unknown as ContentAdminClient & PublicContentClient & LearningAdminClient,
   };
 }
 
@@ -496,6 +530,7 @@ describe('CMS content service & public isolation (M3)', () => {
 
   it('never leaks questions, options, keys, or draft/private units in public service (FR-PUB-3)', async () => {
     const db = createMockContentClient({
+      profiles: [{ id: TEACHER_EDITOR.id, full_name: 'Ibu Aina', email: 'aina@test.local' }],
       units: [
         {
           id: 'u-pub',
@@ -508,7 +543,9 @@ describe('CMS content service & public isolation (M3)', () => {
           est_minutes: 30,
           sort_order: 1,
           status: 'published',
+          visibility: 'public',
           is_public: true,
+          created_by: TEACHER_EDITOR.id,
         },
         {
           id: 'u-draft',
@@ -521,6 +558,7 @@ describe('CMS content service & public isolation (M3)', () => {
           est_minutes: 30,
           sort_order: 2,
           status: 'draft',
+          visibility: 'public',
           is_public: true,
         },
         {
@@ -534,6 +572,7 @@ describe('CMS content service & public isolation (M3)', () => {
           est_minutes: 30,
           sort_order: 3,
           status: 'published',
+          visibility: 'private',
           is_public: false,
         },
       ],
@@ -574,9 +613,11 @@ describe('CMS content service & public isolation (M3)', () => {
     const list = await listPublicPublishedUnits(undefined, db.client);
     expect(list).toHaveLength(1);
     expect(list[0]?.code).toBe('X-01');
+    expect(list[0]?.createdByName).toBe('Ibu Aina');
 
     const detail = await getPublicPublishedUnitByCode('X-01', db.client);
     expect(detail).not.toBeNull();
+    expect(detail?.createdByName).toBe('Ibu Aina');
     expect(detail?.activities).toHaveLength(2);
     const quizAct = detail?.activities.find((a) => a.kind === 'QUIZ');
     expect(quizAct).toEqual({
@@ -661,5 +702,584 @@ describe('CMS content service & public isolation (M3)', () => {
       'verified',
     );
     expect(bulkActs).toMatchObject({ ok: true, updatedCount: 1, skippedCount: 2 });
+  });
+
+  it('menghitung latestUpdatedAt komposit dari unit, aktivitas, dan soal', async () => {
+    const db = createMockContentClient({
+      units: [
+        {
+          id: 'u1',
+          code: 'X-01',
+          grade: 10,
+          track: 'REG',
+          title: 'Eksponen',
+          summary: 'Ringkasan',
+          est_minutes: 30,
+          sort_order: 1,
+          status: 'published',
+          is_public: true,
+          year_label: null,
+          updated_at: '2026-12-01T08:00:00.000Z',
+        },
+        {
+          id: 'u2',
+          code: 'X-02',
+          grade: 10,
+          track: 'REG',
+          title: 'Logaritma',
+          summary: 'Ringkasan',
+          est_minutes: 30,
+          sort_order: 2,
+          status: 'draft',
+          is_public: false,
+          year_label: null,
+          updated_at: '2026-12-02T08:00:00.000Z',
+        },
+      ],
+      activities: [
+        {
+          id: 'a1',
+          unit_id: 'u1',
+          status: 'published',
+          updated_at: '2026-12-05T10:30:00.000Z',
+        },
+      ],
+      questions: [
+        {
+          id: 'q1',
+          unit_id: 'u2',
+          updated_at: '2026-12-06T09:15:00.000Z',
+        },
+      ],
+    });
+
+    const list = await listUnitsForTeacher(db.client);
+    const u1 = list.find((u) => u.id === 'u1');
+    const u2 = list.find((u) => u.id === 'u2');
+
+    expect(u1?.updatedAt).toBe('2026-12-01T08:00:00.000Z');
+    expect(u1?.latestUpdatedAt).toBe('2026-12-05T10:30:00.000Z');
+    expect(u2?.updatedAt).toBe('2026-12-02T08:00:00.000Z');
+    expect(u2?.latestUpdatedAt).toBe('2026-12-06T09:15:00.000Z');
+  });
+
+  it('menegakkan visibilitas Privat vs Publik, hak edit pembuat, duplikasi penuh, & isolasi siswa (Fase 3 / MAN-05)', async () => {
+    const TEACHER_OTHER: ContentActor = {
+      id: '33333333-3333-4333-8333-333333333333',
+      role: 'teacher',
+      isActive: true,
+    };
+
+    const db = createMockContentClient({
+      profiles: [
+        { id: TEACHER_EDITOR.id, full_name: 'Ibu Aina', email: 'aina@test.local' },
+        { id: TEACHER_OTHER.id, full_name: 'Pak Budi', email: 'budi@test.local' },
+      ],
+      teacher_settings: [
+        { teacher_id: TEACHER_EDITOR.id, can_edit_content: true },
+        { teacher_id: TEACHER_OTHER.id, can_edit_content: true },
+      ],
+      teacher_students: [
+        { student_id: 's-aina', teacher_id: TEACHER_EDITOR.id, status: 'active' },
+        { student_id: 's-budi', teacher_id: TEACHER_OTHER.id, status: 'active' },
+      ],
+    });
+
+    // 1. Buat bab baru default Privat (meski isPublic dikirim true, harus dipaksa false)
+    const createdPriv = await createUnit(db.client, TEACHER_EDITOR, {
+      code: 'X-PRIV',
+      grade: 10,
+      title: 'Catatan Khusus Aina',
+      summary: 'Materi privat',
+      learningObjectives: ['Paham konsep'],
+      estMinutes: 25,
+      isPublic: true,
+      yearLabel: null,
+    });
+    expect(createdPriv.ok).toBe(true);
+    if (!createdPriv.ok) return;
+
+    const privRow = db.state.units.find((u) => u.id === createdPriv.data.id);
+    expect(privRow?.visibility).toBe('private');
+    expect(privRow?.is_public).toBe(false);
+    expect(privRow?.created_by).toBe(TEACHER_EDITOR.id);
+
+    // Guru lain TIDAK melihat bab Privat milik Ibu Aina
+    const budiUnitsBefore = await listUnitsForTeacher(db.client, TEACHER_OTHER);
+    expect(budiUnitsBefore.some((u) => u.id === createdPriv.data.id)).toBe(false);
+
+    // 2. Buat bab Publik (non-katalog) + 1 soal beropsi + option_meta
+    const createdPub = await createUnit(db.client, TEACHER_EDITOR, {
+      code: 'X-PUB',
+      grade: 10,
+      title: 'Eksponen Publik Bersama',
+      summary: 'Dibagikan ke guru',
+      learningObjectives: [],
+      estMinutes: 30,
+      visibility: 'public',
+      isPublic: false,
+      yearLabel: null,
+    });
+    expect(createdPub.ok).toBe(true);
+    if (!createdPub.ok) return;
+
+    const fndQuiz = db.state.activities.find(
+      (a) => a.unit_id === createdPub.data.id && a.kind === 'QUIZ' && a.level === 'FND',
+    );
+    expect(fndQuiz).toBeDefined();
+
+    const addQ = await createQuestion(db.client, TEACHER_EDITOR, {
+      activityId: String(fndQuiz!.id),
+      type: 'mcq',
+      stemJson: {
+        version: 1,
+        blocks: [{ type: 'paragraph', children: [{ type: 'text', text: '2^2 = ?' }] }],
+      },
+      maxPoints: 1,
+      partialCredit: false,
+      shuffleOptions: true,
+      tags: ['eksponen'],
+      options: [
+        { content: [{ type: 'text', text: '4' }], isCorrect: true },
+        {
+          content: [{ type: 'text', text: '2' }],
+          isCorrect: false,
+          errorType: 'calculation',
+          feedback: 'Periksa perkaliannya',
+        },
+      ],
+      answerSpec: null,
+      explanationJson: {
+        version: 1,
+        blocks: [{ type: 'paragraph', children: [{ type: 'text', text: '2 * 2 = 4' }] }],
+      },
+      hintJson: null,
+      rubricLevels: [],
+    });
+    expect(addQ.ok).toBe(true);
+
+    // Pak Budi melihat X-PUB dengan canEdit=false & atribusi "Ibu Aina"
+    const budiUnits = await listUnitsForTeacher(db.client, TEACHER_OTHER);
+    const pubForBudi = budiUnits.find((u) => u.id === createdPub.data.id);
+    expect(pubForBudi).toBeDefined();
+    expect(pubForBudi?.createdByName).toBe('Ibu Aina');
+    expect(pubForBudi?.canEdit).toBe(false);
+
+    // Pak Budi ditolak saat mencoba edit, ubah visibilitas, hapus, tambah aktivitas, atau tambah soal
+    expect(
+      (
+        await updateUnit(db.client, TEACHER_OTHER, {
+          unitId: createdPub.data.id,
+          code: 'X-PUB',
+          grade: 10,
+          track: 'REG',
+          title: 'Bajak',
+          summary: '',
+          learningObjectives: [],
+          estMinutes: 30,
+          visibility: 'public',
+          isPublic: false,
+          yearLabel: null,
+          prerequisiteIds: [],
+        })
+      ).ok,
+    ).toBe(false);
+    expect(
+      (
+        await updateUnitVisibility(db.client, TEACHER_OTHER, {
+          unitId: createdPub.data.id,
+          visibility: 'private',
+          isPublic: false,
+        })
+      ).ok,
+    ).toBe(false);
+    expect((await deleteUnit(db.client, TEACHER_OTHER, createdPub.data.id)).ok).toBe(false);
+    expect(
+      (
+        await createActivity(db.client, TEACHER_OTHER, {
+          unitId: createdPub.data.id,
+          kind: 'MAT',
+          title: 'Sisipan Ilegal',
+          estMinutes: 10,
+        })
+      ).ok,
+    ).toBe(false);
+    expect(
+      (
+        await createQuestion(db.client, TEACHER_OTHER, {
+          activityId: String(fndQuiz!.id),
+          type: 'essay',
+          stemJson: { version: 1, blocks: [] },
+          maxPoints: 1,
+          partialCredit: false,
+          shuffleOptions: true,
+          tags: [],
+          options: [],
+          answerSpec: null,
+          explanationJson: null,
+          hintJson: null,
+          rubricLevels: [
+            { score: 1, criteria: 'Kurang' },
+            { score: 2, criteria: 'Cukup' },
+            { score: 3, criteria: 'Baik' },
+          ],
+        })
+      ).ok,
+    ).toBe(false);
+
+    // 3. Pak Budi menduplikasi X-PUB -> menjadi Privat + Draft + soal/opsi/kunci ikut tersalin & ter-remap
+    const dupBudi = await duplicateUnit(db.client, TEACHER_OTHER, createdPub.data.id);
+    expect(dupBudi.ok).toBe(true);
+    if (!dupBudi.ok) return;
+
+    const dupRow = db.state.units.find((u) => u.id === dupBudi.data.id);
+    expect(dupRow?.visibility).toBe('private');
+    expect(dupRow?.is_public).toBe(false);
+    expect(dupRow?.status).toBe('draft');
+    expect(dupRow?.created_by).toBe(TEACHER_OTHER.id);
+
+    const copiedQuestions = db.state.questions.filter((q) => q.unit_id === dupBudi.data.id);
+    expect(copiedQuestions).toHaveLength(1);
+    const copiedQId = String(copiedQuestions[0]!.id);
+    const copiedOpts = db.state.question_options.filter((o) => o.question_id === copiedQId);
+    expect(copiedOpts).toHaveLength(2);
+    const copiedKey = db.state.question_keys.find((k) => k.question_id === copiedQId);
+    expect(copiedKey).toBeDefined();
+    const copiedOptIds = new Set(copiedOpts.map((o) => String(o.id)));
+    const remappedCorrect = (copiedKey?.correct_option_ids as string[]) ?? [];
+    expect(remappedCorrect).toHaveLength(1);
+    expect(copiedOptIds.has(remappedCorrect[0]!)).toBe(true);
+    const remappedMetaKeys = Object.keys((copiedKey?.option_meta as Record<string, unknown>) ?? {});
+    expect(remappedMetaKeys).toHaveLength(1);
+    expect(copiedOptIds.has(remappedMetaKeys[0]!)).toBe(true);
+
+    // 4. Terbitkan kedua bab -> siswa Ibu Aina melihat keduanya, siswa Pak Budi hanya melihat X-PUB, dan DTO siswa bersih
+    await transitionUnitStatus(db.client, TEACHER_EDITOR, createdPriv.data.id, 'verified');
+    await transitionUnitStatus(db.client, TEACHER_EDITOR, createdPriv.data.id, 'published');
+    await transitionUnitStatus(db.client, TEACHER_EDITOR, createdPub.data.id, 'verified');
+    await transitionUnitStatus(db.client, TEACHER_EDITOR, createdPub.data.id, 'published');
+
+    const sAinaList = await listPublishedUnitsForStudent(db.client, 's-aina');
+    expect(sAinaList.units.map((u) => u.code)).toEqual(['X-PRIV', 'X-PUB']);
+    expect('createdByName' in sAinaList.units[0]!).toBe(false);
+    expect('visibility' in sAinaList.units[0]!).toBe(false);
+
+    const sBudiList = await listPublishedUnitsForStudent(db.client, 's-budi');
+    expect(sBudiList.units.map((u) => u.code)).toEqual(['X-PUB']);
+    expect(await getStudentUnitDetailByCode(db.client, 's-budi', 'X-PRIV')).toBeNull();
+    expect(await getStudentUnitDetailByCode(db.client, 's-aina', 'X-PRIV')).not.toBeNull();
+  });
+});
+
+describe('Simplified 1-step verify+publish, auto-cascade, & Superadmin CRUD (A1 & A2)', () => {
+  const SUPERADMIN: ContentActor = {
+    id: '99999999-9999-4999-8999-999999999999',
+    role: 'superadmin',
+    isActive: true,
+  };
+
+  it('auto-cascades QUIZ questions to verified and published with 1-step confirmVerification, while still blocking 0-auto QUIZ', async () => {
+    const db = createMockContentClient({
+      teacher_settings: [{ teacher_id: TEACHER_EDITOR.id, can_edit_content: true }],
+      units: [
+        {
+          id: 'u1',
+          code: 'X-CAS',
+          grade: 10,
+          track: 'REG',
+          title: 'Cascade Test',
+          summary: '',
+          learning_objectives: [],
+          est_minutes: 30,
+          sort_order: 1,
+          status: 'draft',
+          visibility: 'private',
+          is_public: false,
+          created_by: TEACHER_EDITOR.id,
+        },
+      ],
+      activities: [
+        {
+          id: 'quiz-ok',
+          unit_id: 'u1',
+          kind: 'QUIZ',
+          level: 'FND',
+          title: 'Latihan Dasar',
+          sort_order: 101,
+          est_minutes: 15,
+          status: 'draft',
+        },
+        {
+          id: 'quiz-empty',
+          unit_id: 'u1',
+          kind: 'QUIZ',
+          level: 'APP',
+          title: 'Latihan Penerapan',
+          sort_order: 102,
+          est_minutes: 15,
+          status: 'draft',
+        },
+      ],
+      questions: [
+        { id: 'q1', unit_id: 'u1', activity_id: 'quiz-ok', type: 'mcq', status: 'draft' },
+        { id: 'q2', unit_id: 'u1', activity_id: 'quiz-ok', type: 'essay', status: 'draft' },
+      ],
+    });
+
+    // Empty QUIZ remains blocked even when confirmVerification is true
+    const blockedEmpty = await transitionActivityStatus(
+      db.client,
+      TEACHER_EDITOR,
+      'quiz-empty',
+      'published',
+      { confirmVerification: true },
+    );
+    expect(blockedEmpty.ok).toBe(false);
+
+    // Verify QUIZ -> questions cascade to verified
+    const verifiedRes = await transitionActivityStatus(
+      db.client,
+      TEACHER_EDITOR,
+      'quiz-ok',
+      'verified',
+    );
+    expect(verifiedRes.ok).toBe(true);
+    expect(db.state.questions.every((q) => q.status === 'verified')).toBe(true);
+
+    // Revert q1 to draft manually, then 1-step confirmVerification publish on QUIZ cascades all questions to published
+    db.state.activities[0]!.status = 'draft';
+    db.state.questions[0]!.status = 'draft';
+    const oneStepRes = await transitionActivityStatus(
+      db.client,
+      TEACHER_EDITOR,
+      'quiz-ok',
+      'published',
+      { confirmVerification: true },
+    );
+    expect(oneStepRes.ok).toBe(true);
+    expect(db.state.activities[0]?.status).toBe('published');
+    expect(db.state.activities[0]?.verified_by).toBe(TEACHER_EDITOR.id);
+    expect(db.state.questions.every((q) => q.status === 'published')).toBe(true);
+    expect(db.state.questions.every((q) => q.verified_by === TEACHER_EDITOR.id)).toBe(true);
+  });
+
+  it('cascades ready activities & questions when publishing unit with cascadeReadyActivities, skipping empty QUIZ', async () => {
+    const db = createMockContentClient({
+      teacher_settings: [{ teacher_id: TEACHER_EDITOR.id, can_edit_content: true }],
+      units: [
+        {
+          id: 'u1',
+          code: 'X-UNIT',
+          grade: 10,
+          track: 'REG',
+          title: 'Unit Cascade',
+          summary: '',
+          learning_objectives: [],
+          est_minutes: 30,
+          sort_order: 1,
+          status: 'draft',
+          visibility: 'private',
+          is_public: false,
+          created_by: TEACHER_EDITOR.id,
+        },
+      ],
+      activities: [
+        {
+          id: 'mat1',
+          unit_id: 'u1',
+          kind: 'MAT',
+          level: null,
+          title: 'Materi 1',
+          sort_order: 1,
+          est_minutes: 10,
+          status: 'draft',
+        },
+        {
+          id: 'quiz-ready',
+          unit_id: 'u1',
+          kind: 'QUIZ',
+          level: 'FND',
+          title: 'Kuis Siap',
+          sort_order: 101,
+          est_minutes: 15,
+          status: 'draft',
+        },
+        {
+          id: 'quiz-empty',
+          unit_id: 'u1',
+          kind: 'QUIZ',
+          level: 'APP',
+          title: 'Kuis Kosong',
+          sort_order: 102,
+          est_minutes: 15,
+          status: 'draft',
+        },
+      ],
+      questions: [
+        { id: 'q-ready', unit_id: 'u1', activity_id: 'quiz-ready', type: 'mcq', status: 'draft' },
+      ],
+    });
+
+    const pubRes = await transitionUnitStatus(db.client, TEACHER_EDITOR, 'u1', 'published', {
+      confirmVerification: true,
+      cascadeReadyActivities: true,
+    });
+    expect(pubRes.ok).toBe(true);
+    if (!pubRes.ok) return;
+    expect(pubRes.data.cascadedActivitiesCount).toBe(2);
+    expect(pubRes.data.skippedQuizCount).toBe(1);
+
+    const byId = new Map(db.state.activities.map((a) => [a.id, a]));
+    expect(byId.get('mat1')?.status).toBe('published');
+    expect(byId.get('quiz-ready')?.status).toBe('published');
+    expect(byId.get('quiz-empty')?.status).toBe('draft');
+    expect(db.state.questions[0]?.status).toBe('published');
+  });
+
+  it('inherits parent QUIZ status when creating a new question', async () => {
+    const db = createMockContentClient({
+      teacher_settings: [{ teacher_id: TEACHER_EDITOR.id, can_edit_content: true }],
+      units: [{ id: 'u1', code: 'X-Q', created_by: TEACHER_EDITOR.id }],
+      activities: [
+        { id: 'quiz-pub', unit_id: 'u1', kind: 'QUIZ', level: 'FND', status: 'published' },
+        { id: 'quiz-draft', unit_id: 'u1', kind: 'QUIZ', level: 'APP', status: 'draft' },
+      ],
+    });
+
+    const qPayload = {
+      type: 'mcq' as const,
+      stemJson: {
+        version: 1 as const,
+        blocks: [
+          { type: 'paragraph' as const, children: [{ type: 'text' as const, text: '1+1?' }] },
+        ],
+      },
+      maxPoints: 1,
+      partialCredit: false,
+      shuffleOptions: true,
+      tags: ['dasar'],
+      options: [
+        { content: [{ type: 'text' as const, text: '2' }], isCorrect: true },
+        { content: [{ type: 'text' as const, text: '3' }], isCorrect: false },
+      ],
+      answerSpec: null,
+      explanationJson: {
+        version: 1 as const,
+        blocks: [
+          { type: 'paragraph' as const, children: [{ type: 'text' as const, text: '1+1=2' }] },
+        ],
+      },
+      hintJson: null,
+      rubricLevels: [],
+    };
+
+    const createdPubQ = await createQuestion(db.client, TEACHER_EDITOR, {
+      ...qPayload,
+      activityId: 'quiz-pub',
+    });
+    expect(createdPubQ.ok).toBe(true);
+    if (createdPubQ.ok) {
+      const row = db.state.questions.find((q) => q.id === createdPubQ.data.id);
+      expect(row?.status).toBe('published');
+      expect(row?.verified_by).toBe(TEACHER_EDITOR.id);
+    }
+
+    const createdDraftQ = await createQuestion(db.client, TEACHER_EDITOR, {
+      ...qPayload,
+      activityId: 'quiz-draft',
+    });
+    expect(createdDraftQ.ok).toBe(true);
+    if (createdDraftQ.ok) {
+      const row = db.state.questions.find((q) => q.id === createdDraftQ.data.id);
+      expect(row?.status).toBe('draft');
+      expect(row?.verified_by).toBeNull();
+    }
+  });
+
+  it('formats actionable bulk skip descriptions with formatBulkTransitionDescription', () => {
+    expect(formatBulkTransitionDescription(0, [], 'aktivitas')).toBeUndefined();
+    expect(formatBulkTransitionDescription(2, [], 'aktivitas')).toBe(
+      '2 aktivitas dilewati karena statusnya sudah sama.',
+    );
+    expect(
+      formatBulkTransitionDescription(
+        3,
+        [
+          'Kuis 1: belum ada soal otomatis.',
+          'Kuis 2: harus diperiksa dahulu.',
+          'Kuis 3: alasan tambahan.',
+        ],
+        'aktivitas',
+      ),
+    ).toBe(
+      '3 aktivitas dilewati: Kuis 1: belum ada soal otomatis.; Kuis 2: harus diperiksa dahulu. (+1 alasan lainnya)',
+    );
+  });
+
+  it('allows superadmin full CRUD on private units owned by any teacher and writes audit logs', async () => {
+    const db = createMockContentClient({
+      teacher_settings: [{ teacher_id: TEACHER_EDITOR.id, can_edit_content: true }],
+    });
+
+    // Teacher creates a private unit
+    const created = await createUnit(db.client, TEACHER_EDITOR, {
+      code: 'X-OWN',
+      grade: 10,
+      track: 'REG',
+      title: 'Milik Guru',
+      summary: 'Ringkasan',
+      learningObjectives: [],
+      estMinutes: 30,
+      visibility: 'private',
+      isPublic: false,
+      yearLabel: null,
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    // Superadmin can create a new unit directly
+    const adminCreated = await createUnit(db.client, SUPERADMIN, {
+      code: 'X-ADM',
+      grade: 11,
+      track: 'LANJUT',
+      title: 'Dibuat Admin',
+      summary: 'Ringkasan',
+      learningObjectives: [],
+      estMinutes: 45,
+      visibility: 'public',
+      isPublic: false,
+      yearLabel: null,
+    });
+    expect(adminCreated.ok).toBe(true);
+
+    // Superadmin can update teacher's private unit
+    const updated = await updateUnit(db.client, SUPERADMIN, {
+      unitId: created.data.id,
+      code: 'X-OWN',
+      grade: 10,
+      track: 'REG',
+      title: 'Disunting Superadmin',
+      summary: 'Ringkasan',
+      learningObjectives: [],
+      estMinutes: 30,
+      visibility: 'private',
+      isPublic: false,
+      yearLabel: null,
+      prerequisiteIds: [],
+    });
+    expect(updated.ok).toBe(true);
+
+    // Superadmin can delete teacher's private unit and audit log records unit_deleted
+    const deleted = await deleteUnit(db.client, SUPERADMIN, created.data.id);
+    expect(deleted.ok).toBe(true);
+    expect(db.state.units.some((u) => u.id === created.data.id)).toBe(false);
+    expect(
+      db.state.audit_log.some(
+        (l) =>
+          l.action === 'unit_deleted' &&
+          l.actor_id === SUPERADMIN.id &&
+          l.entity_id === created.data.id,
+      ),
+    ).toBe(true);
   });
 });

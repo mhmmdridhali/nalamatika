@@ -6,6 +6,8 @@ import { useMemo, useState, useTransition } from 'react';
 import { ArrowLeft, ArrowRight, CheckCircle2, Play, RotateCcw, X } from 'lucide-react';
 import { NalaMascot } from '@/components/brand/nala-mascot';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { SelectField } from '@/components/ui/select-field';
 import { StatusBanner } from '@/components/ui/status-banner';
 import {
   abandonRemediationSessionAction,
@@ -27,8 +29,16 @@ export function RemediationWorkspace({
 }: RemediationWorkspaceProps) {
   const router = useRouter();
   const [overview, setOverview] = useState<RemediationOverviewData>(initialOverview);
-  const [selectedUnitCode, setSelectedUnitCode] = useState<string>(initialUnitCode ?? 'all');
+  const [selectedUnitCode, setSelectedUnitCode] = useState<string>(() => {
+    if (!initialUnitCode) return 'all';
+    const hasUnresolved = initialOverview.unitBuckets.some(
+      (b) => b.unitCode.toUpperCase() === initialUnitCode.toUpperCase() && b.unresolvedCount > 0,
+    );
+    return hasUnresolved ? initialUnitCode : 'all';
+  });
   const [errorMsg, setErrorMsg] = useState<string | null>(initialError);
+  const [startingTarget, setStartingTarget] = useState<string | null>(null);
+  const [confirmAbandonOpen, setConfirmAbandonOpen] = useState(false);
   const [isStarting, startTransition] = useTransition();
   const [isAbandoning, startAbandonTransition] = useTransition();
 
@@ -53,6 +63,7 @@ export function RemediationWorkspace({
         : selectedUnitCode === 'all'
           ? null
           : selectedUnitCode;
+    setStartingTarget(unitCodeOverride ? unitCodeOverride : 'main');
 
     startTransition(async () => {
       const res = await startOrResumeRemediationAction({
@@ -60,6 +71,7 @@ export function RemediationWorkspace({
         forceNew,
       });
       if (!res.ok) {
+        setStartingTarget(null);
         setErrorMsg(res.error);
         return;
       }
@@ -77,6 +89,7 @@ export function RemediationWorkspace({
     setErrorMsg(null);
     startAbandonTransition(async () => {
       const res = await abandonRemediationSessionAction(sid);
+      setConfirmAbandonOpen(false);
       if (!res.ok) {
         setErrorMsg(res.error);
         return;
@@ -175,7 +188,7 @@ export function RemediationWorkspace({
             <button
               type="button"
               disabled={isAbandoning}
-              onClick={handleAbandonActiveSession}
+              onClick={() => setConfirmAbandonOpen(true)}
               className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--ink-muted)] hover:bg-[var(--paper)] hover:text-[var(--ink)] disabled:opacity-50"
             >
               <X size={14} strokeWidth={1.75} aria-hidden="true" />
@@ -214,18 +227,14 @@ export function RemediationWorkspace({
           {/* Panel Mulai Latihan Remedial + Filter Bab */}
           <section
             aria-label="Mulai latihan remedial"
-            className="flex flex-col gap-3 rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"
+            className="flex flex-col gap-3 rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-4 sm:flex-row sm:items-end sm:justify-between sm:p-5"
           >
-            <div className="flex flex-1 flex-col gap-2 sm:flex-row sm:items-center">
-              <label htmlFor="rem-unit-filter" className="text-sm font-semibold text-[var(--ink)]">
-                Pilih cakupan bab:
-              </label>
-              <select
+            <div className="w-full sm:max-w-[320px]">
+              <SelectField
                 id="rem-unit-filter"
+                label="Pilih cakupan bab"
                 value={selectedUnitCode}
                 onChange={(e) => setSelectedUnitCode(e.target.value)}
-                aria-label="Filter soal keliru berdasarkan bab"
-                className="h-[44px] w-full rounded-[12px] border border-[var(--line-strong)] bg-[var(--paper)] px-3 py-2 text-sm font-semibold text-[var(--ink)] sm:w-[260px]"
               >
                 <option value="all">
                   {APP_COPY.remediation.filterAllUnits} ({overview.totalUnresolved} soal)
@@ -235,14 +244,14 @@ export function RemediationWorkspace({
                     {bucket.unitCode} · {bucket.unitTitle} ({bucket.unresolvedCount} soal)
                   </option>
                 ))}
-              </select>
+              </SelectField>
             </div>
 
             <Button
               type="button"
               variant="primary"
-              disabled={selectedUnresolvedCount === 0}
-              loading={isStarting}
+              disabled={selectedUnresolvedCount === 0 || isStarting}
+              loading={isStarting && startingTarget === 'main'}
               loadingText="Menyiapkan soal..."
               onClick={() => handleStart()}
             >
@@ -291,15 +300,19 @@ export function RemediationWorkspace({
                         <span>Semua soal bab ini sudah tuntas</span>
                       </div>
                     ) : (
-                      <button
+                      <Button
                         type="button"
+                        variant="secondary"
+                        fullWidth
                         disabled={isStarting}
+                        loading={isStarting && startingTarget === bucket.unitCode}
+                        loadingText="Menyiapkan..."
                         onClick={() => handleStart(bucket.unitCode, false)}
-                        className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-[12px] border border-[var(--forest)] bg-[var(--forest-soft)] px-3.5 text-sm font-semibold text-[var(--forest)] transition-colors hover:bg-[var(--forest)] hover:text-[var(--on-forest)] disabled:opacity-50"
+                        className="border-[var(--forest)] bg-[var(--forest-soft)] text-[var(--forest)] hover:bg-[var(--forest)] hover:text-[var(--on-forest)]"
                       >
                         <RotateCcw size={15} strokeWidth={1.9} aria-hidden="true" />
                         <span>{APP_COPY.remediation.unitPracticeAction}</span>
-                      </button>
+                      </Button>
                     )}
                   </article>
                 );
@@ -308,6 +321,18 @@ export function RemediationWorkspace({
           </section>
         </>
       )}
+
+      <ConfirmDialog
+        open={confirmAbandonOpen}
+        title="Tutup sesi latihan remedial?"
+        description="Sesi yang sedang berjalan akan ditutup. Soal yang belum tuntas tetap tersimpan di antrean remedialmu."
+        confirmLabel="Tutup sesi"
+        cancelLabel="Batal"
+        destructive={true}
+        loading={isAbandoning}
+        onConfirm={handleAbandonActiveSession}
+        onCancel={() => setConfirmAbandonOpen(false)}
+      />
     </div>
   );
 }

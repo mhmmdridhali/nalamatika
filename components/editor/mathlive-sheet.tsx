@@ -2,9 +2,11 @@
 
 import type { MathfieldElement } from 'mathlive';
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ArrowLeft, ArrowRight, Check, Delete, Keyboard, X } from 'lucide-react';
 import { MathFormula } from '@/components/math/math-formula';
 import { Button } from '@/components/ui/button';
+import { getFocusableElements, handleFocusTrapKeyDown } from '@/lib/ui/focus-trap';
 import { validateLatex } from '@/lib/math/latex';
 
 export interface MathLiveSheetProps {
@@ -101,6 +103,8 @@ function MathLiveSheetInner({
   const [rawLatex, setRawLatex] = useState(initialLatex);
   const [vkVisible, setVkVisible] = useState(false);
   const mathFieldRef = useRef<MathfieldElement | null>(null);
+  const sheetPanelRef = useRef<HTMLDivElement | null>(null);
+  const previousActiveRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -180,20 +184,49 @@ function MathLiveSheetInner({
 
   useEffect(() => {
     if (!open) return;
+
+    previousActiveRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
+    const focusRaf = window.requestAnimationFrame(() => {
+      const panel = sheetPanelRef.current;
+      if (!panel || panel.contains(document.activeElement)) return;
+      const focusables = getFocusableElements(panel);
+      (focusables[0] ?? panel).focus({ preventScroll: true });
+    });
+
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
         if (typeof window !== 'undefined' && window.mathVirtualKeyboard) {
           window.mathVirtualKeyboard.hide();
         }
         onClose();
+        return;
+      }
+
+      if (e.key === 'Tab' && sheetPanelRef.current) {
+        const active = document.activeElement as HTMLElement | null;
+        if (active?.closest('.ML__keyboard')) return;
+        e.stopPropagation();
+        handleFocusTrapKeyDown(sheetPanelRef.current, e);
       }
     }
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      window.cancelAnimationFrame(focusRaf);
+      window.removeEventListener('keydown', onKeyDown, true);
+      const prevEl = previousActiveRef.current;
+      previousActiveRef.current = null;
+      if (prevEl && prevEl.isConnected) {
+        prevEl.focus({ preventScroll: true });
+      }
+    };
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!open || typeof document === 'undefined') return null;
 
   const hasPlaceholder = rawLatex.includes('\\placeholder');
   const validation = rawLatex.trim() ? validateLatex(rawLatex) : null;
@@ -239,17 +272,22 @@ function MathLiveSheetInner({
     onSave(check.normalized);
   }
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="mathlive-sheet-title"
-      className="fixed inset-0 z-40 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4"
+      data-nested-dialog="true"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[var(--backdrop)] backdrop-blur-[2px] p-0 sm:items-center sm:p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="max-h-[92dvh] w-full max-w-[640px] overflow-y-auto rounded-t-[24px] border border-[var(--line)] bg-[var(--surface)] p-4 text-[var(--ink)] shadow-[0_8px_24px_rgba(0,0,0,0.18)] sm:rounded-[24px] sm:p-6">
+      <div
+        ref={sheetPanelRef}
+        tabIndex={-1}
+        className="max-h-[92dvh] w-full max-w-[640px] overflow-y-auto rounded-t-[24px] border border-[var(--line)] bg-[var(--surface)] p-4 text-[var(--ink)] shadow-[var(--shadow-md)] outline-none sm:rounded-[24px] sm:p-6"
+      >
         <div className="flex items-start justify-between gap-3 border-b border-[var(--line)] pb-3">
           <div>
             <h3
@@ -290,7 +328,7 @@ function MathLiveSheetInner({
             </div>
 
             {ready ? (
-              <div className="rounded-[12px] border-2 border-[var(--forest)] bg-[var(--surface)] px-3 py-2.5">
+              <div className="rounded-[12px] border-2 border-[var(--forest)] bg-[var(--surface)] px-3 py-2.5 transition-shadow focus-within:ring-2 focus-within:ring-[var(--forest)]/30">
                 <math-field
                   ref={(el) => {
                     mathFieldRef.current = el;
@@ -363,11 +401,14 @@ function MathLiveSheetInner({
               >
                 <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
               </button>
+              <span aria-hidden="true" className="mx-1 self-center h-6 w-px bg-[var(--line)]" />
               <button
                 type="button"
+                disabled={!rawLatex.trim()}
                 onClick={() => runCommand('deleteBackward')}
                 aria-label="Hapus karakter rumus"
-                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[10px] border border-[var(--bad)] bg-[var(--bad-soft)] text-[var(--bad)]"
+                title={rawLatex.trim() ? 'Hapus karakter terakhir' : 'Kotak rumus masih kosong'}
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[10px] border border-[var(--bad)] bg-[var(--bad-soft)] text-[var(--bad)] disabled:cursor-not-allowed disabled:opacity-45"
               >
                 <Delete size={16} strokeWidth={1.75} aria-hidden="true" />
               </button>
@@ -408,6 +449,7 @@ function MathLiveSheetInner({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

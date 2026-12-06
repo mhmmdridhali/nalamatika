@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { ArrowRight, Star } from 'lucide-react';
 import { NalaMascot } from '@/components/brand/nala-mascot';
 import { Button } from '@/components/ui/button';
@@ -26,9 +26,17 @@ const NODE_COORDS: Record<MasteryLevelCode, { x: number; y: number }> = {
   MST: { x: 376, y: 26 },
 };
 
+const ACHIEVED_CURVE_PATHS: Record<MasteryLevelCode, string> = {
+  FND: 'M 24 100 L 48 100',
+  APP: 'M 48 100 C 110 100, 128 76, 162 76',
+  ADV: 'M 48 100 C 110 100, 128 76, 162 76 C 210 76, 232 50, 278 50',
+  MST: 'M 48 100 C 110 100, 128 76, 162 76 C 210 76, 232 50, 278 50 C 324 50, 344 26, 376 26',
+};
+
 /**
  * Sheet perayaan satu-satunya animasi terorkestrasi saat indikator baru Tercapai
  * (`Design.md` bagian 9: ±800ms, hormati `prefers-reduced-motion`, tombol Lanjut selalu tersedia).
+ * Memakai <dialog> native agar focus trap, Escape, dan backdrop selalu di top-layer.
  */
 export function CelebrationSheet({
   open,
@@ -38,35 +46,52 @@ export function CelebrationSheet({
   unitCode,
   onContinue,
 }: CelebrationSheetProps) {
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
   const continueBtnRef = useRef<HTMLButtonElement | null>(null);
+  const titleId = useId();
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    if (open && !dialog.open) {
+      dialog.showModal();
+      requestAnimationFrame(() => continueBtnRef.current?.focus());
+    } else if (!open && dialog.open) {
+      dialog.close();
+    }
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
-    continueBtnRef.current?.focus();
-
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') {
-        onContinue();
-      }
-    }
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onContinue]);
-
-  if (!open) return null;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [open]);
 
   const achievedMeta = MASTERY_LEVEL_META[achievedLevel];
   const achievedIdx = MASTERY_LEVEL_ORDER.indexOf(achievedLevel);
   const nextMeta = unlockedNextLevel ? MASTERY_LEVEL_META[unlockedNextLevel] : null;
+  const activeCurvePath = ACHIEVED_CURVE_PATHS[achievedLevel];
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-0 sm:items-center sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="celebration-title"
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={titleId}
+      onCancel={(event) => {
+        event.preventDefault();
+        onContinue();
+      }}
+      onClick={(event) => {
+        if (event.target === dialogRef.current) {
+          onContinue();
+        }
+      }}
+      className="animate-nala-pop-in m-auto mt-auto mb-0 w-full max-w-[480px] rounded-t-[24px] border border-[var(--line)] bg-[var(--surface)] p-0 text-[var(--ink)] shadow-[0_8px_24px_rgba(0,0,0,0.12)] backdrop:bg-[var(--backdrop)] backdrop:backdrop-blur-[2px] sm:my-auto sm:w-[calc(100%-2rem)] sm:rounded-[24px]"
     >
-      <div className="animate-nala-pop-in w-full max-w-[480px] space-y-5 rounded-t-[24px] border border-[var(--line)] bg-[var(--surface)] p-6 text-center shadow-[0_8px_24px_rgba(0,0,0,0.12)] sm:rounded-[24px] sm:p-8">
+      <div className="max-h-[92dvh] space-y-5 overflow-y-auto p-6 pb-[calc(24px+env(safe-area-inset-bottom))] text-center sm:p-8">
         <div className="space-y-2">
           <NalaMascot mood="excited" size={76} animated className="mx-auto" />
           <p className="text-xs font-semibold text-[var(--forest)]">{unitCode} · Pencapaian baru</p>
@@ -84,7 +109,7 @@ export function CelebrationSheet({
               strokeDasharray="4 4"
             />
             <path
-              d="M 48 100 C 110 100, 128 76, 162 76 C 210 76, 232 50, 278 50 C 324 50, 344 26, 376 26"
+              d={activeCurvePath}
               stroke="var(--forest)"
               strokeWidth="3.5"
               strokeLinecap="round"
@@ -151,7 +176,7 @@ export function CelebrationSheet({
 
         <div className="space-y-2">
           <h2
-            id="celebration-title"
+            id={titleId}
             className="font-display text-[26px] leading-[1.15] font-bold text-[var(--ink)]"
           >
             {achievedMeta.title} tercapai.
@@ -184,6 +209,6 @@ export function CelebrationSheet({
           <ArrowRight size={18} strokeWidth={1.75} aria-hidden="true" />
         </Button>
       </div>
-    </div>
+    </dialog>
   );
 }

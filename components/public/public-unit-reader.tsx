@@ -172,12 +172,20 @@ export function PublicUnitReader({ unit }: { unit: PublicUnitDetail }) {
             <span className="rounded-full bg-[var(--forest-soft)] px-2.5 py-0.5 tabular-nums">
               {unit.code}
             </span>
-            <span>Kelas {unit.grade}</span>
+            <span>Kelas {unit.grade === 10 ? 'X' : unit.grade === 11 ? 'XI' : 'XII'}</span>
             <span>·</span>
             <span className="inline-flex items-center gap-1 tabular-nums">
               <Clock size={13} strokeWidth={2} aria-hidden="true" />
               {unit.estMinutes} menit
             </span>
+            {unit.createdByName && (
+              <>
+                <span>·</span>
+                <span className="text-[var(--ink-muted)]">
+                  {APP_COPY.contentCms.visibility.createdByPrefix} {unit.createdByName}
+                </span>
+              </>
+            )}
           </div>
 
           <h1 className="font-display text-[28px] leading-[1.15] font-bold text-[var(--ink)] sm:text-[36px]">
@@ -279,6 +287,7 @@ export function PublicUnitReader({ unit }: { unit: PublicUnitDetail }) {
               <button
                 type="button"
                 aria-expanded={mobileTimelineOpen}
+                aria-controls="mobile-unit-timeline"
                 onClick={() => setMobileTimelineOpen((prev) => !prev)}
                 className="flex min-h-[52px] w-full items-center justify-between gap-3 rounded-[16px] border border-[var(--line)] bg-[var(--surface)] px-4 py-3 text-left shadow-[var(--shadow-sm)]"
               >
@@ -302,7 +311,10 @@ export function PublicUnitReader({ unit }: { unit: PublicUnitDetail }) {
               </button>
 
               {mobileTimelineOpen && (
-                <div className="animate-nala-pop-in mt-2 rounded-[18px] border border-[var(--line)] bg-[var(--surface)] p-3 shadow-[var(--shadow-md)]">
+                <div
+                  id="mobile-unit-timeline"
+                  className="animate-nala-pop-in mt-2 rounded-[18px] border border-[var(--line)] bg-[var(--surface)] p-3 shadow-[var(--shadow-md)]"
+                >
                   {renderTimelineList()}
                 </div>
               )}
@@ -327,7 +339,7 @@ export function PublicUnitReader({ unit }: { unit: PublicUnitDetail }) {
         {/* Kolom Kanan: Konten Baca Aktif + Navigasi Langkah */}
         <div className={activities.length > 0 ? 'space-y-5 lg:col-span-8' : 'lg:col-span-12'}>
           {activeActivity ? (
-            <div key={activeActivity.id} className="animate-nala-reveal space-y-5">
+            <div key={activeActivity.id} className="space-y-5">
               {activeActivity.kind === 'QUIZ' ? (
                 <section
                   aria-label={activeActivity.title}
@@ -404,7 +416,7 @@ export function PublicUnitReader({ unit }: { unit: PublicUnitDetail }) {
                     <button
                       type="button"
                       onClick={() => selectStep(activeIndex - 1)}
-                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-4 text-sm font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--surface-soft)]"
+                      className="inline-flex min-h-[48px] items-center gap-1.5 rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] px-4 text-sm font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--surface-soft)]"
                     >
                       <ArrowLeft size={16} strokeWidth={1.85} aria-hidden="true" />
                       <span>Sebelumnya</span>

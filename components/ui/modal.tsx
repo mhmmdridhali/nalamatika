@@ -11,7 +11,7 @@ export interface ModalProps {
   size?: 'sm' | 'md' | 'lg' | 'xl';
   busy?: boolean;
   footer?: ReactNode;
-  children: ReactNode;
+  children?: ReactNode;
 }
 
 const SIZE_CLASSES = {
@@ -50,6 +50,15 @@ export function Modal({
     }
   }, [open]);
 
+  useEffect(() => {
+    if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [open]);
+
   return (
     <dialog
       ref={dialogRef}
@@ -67,7 +76,7 @@ export function Modal({
         }
       }}
       className={[
-        'animate-nala-pop-in m-auto w-[calc(100%-1.5rem)] rounded-[24px] border border-[var(--line)] bg-[var(--surface)] p-0 text-[var(--ink)] shadow-[var(--shadow-md)] backdrop:bg-black/55 backdrop:backdrop-blur-[2px]',
+        'animate-nala-pop-in m-auto w-[calc(100%-1.5rem)] rounded-[24px] border border-[var(--line)] bg-[var(--surface)] p-0 text-[var(--ink)] shadow-[var(--shadow-md)] backdrop:bg-[var(--backdrop)] backdrop:backdrop-blur-[2px]',
         SIZE_CLASSES[size],
       ].join(' ')}
     >
@@ -95,7 +104,9 @@ export function Modal({
           </button>
         </header>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6">{children}</div>
+        {children !== undefined && children !== null && children !== false && (
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6">{children}</div>
+        )}
 
         {footer && (
           <footer className="border-t border-[var(--line)] bg-[var(--surface-soft)] px-5 py-4 sm:px-6">

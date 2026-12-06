@@ -11,8 +11,8 @@ import type { StudentExportScope, StudentExportSection } from '@/lib/server/expo
 export interface ExportStudentOption {
   studentId: string;
   fullName: string;
-  pendingEssaysCount: number;
-  activeLastSevenDays: boolean;
+  pendingEssaysCount?: number;
+  activeLastSevenDays?: boolean;
 }
 
 export interface StudentExportModalProps {
@@ -102,9 +102,20 @@ export function StudentExportModal({ open, onClose, students }: StudentExportMod
   const matchingCount = useMemo(() => {
     if (!students) return null;
     if (scope === 'custom') return selectedIds.length;
-    if (scope === 'active7d') return students.filter((s) => s.activeLastSevenDays).length;
-    if (scope === 'inactive7d') return students.filter((s) => !s.activeLastSevenDays).length;
-    if (scope === 'pendingEssays') return students.filter((s) => s.pendingEssaysCount > 0).length;
+    if (scope === 'all') return students.length;
+    const hasActivityStats = students.some((s) => typeof s.activeLastSevenDays === 'boolean');
+    const hasEssayStats = students.some((s) => typeof s.pendingEssaysCount === 'number');
+    if (scope === 'active7d') {
+      return hasActivityStats
+        ? students.filter((s) => Boolean(s.activeLastSevenDays)).length
+        : null;
+    }
+    if (scope === 'inactive7d') {
+      return hasActivityStats ? students.filter((s) => !s.activeLastSevenDays).length : null;
+    }
+    if (scope === 'pendingEssays') {
+      return hasEssayStats ? students.filter((s) => (s.pendingEssaysCount ?? 0) > 0).length : null;
+    }
     return students.length;
   }, [students, scope, selectedIds]);
 
@@ -229,15 +240,30 @@ export function StudentExportModal({ open, onClose, students }: StudentExportMod
                   onClick={() => setScope(opt.value)}
                   aria-pressed={active}
                   className={[
-                    'rounded-[12px] border p-3 text-left transition-colors',
+                    'flex items-start gap-2.5 rounded-[12px] border p-3 text-left transition-colors',
                     opt.value === 'custom' ? 'sm:col-span-2' : '',
                     active
                       ? 'border-[var(--forest)] bg-[var(--forest-soft)] text-[var(--ink)]'
                       : 'border-[var(--line)] bg-[var(--surface-soft)] text-[var(--ink)] hover:border-[var(--line-strong)]',
                   ].join(' ')}
                 >
-                  <p className="text-sm font-bold">{opt.label}</p>
-                  <p className="mt-0.5 text-xs leading-snug text-[var(--ink-muted)]">{opt.desc}</p>
+                  <span
+                    aria-hidden="true"
+                    className={[
+                      'mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border',
+                      active
+                        ? 'border-[var(--forest)] bg-[var(--forest)] text-[var(--on-forest)]'
+                        : 'border-[var(--line-strong)] bg-[var(--surface)]',
+                    ].join(' ')}
+                  >
+                    {active ? <Check size={10} strokeWidth={2.7} /> : null}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-bold">{opt.label}</p>
+                    <p className="mt-0.5 text-xs leading-snug text-[var(--ink-muted)]">
+                      {opt.desc}
+                    </p>
+                  </div>
                 </button>
               );
             })}
@@ -254,12 +280,15 @@ export function StudentExportModal({ open, onClose, students }: StudentExportMod
                 className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[var(--ink-muted)]"
               />
               <input
+                id="export-student-search"
+                name="exportStudentSearch"
                 type="search"
+                autoComplete="off"
                 value={customSearch}
                 onChange={(e) => setCustomSearch(e.target.value)}
                 placeholder="Cari nama siswa..."
                 aria-label="Cari siswa untuk ekspor"
-                className="min-h-[40px] w-full rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] pr-3 pl-9 text-sm text-[var(--ink)]"
+                className="min-h-[40px] w-full rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] pr-3 pl-9 text-base text-[var(--ink)] sm:text-sm"
               />
             </div>
 
@@ -280,7 +309,7 @@ export function StudentExportModal({ open, onClose, students }: StudentExportMod
                       />
                       <span>{st.fullName}</span>
                     </span>
-                    {st.pendingEssaysCount > 0 && (
+                    {(st.pendingEssaysCount ?? 0) > 0 && (
                       <span className="tabular-nums rounded-full bg-[var(--berry-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--berry)]">
                         {st.pendingEssaysCount} uraian
                       </span>

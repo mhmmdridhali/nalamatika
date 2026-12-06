@@ -1,6 +1,6 @@
 import { BookOpen, Clock, ExternalLink, FileCheck2, PlayCircle, Sparkles } from 'lucide-react';
 import { ContentRenderer } from '@/components/content/content-renderer';
-import { parseContentDocument } from '@/lib/content/schema';
+import { normalizeContentDocument } from '@/lib/content/types';
 
 export type ActivityKind = 'MAT' | 'EX' | 'VID' | 'QUIZ' | 'REF';
 
@@ -20,6 +20,8 @@ export interface ActivityContentViewProps {
   estMinutes: number;
   contentJson: unknown;
   videoUrl?: string | null;
+  headingLevel?: 'h1' | 'h2';
+  contextLabel?: string;
 }
 
 /**
@@ -32,14 +34,21 @@ export function ActivityContentView({
   estMinutes,
   contentJson,
   videoUrl,
+  headingLevel = 'h2',
+  contextLabel,
 }: ActivityContentViewProps) {
   const kindInfo = KIND_LABELS[kind];
   const KindIcon = kindInfo.Icon;
-  const parsedDoc = parseContentDocument(contentJson);
+  const parsedDoc = normalizeContentDocument(contentJson);
+  const HeadingTag = headingLevel;
 
   return (
     <article className="space-y-5">
       <header className="space-y-2 border-b border-[var(--line)] pb-4">
+        {contextLabel && (
+          <p className="text-xs font-semibold text-[var(--ink-muted)] sm:text-sm">{contextLabel}</p>
+        )}
+
         <div className="flex flex-wrap items-center gap-2 text-sm text-[var(--ink-muted)]">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--forest-soft)] px-3 py-1 font-medium text-[var(--forest)]">
             <KindIcon size={15} strokeWidth={1.75} aria-hidden="true" />
@@ -51,9 +60,9 @@ export function ActivityContentView({
           </span>
         </div>
 
-        <h2 className="font-display text-[22px] leading-[1.2] font-bold text-[var(--ink)] sm:text-[26px]">
+        <HeadingTag className="font-display text-[22px] leading-[1.2] font-bold text-[var(--ink)] sm:text-[26px]">
           {title}
-        </h2>
+        </HeadingTag>
       </header>
 
       {kind === 'VID' && (

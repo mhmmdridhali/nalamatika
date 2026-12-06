@@ -6,7 +6,7 @@ import type {
   ContentBlock,
   ContentDocument,
   InlineNode,
-} from '@/lib/content/schema';
+} from '@/lib/content/types';
 
 export function InlineNodesRenderer({
   nodes,

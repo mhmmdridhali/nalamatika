@@ -2,23 +2,27 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
+import { useFormStatus } from 'react-dom';
 import {
   BookOpen,
   Compass,
   Home,
+  Loader2,
   LogOut,
+  Moon,
   Server,
   Settings,
   ShieldCheck,
   SlidersHorizontal,
+  Sun,
   TrendingUp,
   User,
   Users,
 } from 'lucide-react';
 import { NalamatikaLogo } from '@/components/brand/nalamatika-logo';
-import { ThemeToggle } from '@/components/ui/theme-toggle';
-import { signOutAction } from '@/lib/actions/auth';
+import { THEME_CHANGE_EVENT, ThemeToggle } from '@/components/ui/theme-toggle';
+import { setThemePreferenceAction, signOutAction } from '@/lib/actions/auth';
 import { APP_COPY } from '@/lib/config/copy';
 import type { ThemePreference } from '@/lib/theme/preference';
 
@@ -117,9 +121,35 @@ export function AppShellCollapsibleSidebar({
 }: AppShellCollapsibleSidebarProps) {
   const pathname = usePathname() || fallbackPath;
   const [expanded, setExpanded] = useState(false);
+  const [theme, setTheme] = useState<ThemePreference>(initialTheme);
+  const [isThemePending, startThemeTransition] = useTransition();
 
+  const asideRef = useRef<HTMLElement | null>(null);
   const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const leaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    function handleThemeSync(event: Event) {
+      const next = (event as CustomEvent<ThemePreference>).detail;
+      if (next === 'light' || next === 'dark') {
+        setTheme(next);
+      }
+    }
+    window.addEventListener(THEME_CHANGE_EVENT, handleThemeSync);
+    return () => window.removeEventListener(THEME_CHANGE_EVENT, handleThemeSync);
+  }, []);
+
+  function handleSidebarThemeToggle() {
+    const nextTheme: ThemePreference = theme === 'dark' ? 'light' : 'dark';
+    setTheme(nextTheme);
+    document.documentElement.setAttribute('data-theme', nextTheme);
+    window.dispatchEvent(
+      new CustomEvent<ThemePreference>(THEME_CHANGE_EVENT, { detail: nextTheme }),
+    );
+    startThemeTransition(async () => {
+      await setThemePreferenceAction(nextTheme);
+    });
+  }
 
   const clearTimers = useCallback(() => {
     if (idleTimerRef.current) {
@@ -137,6 +167,9 @@ export function AppShellCollapsibleSidebar({
       clearTimeout(idleTimerRef.current);
     }
     idleTimerRef.current = setTimeout(() => {
+      if (asideRef.current?.contains(document.activeElement)) {
+        return;
+      }
       setExpanded(false);
     }, IDLE_CLOSE_MS);
   }, []);
@@ -162,22 +195,39 @@ export function AppShellCollapsibleSidebar({
       idleTimerRef.current = null;
     }
     leaveTimerRef.current = setTimeout(() => {
+      if (asideRef.current?.contains(document.activeElement)) {
+        return;
+      }
       setExpanded(false);
     }, LEAVE_CLOSE_MS);
   }, []);
 
+  const handleBlurCapture = useCallback(
+    (event: React.FocusEvent<HTMLElement>) => {
+      const nextFocused = event.relatedTarget as Node | null;
+      if (!asideRef.current?.contains(nextFocused)) {
+        clearTimers();
+        setExpanded(false);
+      }
+    },
+    [clearTimers],
+  );
+
   useEffect(() => clearTimers, [clearTimers]);
 
   const initials = getInitials(fullName || 'Pengguna');
+  const isDark = theme === 'dark';
 
   return (
     <aside
+      ref={asideRef}
       aria-label="Navigasi utama"
       onMouseEnter={handleOpen}
       onMouseMove={handleActivity}
       onPointerDown={handleActivity}
       onKeyDown={handleActivity}
       onFocusCapture={handleOpen}
+      onBlurCapture={handleBlurCapture}
       onMouseLeave={handleMouseLeave}
       className={[
         'fixed inset-y-0 left-0 z-30 hidden flex-col border-r border-[var(--line)] bg-[var(--surface)]/95 backdrop-blur-md transition-[width,box-shadow] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] min-[900px]:flex',
@@ -248,19 +298,37 @@ export function AppShellCollapsibleSidebar({
 
       {/* Utilitas Bawah Sidebar: Toggle Tema, Info Akun, & Tombol Logout */}
       <div className="mt-auto space-y-1.5 border-t border-[var(--line)] px-3 py-3">
-        <div className="flex min-h-[44px] items-center rounded-[12px]">
+        <button
+          type="button"
+          onClick={handleSidebarThemeToggle}
+          disabled={isThemePending}
+          aria-pressed={isDark}
+          aria-label={
+            isDark
+              ? 'Mode Gelap aktif. Klik untuk pindah ke Mode Terang.'
+              : 'Mode Terang aktif. Klik untuk pindah ke Mode Gelap.'
+          }
+          title={
+            !expanded ? (isDark ? 'Pindah ke Mode Terang' : 'Pindah ke Mode Gelap') : undefined
+          }
+          className="flex min-h-[44px] w-full items-center rounded-[12px] text-left text-sm font-semibold text-[var(--ink-muted)] transition-colors duration-150 hover:bg-[var(--surface-soft)] hover:text-[var(--ink)] active:scale-[0.98]"
+        >
           <span className="flex h-11 w-12 shrink-0 items-center justify-center">
-            <ThemeToggle initialTheme={initialTheme} />
+            {isDark ? (
+              <Moon size={19} strokeWidth={1.9} aria-hidden="true" />
+            ) : (
+              <Sun size={19} strokeWidth={1.9} aria-hidden="true" />
+            )}
           </span>
           <span
             className={[
-              'truncate pr-3 text-xs font-semibold whitespace-nowrap text-[var(--ink-muted)] transition-opacity duration-200',
+              'truncate pr-3 text-xs font-semibold whitespace-nowrap transition-opacity duration-200',
               expanded ? 'opacity-100' : 'pointer-events-none opacity-0',
             ].join(' ')}
           >
             Tema layar
           </span>
-        </div>
+        </button>
 
         <Link
           href={accountHref}
@@ -288,27 +356,58 @@ export function AppShellCollapsibleSidebar({
         </Link>
 
         <form action={signOutAction}>
-          <button
-            type="submit"
-            title={!expanded ? APP_COPY.nav.logout : undefined}
-            aria-label={APP_COPY.nav.logout}
-            className="flex min-h-[44px] w-full items-center rounded-[12px] text-sm font-semibold text-[var(--ink-muted)] transition-colors duration-150 hover:bg-[var(--bad-soft)] hover:text-[var(--bad)] active:scale-[0.98]"
-          >
-            <span className="flex h-11 w-12 shrink-0 items-center justify-center">
-              <LogOut size={19} strokeWidth={1.9} aria-hidden="true" />
-            </span>
-            <span
-              className={[
-                'truncate pr-3 whitespace-nowrap transition-opacity duration-200',
-                expanded ? 'opacity-100' : 'pointer-events-none opacity-0',
-              ].join(' ')}
-            >
-              {APP_COPY.nav.logout}
-            </span>
-          </button>
+          <SidebarLogoutButton expanded={expanded} />
         </form>
       </div>
     </aside>
+  );
+}
+
+function SidebarLogoutButton({ expanded }: { expanded: boolean }) {
+  const { pending } = useFormStatus();
+  return (
+    <button
+      type="submit"
+      disabled={pending}
+      title={!expanded ? APP_COPY.nav.logout : undefined}
+      aria-label={APP_COPY.nav.logout}
+      className="flex min-h-[44px] w-full items-center rounded-[12px] text-sm font-semibold text-[var(--ink-muted)] transition-colors duration-150 hover:bg-[var(--bad-soft)] hover:text-[var(--bad)] active:scale-[0.98] disabled:opacity-60"
+    >
+      <span className="flex h-11 w-12 shrink-0 items-center justify-center">
+        {pending ? (
+          <Loader2 size={19} strokeWidth={1.9} className="animate-spin" aria-hidden="true" />
+        ) : (
+          <LogOut size={19} strokeWidth={1.9} aria-hidden="true" />
+        )}
+      </span>
+      <span
+        className={[
+          'truncate pr-3 whitespace-nowrap transition-opacity duration-200',
+          expanded ? 'opacity-100' : 'pointer-events-none opacity-0',
+        ].join(' ')}
+      >
+        {pending ? 'Keluar...' : APP_COPY.nav.logout}
+      </span>
+    </button>
+  );
+}
+
+function MobileLogoutButton() {
+  const { pending } = useFormStatus();
+  return (
+    <button
+      type="submit"
+      disabled={pending}
+      aria-label={APP_COPY.nav.logout}
+      className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-[12px] border border-[var(--line)] bg-[var(--surface)] px-3 text-sm font-semibold text-[var(--ink-muted)] transition-colors hover:border-[var(--line-strong)] hover:bg-[var(--bad-soft)] hover:text-[var(--bad)] active:scale-[0.98] disabled:opacity-60"
+    >
+      {pending ? (
+        <Loader2 size={17} strokeWidth={1.85} className="animate-spin" aria-hidden="true" />
+      ) : (
+        <LogOut size={17} strokeWidth={1.85} aria-hidden="true" />
+      )}
+      <span className="hidden sm:inline">{pending ? 'Keluar...' : APP_COPY.nav.logout}</span>
+    </button>
   );
 }
 
@@ -373,14 +472,7 @@ export function AppShellMobileHeader({ roleLabel, initialTheme }: AppShellMobile
           <ThemeToggle initialTheme={initialTheme} />
 
           <form action={signOutAction}>
-            <button
-              type="submit"
-              aria-label={APP_COPY.nav.logout}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-[var(--line)] bg-[var(--surface)] px-3 text-sm font-semibold text-[var(--ink-muted)] transition-colors hover:border-[var(--line-strong)] hover:bg-[var(--bad-soft)] hover:text-[var(--bad)] active:scale-[0.98]"
-            >
-              <LogOut size={17} strokeWidth={1.85} aria-hidden="true" />
-              <span className="hidden sm:inline">{APP_COPY.nav.logout}</span>
-            </button>
+            <MobileLogoutButton />
           </form>
         </div>
       </div>

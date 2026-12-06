@@ -1,24 +1,26 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useCallback, useMemo, useState, useTransition } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
-  CheckCircle2,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   ChevronLeft,
   ChevronRight,
   Copy,
   Eye,
+  EyeOff,
   Globe,
   GripVertical,
   Pencil,
   Plus,
-  RotateCcw,
   Trash2,
 } from 'lucide-react';
 import { ContentRenderer } from '@/components/content/content-renderer';
 import { QuestionEditorPanel } from '@/components/teacher/question-editor-panel';
 import { useSortableList } from '@/components/teacher/use-sortable-list';
-import { Button } from '@/components/ui/button';
+import { Button, IconButton } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { ContentStatusChip } from '@/components/ui/content-status-chip';
 import { useToast } from '@/components/ui/toast-provider';
@@ -30,7 +32,11 @@ import {
   transitionQuestionStatusAction,
 } from '@/lib/actions/questions';
 import { APP_COPY } from '@/lib/config/copy';
-import type { ContentStatus, QuestionType } from '@/lib/content/status';
+import {
+  formatBulkTransitionDescription,
+  type ContentStatus,
+  type QuestionType,
+} from '@/lib/content/status';
 import { MASTERY_LEVEL_META } from '@/lib/mastery/rules';
 import type { TeacherActivityItem } from '@/lib/server/content-service';
 import type { TeacherQuestionItem } from '@/lib/server/question-service';
@@ -69,7 +75,23 @@ export function QuizQuestionsManager({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [statusFilter, setStatusFilter] = useState<'all' | ContentStatus>('all');
   const [page, setPage] = useState(1);
-  const [isPending, startTransition] = useTransition();
+  const [pendingActionKey, setPendingActionKey] = useState<string | null>(null);
+
+  const baseStatusSignature = useMemo(
+    () => questions.map((q) => `${q.id}:${q.status}`).join('|'),
+    [questions],
+  );
+  const [optimisticStatuses, setOptimisticStatuses] = useState<{
+    baseSignature: string;
+    map: Record<string, ContentStatus>;
+  } | null>(null);
+  const activeStatusMap = useMemo(
+    () =>
+      optimisticStatuses && optimisticStatuses.baseSignature === baseStatusSignature
+        ? optimisticStatuses.map
+        : {},
+    [optimisticStatuses, baseStatusSignature],
+  );
 
   const baseOrderSignature = useMemo(
     () => questions.map((q) => `${q.id}:${q.sortOrder}`).join('|'),
@@ -79,6 +101,9 @@ export function QuizQuestionsManager({
     baseSignature: string;
     ids: string[];
   } | null>(null);
+  const [isReordering, setIsReordering] = useState(false);
+  const [draftOrderIds, setDraftOrderIds] = useState<string[] | null>(null);
+  const [confirmCancelReorder, setConfirmCancelReorder] = useState(false);
 
   const orderedQuestions = useMemo(() => {
     const visible = questions.filter((q) => !hiddenIds.includes(q.id));
@@ -93,33 +118,88 @@ export function QuizQuestionsManager({
     });
   }, [questions, hiddenIds, orderOverride, baseOrderSignature]);
 
-  const filteredQuestions = useMemo(() => {
-    if (statusFilter === 'all') return orderedQuestions;
-    return orderedQuestions.filter((q) => q.status === statusFilter);
-  }, [orderedQuestions, statusFilter]);
+  const draftOrderedQuestions = useMemo(() => {
+    if (!isReordering || !draftOrderIds) return orderedQuestions;
+    const rank = new Map(draftOrderIds.map((id, idx) => [id, idx]));
+    return [...orderedQuestions].sort((a, b) => {
+      const ra = rank.get(a.id) ?? Number.MAX_SAFE_INTEGER;
+      const rb = rank.get(b.id) ?? Number.MAX_SAFE_INTEGER;
+      return ra - rb;
+    });
+  }, [isReordering, draftOrderIds, orderedQuestions]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredQuestions.length / PAGE_SIZE));
+  const hasOrderChanges = useMemo(() => {
+    if (!isReordering || !draftOrderIds) return false;
+    const origIds = orderedQuestions.map((q) => q.id);
+    return (
+      draftOrderIds.length !== origIds.length || draftOrderIds.some((id, i) => id !== origIds[i])
+    );
+  }, [isReordering, draftOrderIds, orderedQuestions]);
+
+  const filteredQuestions = useMemo(() => {
+    if (isReordering) return draftOrderedQuestions;
+    if (statusFilter === 'all') return orderedQuestions;
+    return orderedQuestions.filter((q) => (activeStatusMap[q.id] ?? q.status) === statusFilter);
+  }, [isReordering, draftOrderedQuestions, orderedQuestions, statusFilter, activeStatusMap]);
+
+  const totalPages = isReordering
+    ? 1
+    : Math.max(1, Math.ceil(filteredQuestions.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
   const pageQuestions = useMemo(() => {
+    if (isReordering) return filteredQuestions;
     const start = (safePage - 1) * PAGE_SIZE;
     return filteredQuestions.slice(start, start + PAGE_SIZE);
-  }, [filteredQuestions, safePage]);
+  }, [isReordering, filteredQuestions, safePage]);
 
-  const handleCommitReorder = useCallback(
-    async (_reorderedItems: TeacherQuestionItem[], orderedIds: string[]) => {
-      const orderedSet = new Set(orderedIds);
-      let cursor = 0;
-      const nextFullIds = orderedQuestions.map((q) => {
-        if (orderedSet.has(q.id)) {
-          const id = orderedIds[cursor]!;
-          cursor += 1;
-          return id;
-        }
-        return q.id;
-      });
+  const handleDraftReorder = useCallback(
+    (_reorderedItems: TeacherQuestionItem[], orderedIds: string[]) => {
+      setDraftOrderIds(orderedIds);
+    },
+    [],
+  );
 
-      setOrderOverride({ baseSignature: baseOrderSignature, ids: nextFullIds });
-      const res = await reorderQuestionsByIdsAction(unitId, activity.id, orderedIds);
+  const { draggingId, overId, moveItem, getHandleProps } = useSortableList({
+    groupId: `questions-${activity.id}`,
+    items: pageQuestions,
+    getId: (q) => q.id,
+    disabled:
+      !canEdit || !isReordering || pendingActionKey !== null || editingQuestion !== undefined,
+    onCommitOrder: handleDraftReorder,
+  });
+
+  function enterReorderMode() {
+    setStatusFilter('all');
+    setSelectedIds([]);
+    setPage(1);
+    setDraftOrderIds(orderedQuestions.map((q) => q.id));
+    setIsReordering(true);
+  }
+
+  function exitReorderMode() {
+    setIsReordering(false);
+    setDraftOrderIds(null);
+    setConfirmCancelReorder(false);
+  }
+
+  function handleRequestCancelReorder() {
+    if (hasOrderChanges) {
+      setConfirmCancelReorder(true);
+      return;
+    }
+    exitReorderMode();
+  }
+
+  async function handleSaveOrder() {
+    if (!draftOrderIds || !hasOrderChanges) {
+      exitReorderMode();
+      return;
+    }
+    const targetIds = draftOrderIds;
+    setPendingActionKey('q-save-order');
+    try {
+      setOrderOverride({ baseSignature: baseOrderSignature, ids: targetIds });
+      const res = await reorderQuestionsByIdsAction(unitId, activity.id, targetIds);
       if (!res.ok) {
         setOrderOverride(null);
         toast({
@@ -129,22 +209,17 @@ export function QuizQuestionsManager({
         });
         return;
       }
-      toast({ title: 'Urutan soal diperbarui', tone: 'success' });
+      toast({ title: 'Urutan soal disimpan', tone: 'success' });
+      exitReorderMode();
       router.refresh();
-    },
-    [orderedQuestions, baseOrderSignature, unitId, activity.id, router, toast],
-  );
+    } finally {
+      setPendingActionKey(null);
+    }
+  }
 
-  const { draggingId, overId, getHandleProps } = useSortableList({
-    groupId: `questions-${activity.id}`,
-    items: pageQuestions,
-    getId: (q) => q.id,
-    disabled: !canEdit || isPending || editingQuestion !== undefined,
-    onCommitOrder: handleCommitReorder,
-  });
-
-  function handleDuplicate(questionId: string) {
-    startTransition(async () => {
+  async function handleDuplicate(questionId: string) {
+    setPendingActionKey(`q-dup:${questionId}`);
+    try {
       const res = await duplicateQuestionAction(unitId, questionId);
       if (!res.ok) {
         toast({ title: 'Gagal menduplikasi soal', description: res.error, tone: 'error' });
@@ -152,13 +227,29 @@ export function QuizQuestionsManager({
       }
       toast({ title: 'Soal diduplikasi sebagai Konsep', tone: 'success' });
       router.refresh();
-    });
+    } finally {
+      setPendingActionKey(null);
+    }
   }
 
-  function handleStatus(questionId: string, nextStatus: ContentStatus) {
-    startTransition(async () => {
-      const res = await transitionQuestionStatusAction(unitId, questionId, nextStatus);
+  async function handleStatus(questionId: string, nextStatus: ContentStatus) {
+    setPendingActionKey(`q-status:${questionId}:${nextStatus}`);
+    setOptimisticStatuses((prev) => ({
+      baseSignature: baseStatusSignature,
+      map: {
+        ...(prev?.baseSignature === baseStatusSignature ? prev.map : {}),
+        [questionId]: nextStatus,
+      },
+    }));
+    try {
+      const res = await transitionQuestionStatusAction(
+        unitId,
+        questionId,
+        nextStatus,
+        nextStatus === 'published' ? { confirmVerification: true } : undefined,
+      );
       if (!res.ok) {
+        setOptimisticStatuses(null);
         toast({
           title: 'Gagal mengubah status soal',
           description: res.error ?? APP_COPY.errors.unexpected,
@@ -166,29 +257,60 @@ export function QuizQuestionsManager({
         });
         return;
       }
-      const label = APP_COPY.contentCms.statusLabels[nextStatus];
-      toast({ title: `Status soal diubah menjadi ${label}`, tone: 'success' });
+      toast({
+        title:
+          nextStatus === 'published'
+            ? 'Soal diaktifkan (Terbit)'
+            : 'Soal disembunyikan sebagai Konsep',
+        tone: 'success',
+      });
       router.refresh();
-    });
+    } finally {
+      setPendingActionKey(null);
+    }
   }
 
-  function handleBulkStatus(nextStatus: ContentStatus) {
+  async function handleBulkStatus(nextStatus: ContentStatus) {
     if (selectedIds.length === 0) return;
-    startTransition(async () => {
-      const res = await bulkTransitionQuestionsAction(unitId, activity.id, selectedIds, nextStatus);
+    setPendingActionKey(`q-bulk:${nextStatus}`);
+    const batchMap: Record<string, ContentStatus> = {};
+    for (const id of selectedIds) {
+      batchMap[id] = nextStatus;
+    }
+    setOptimisticStatuses((prev) => ({
+      baseSignature: baseStatusSignature,
+      map: {
+        ...(prev?.baseSignature === baseStatusSignature ? prev.map : {}),
+        ...batchMap,
+      },
+    }));
+    try {
+      const res = await bulkTransitionQuestionsAction(
+        unitId,
+        activity.id,
+        selectedIds,
+        nextStatus,
+        nextStatus === 'published' ? { confirmVerification: true } : undefined,
+      );
       if (!res.ok) {
+        setOptimisticStatuses(null);
         toast({ title: 'Gagal memperbarui status', description: res.error, tone: 'error' });
         return;
+      }
+      if (res.skippedCount > 0) {
+        setOptimisticStatuses(null);
       }
       const label = APP_COPY.contentCms.statusLabels[nextStatus];
       toast({
         title: `${res.updatedCount} soal diubah ke ${label}`,
-        description: res.skippedCount > 0 ? `${res.skippedCount} soal dilewati.` : undefined,
+        description: formatBulkTransitionDescription(res.skippedCount, res.errors, 'soal'),
         tone: res.updatedCount > 0 ? 'success' : 'warning',
       });
       setSelectedIds([]);
       router.refresh();
-    });
+    } finally {
+      setPendingActionKey(null);
+    }
   }
 
   function handleConfirmDelete() {
@@ -250,19 +372,41 @@ export function QuizQuestionsManager({
               ? ' — wajib minimal 1 soal otomatis sebelum kuis dapat diperiksa/diterbitkan.'
               : ''}
           </p>
+          <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
+            Status soal otomatis mengikuti aktivitas kuis saat diterbitkan; Anda dapat
+            menyembunyikan soal tertentu jika diperlukan.
+          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" variant="secondary" onClick={onPreviewQuiz}>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <IconButton size="sm" variant="secondary" label="Pratinjau kuis" onClick={onPreviewQuiz}>
             <Eye size={16} strokeWidth={1.8} aria-hidden="true" />
-            <span>Pratinjau kuis</span>
-          </Button>
+          </IconButton>
 
-          {canEdit && editingQuestion === undefined && (
-            <Button type="button" variant="primary" onClick={() => setEditingQuestion(null)}>
-              <Plus size={16} strokeWidth={1.9} aria-hidden="true" />
-              <span>Tambah soal</span>
-            </Button>
+          {canEdit &&
+            editingQuestion === undefined &&
+            !isReordering &&
+            orderedQuestions.length > 1 && (
+              <IconButton
+                size="sm"
+                variant="secondary"
+                label="Urutkan soal"
+                disabled={pendingActionKey !== null}
+                onClick={enterReorderMode}
+              >
+                <ArrowUpDown size={16} strokeWidth={1.85} aria-hidden="true" />
+              </IconButton>
+            )}
+
+          {canEdit && editingQuestion === undefined && !isReordering && (
+            <IconButton
+              size="sm"
+              variant="primary"
+              label="Tambah soal baru"
+              onClick={() => setEditingQuestion(null)}
+            >
+              <Plus size={17} strokeWidth={2} aria-hidden="true" />
+            </IconButton>
           )}
         </div>
       </div>
@@ -283,42 +427,62 @@ export function QuizQuestionsManager({
         />
       ) : (
         <>
-          {/* Filter Status & Pilih Semua */}
-          {orderedQuestions.length > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          {isReordering && (
+            <div
+              role="region"
+              aria-label="Kontrol pengurutan soal"
+              className="animate-nala-pop-in flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-[var(--forest)] bg-[var(--forest-soft)] px-4 py-3"
+            >
+              <span className="text-xs font-bold text-[var(--forest)] sm:text-sm">
+                Mode Urutkan Soal · Seret pegangan atau tekan ↑ / ↓
+              </span>
               <div className="flex flex-wrap items-center gap-2">
-                {canEdit && (
-                  <label className="inline-flex min-h-[38px] cursor-pointer items-center gap-2 rounded-[10px] border border-[var(--line)] bg-[var(--surface-soft)] px-3 text-xs font-semibold text-[var(--ink)]">
-                    <input
-                      type="checkbox"
-                      checked={allPageSelected}
-                      onChange={togglePageSelectAll}
-                      className="h-4 w-4 rounded accent-[var(--forest)]"
-                    />
-                    <span>Pilih halaman ini</span>
-                  </label>
-                )}
-
-                <select
-                  aria-label="Filter status soal"
-                  value={statusFilter}
-                  onChange={(e) => {
-                    setStatusFilter(e.target.value as 'all' | ContentStatus);
-                    setPage(1);
-                  }}
-                  className="min-h-[38px] rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--ink)]"
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="xs"
+                  disabled={pendingActionKey === 'q-save-order'}
+                  onClick={handleRequestCancelReorder}
                 >
-                  <option value="all">Semua status ({orderedQuestions.length})</option>
-                  <option value="draft">Konsep</option>
-                  <option value="verified">Sudah diperiksa</option>
-                  <option value="published">Terbit</option>
-                </select>
+                  Batal
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="xs"
+                  loading={pendingActionKey === 'q-save-order'}
+                  loadingText="Menyimpan..."
+                  disabled={!hasOrderChanges}
+                  onClick={handleSaveOrder}
+                >
+                  Simpan urutan
+                </Button>
               </div>
             </div>
           )}
 
+          {/* Filter Status */}
+          {!isReordering && orderedQuestions.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <select
+                aria-label="Filter status soal"
+                value={statusFilter}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value as 'all' | ContentStatus);
+                  setPage(1);
+                }}
+                className="min-h-[40px] rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-base font-semibold text-[var(--ink)] sm:text-sm"
+              >
+                <option value="all">Semua status ({orderedQuestions.length})</option>
+                <option value="draft">Konsep</option>
+                <option value="verified">Sudah diperiksa</option>
+                <option value="published">Terbit</option>
+              </select>
+            </div>
+          )}
+
           {/* Bilah Bulk Action */}
-          {canEdit && selectedIds.length > 0 && (
+          {canEdit && !isReordering && selectedIds.length > 0 && (
             <div
               role="region"
               aria-label="Aksi massal soal terpilih"
@@ -328,40 +492,37 @@ export function QuizQuestionsManager({
                 {selectedIds.length} soal dipilih
               </span>
               <div className="flex flex-wrap items-center gap-1.5">
-                <button
+                <Button
                   type="button"
-                  disabled={isPending}
-                  onClick={() => handleBulkStatus('verified')}
-                  className="inline-flex min-h-[34px] items-center gap-1 rounded-[9px] border border-[var(--forest)] bg-[var(--surface)] px-2.5 text-xs font-bold text-[var(--forest)]"
-                >
-                  <CheckCircle2 size={13} strokeWidth={1.8} aria-hidden="true" />
-                  <span>Periksa</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={isPending}
+                  variant="primary"
+                  size="xs"
+                  loading={pendingActionKey === 'q-bulk:published'}
+                  disabled={pendingActionKey !== null && pendingActionKey !== 'q-bulk:published'}
                   onClick={() => handleBulkStatus('published')}
-                  className="inline-flex min-h-[34px] items-center gap-1 rounded-[9px] bg-[var(--forest)] px-2.5 text-xs font-bold text-[var(--on-forest)]"
                 >
                   <Globe size={13} strokeWidth={1.8} aria-hidden="true" />
-                  <span>Terbitkan</span>
-                </button>
-                <button
+                  <span>Aktifkan (Terbit)</span>
+                </Button>
+                <Button
                   type="button"
-                  disabled={isPending}
+                  variant="secondary"
+                  size="xs"
+                  loading={pendingActionKey === 'q-bulk:draft'}
+                  disabled={pendingActionKey !== null && pendingActionKey !== 'q-bulk:draft'}
                   onClick={() => handleBulkStatus('draft')}
-                  className="inline-flex min-h-[34px] items-center gap-1 rounded-[9px] border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 text-xs font-semibold text-[var(--ink)]"
                 >
-                  <RotateCcw size={13} strokeWidth={1.8} aria-hidden="true" />
-                  <span>Ke Konsep</span>
-                </button>
-                <button
+                  <EyeOff size={13} strokeWidth={1.8} aria-hidden="true" />
+                  <span>Sembunyikan (Konsep)</span>
+                </Button>
+                <Button
                   type="button"
+                  variant="tertiary"
+                  size="xs"
+                  disabled={pendingActionKey !== null}
                   onClick={() => setSelectedIds([])}
-                  className="inline-flex min-h-[34px] items-center rounded-[9px] px-2 text-xs font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
                 >
-                  Batal
-                </button>
+                  Batal pilih
+                </Button>
               </div>
             </div>
           )}
@@ -374,9 +535,28 @@ export function QuizQuestionsManager({
             </div>
           ) : (
             <div className="space-y-3">
+              <div className="flex items-center justify-between gap-3 rounded-[12px] border border-[var(--line)] bg-[var(--surface-soft)] px-4 py-2.5 text-xs font-bold uppercase tracking-[0.04em] text-[var(--ink-muted)]">
+                <div className="flex items-center gap-2">
+                  {canEdit && !isReordering && (
+                    <input
+                      type="checkbox"
+                      checked={allPageSelected}
+                      onChange={togglePageSelectAll}
+                      aria-label="Pilih semua soal di halaman ini"
+                      title="Pilih semua soal di halaman ini"
+                      className="h-4 w-4 cursor-pointer rounded accent-[var(--forest)]"
+                    />
+                  )}
+                  <span>Soal</span>
+                </div>
+                <span className="hidden sm:inline">Aksi</span>
+              </div>
               {pageQuestions.map((q, idx) => {
                 const checked = selectedIds.includes(q.id);
                 const numberOnList = (safePage - 1) * PAGE_SIZE + idx + 1;
+                const qStatus = activeStatusMap[q.id] ?? q.status;
+                const rowBusy = pendingActionKey?.includes(q.id) ?? false;
+
                 return (
                   <article
                     key={q.id}
@@ -395,33 +575,61 @@ export function QuizQuestionsManager({
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
-                        {canEdit && (
-                          <>
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={() =>
-                                setSelectedIds((prev) =>
-                                  prev.includes(q.id)
-                                    ? prev.filter((id) => id !== q.id)
-                                    : [...prev, q.id],
-                                )
-                              }
-                              aria-label={`Pilih soal ${numberOnList}`}
-                              className="h-4 w-4 rounded accent-[var(--forest)]"
-                            />
+                        {canEdit && isReordering && (
+                          <div className="flex shrink-0 items-center gap-1">
                             <button
                               {...getHandleProps(q.id, `soal ${numberOnList}`)}
-                              className="touch-none inline-flex h-8 w-8 cursor-grab items-center justify-center rounded-[8px] text-[var(--ink-muted)] hover:bg-[var(--surface)] hover:text-[var(--ink)] active:cursor-grabbing"
+                              className="touch-none inline-flex h-11 w-11 shrink-0 cursor-grab items-center justify-center rounded-[10px] border border-[var(--line)] bg-[var(--surface)] text-[var(--ink-muted)] hover:bg-[var(--forest-soft)] hover:text-[var(--forest)] active:cursor-grabbing"
                             >
-                              <GripVertical size={15} strokeWidth={1.8} aria-hidden="true" />
+                              <GripVertical size={18} strokeWidth={1.85} aria-hidden="true" />
                             </button>
-                          </>
+                            <div className="flex flex-col gap-1">
+                              <IconButton
+                                size="xs"
+                                variant="secondary"
+                                label={`Naikkan soal ${numberOnList}`}
+                                disabled={idx === 0 || pendingActionKey !== null}
+                                onClick={() => moveItem(q.id, 'up')}
+                                className="h-7 min-h-[28px] w-7 min-w-[28px] rounded-[7px]"
+                              >
+                                <ArrowUp size={13} strokeWidth={2} aria-hidden="true" />
+                              </IconButton>
+                              <IconButton
+                                size="xs"
+                                variant="secondary"
+                                label={`Turunkan soal ${numberOnList}`}
+                                disabled={
+                                  idx === pageQuestions.length - 1 || pendingActionKey !== null
+                                }
+                                onClick={() => moveItem(q.id, 'down')}
+                                className="h-7 min-h-[28px] w-7 min-w-[28px] rounded-[7px]"
+                              >
+                                <ArrowDown size={13} strokeWidth={2} aria-hidden="true" />
+                              </IconButton>
+                            </div>
+                          </div>
                         )}
+
+                        {canEdit && !isReordering && (
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() =>
+                              setSelectedIds((prev) =>
+                                prev.includes(q.id)
+                                  ? prev.filter((id) => id !== q.id)
+                                  : [...prev, q.id],
+                              )
+                            }
+                            aria-label={`Pilih soal ${numberOnList}`}
+                            className="h-4 w-4 cursor-pointer rounded accent-[var(--forest)]"
+                          />
+                        )}
+
                         <span className="tabular-nums rounded-full border border-[var(--line)] bg-[var(--surface)] px-2.5 py-0.5 text-xs font-bold text-[var(--forest)]">
                           #{numberOnList} · {TYPE_LABEL[q.type]}
                         </span>
-                        <ContentStatusChip status={q.status} />
+                        <ContentStatusChip status={qStatus} />
                         {q.tags.map((tag) => (
                           <span
                             key={tag}
@@ -432,73 +640,84 @@ export function QuizQuestionsManager({
                         ))}
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setEditingQuestion(q)}
-                          className="inline-flex min-h-[38px] items-center gap-1 rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--forest-soft)]"
+                      {!isReordering && (
+                        <div
+                          className={
+                            canEdit
+                              ? 'inline-grid shrink-0 grid-cols-4 items-center gap-1.5'
+                              : 'inline-flex shrink-0 items-center'
+                          }
                         >
-                          <Pencil size={13} strokeWidth={1.8} aria-hidden="true" />
-                          <span>{canEdit ? 'Sunting' : 'Detail'}</span>
-                        </button>
+                          <IconButton
+                            size="xs"
+                            variant="secondary"
+                            label={
+                              canEdit
+                                ? `Sunting soal ${numberOnList}`
+                                : `Detail soal ${numberOnList}`
+                            }
+                            onClick={() => setEditingQuestion(q)}
+                          >
+                            {canEdit ? (
+                              <Pencil size={14} strokeWidth={1.8} aria-hidden="true" />
+                            ) : (
+                              <Eye size={14} strokeWidth={1.8} aria-hidden="true" />
+                            )}
+                          </IconButton>
 
-                        {canEdit && (
-                          <>
-                            {q.status === 'draft' && (
-                              <button
-                                type="button"
-                                disabled={isPending}
-                                onClick={() => handleStatus(q.id, 'verified')}
-                                className="inline-flex min-h-[38px] items-center gap-1 rounded-[10px] border border-[var(--forest)] bg-[var(--surface)] px-2.5 text-xs font-semibold text-[var(--forest)]"
+                          {canEdit && (
+                            <>
+                              {qStatus === 'published' ? (
+                                <IconButton
+                                  size="xs"
+                                  variant="secondary"
+                                  label={`Sembunyikan soal ${numberOnList} ke Konsep`}
+                                  loading={pendingActionKey === `q-status:${q.id}:draft`}
+                                  disabled={
+                                    rowBusy && pendingActionKey !== `q-status:${q.id}:draft`
+                                  }
+                                  onClick={() => handleStatus(q.id, 'draft')}
+                                >
+                                  <EyeOff size={14} strokeWidth={1.85} aria-hidden="true" />
+                                </IconButton>
+                              ) : (
+                                <IconButton
+                                  size="xs"
+                                  variant="primary"
+                                  label={`Aktifkan (terbitkan) soal ${numberOnList}`}
+                                  loading={pendingActionKey === `q-status:${q.id}:published`}
+                                  disabled={
+                                    rowBusy && pendingActionKey !== `q-status:${q.id}:published`
+                                  }
+                                  onClick={() => handleStatus(q.id, 'published')}
+                                >
+                                  <Globe size={14} strokeWidth={1.85} aria-hidden="true" />
+                                </IconButton>
+                              )}
+
+                              <IconButton
+                                size="xs"
+                                variant="secondary"
+                                label={`Duplikasi soal ${numberOnList}`}
+                                loading={pendingActionKey === `q-dup:${q.id}`}
+                                disabled={rowBusy && pendingActionKey !== `q-dup:${q.id}`}
+                                onClick={() => handleDuplicate(q.id)}
                               >
-                                <CheckCircle2 size={13} strokeWidth={1.8} aria-hidden="true" />
-                                <span>Periksa</span>
-                              </button>
-                            )}
-                            {q.status === 'verified' && (
-                              <button
-                                type="button"
-                                disabled={isPending}
-                                onClick={() => handleStatus(q.id, 'published')}
-                                className="inline-flex min-h-[38px] items-center gap-1 rounded-[10px] bg-[var(--forest)] px-2.5 text-xs font-semibold text-[var(--on-forest)]"
+                                <Copy size={14} strokeWidth={1.8} aria-hidden="true" />
+                              </IconButton>
+                              <IconButton
+                                size="xs"
+                                variant="danger"
+                                label={`Hapus soal ${numberOnList}`}
+                                disabled={rowBusy}
+                                onClick={() => setQuestionToDelete(q)}
                               >
-                                <Globe size={13} strokeWidth={1.8} aria-hidden="true" />
-                                <span>Terbitkan</span>
-                              </button>
-                            )}
-                            {q.status !== 'draft' && (
-                              <button
-                                type="button"
-                                disabled={isPending}
-                                onClick={() => handleStatus(q.id, 'draft')}
-                                aria-label={`Kembalikan soal ${numberOnList} ke Konsep`}
-                                className="inline-flex min-h-[38px] items-center gap-1 rounded-[10px] border border-[var(--line)] bg-[var(--surface)] px-2.5 text-xs font-semibold text-[var(--ink-muted)]"
-                              >
-                                <RotateCcw size={13} strokeWidth={1.8} aria-hidden="true" />
-                                <span>Ke Konsep</span>
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              disabled={isPending}
-                              onClick={() => handleDuplicate(q.id)}
-                              aria-label={`Duplikasi soal ${numberOnList}`}
-                              className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-[10px] border border-[var(--line)] bg-[var(--surface)]"
-                            >
-                              <Copy size={14} strokeWidth={1.8} aria-hidden="true" />
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isPending}
-                              onClick={() => setQuestionToDelete(q)}
-                              aria-label={`Hapus soal ${numberOnList}`}
-                              className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-[10px] border border-[var(--bad)]/40 bg-[var(--bad-soft)] text-[var(--bad)]"
-                            >
-                              <Trash2 size={14} strokeWidth={1.8} aria-hidden="true" />
-                            </button>
-                          </>
-                        )}
-                      </div>
+                                <Trash2 size={14} strokeWidth={1.8} aria-hidden="true" />
+                              </IconButton>
+                            </>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     <div className="rounded-[12px] border border-[var(--line)] bg-[var(--surface)] p-3.5">
@@ -514,24 +733,24 @@ export function QuizQuestionsManager({
                     Hal {safePage} / {totalPages} ({filteredQuestions.length} soal)
                   </span>
                   <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
+                    <IconButton
+                      size="xs"
+                      variant="secondary"
+                      label="Halaman soal sebelumnya"
                       disabled={safePage <= 1}
                       onClick={() => setPage((p) => Math.max(1, p - 1))}
-                      aria-label="Halaman soal sebelumnya"
-                      className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-[9px] border border-[var(--line)] bg-[var(--surface)] disabled:opacity-40"
                     >
                       <ChevronLeft size={15} aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
+                    </IconButton>
+                    <IconButton
+                      size="xs"
+                      variant="secondary"
+                      label="Halaman soal berikutnya"
                       disabled={safePage >= totalPages}
                       onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                      aria-label="Halaman soal berikutnya"
-                      className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-[9px] border border-[var(--line)] bg-[var(--surface)] disabled:opacity-40"
                     >
                       <ChevronRight size={15} aria-hidden="true" />
-                    </button>
+                    </IconButton>
                   </div>
                 </div>
               )}
@@ -546,9 +765,19 @@ export function QuizQuestionsManager({
         description="Soal beserta opsi dan pembahasannya akan dihapus dari bank latihan."
         confirmLabel="Hapus soal"
         destructive={true}
-        loading={isPending}
         onConfirm={handleConfirmDelete}
         onCancel={() => setQuestionToDelete(null)}
+      />
+
+      <ConfirmDialog
+        open={confirmCancelReorder}
+        title="Batalkan perubahan urutan?"
+        description="Perubahan urutan soal belum disimpan dan akan dikembalikan ke posisi semula."
+        confirmLabel="Batalkan perubahan"
+        cancelLabel="Lanjut mengurutkan"
+        destructive={true}
+        onConfirm={exitReorderMode}
+        onCancel={() => setConfirmCancelReorder(false)}
       />
     </div>
   );

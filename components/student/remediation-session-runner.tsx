@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
-import { motion, useReducedMotion } from 'framer-motion';
+import { m, useReducedMotion } from 'framer-motion';
 import {
   ArrowRight,
   Calculator,
@@ -61,6 +61,9 @@ export function RemediationSessionRunner({
   const shouldReduceMotion = useReducedMotion();
 
   const [session, setSession] = useState<SafeRemediationSessionState>(initialSession);
+  const [initialQuestionId] = useState<string | null>(
+    () => initialSession.questions[initialSession.currentIndex]?.id ?? null,
+  );
   const [currentIndex, setCurrentIndex] = useState<number>(initialSession.currentIndex);
   const [summary, setSummary] = useState<RemediationSummaryPayload | null>(initialSession.summary);
 
@@ -135,7 +138,6 @@ export function RemediationSessionRunner({
   const handleCheck = useCallback(() => {
     if (!currentQuestion || isLocked || !canSubmit || isChecking) return;
     setErrorMsg(null);
-    setActiveFieldIdx(null);
 
     let response: StudentResponse;
     if (currentQuestion.type === 'mcq') {
@@ -161,6 +163,7 @@ export function RemediationSessionRunner({
         return;
       }
 
+      setActiveFieldIdx(null);
       const feedback = res.data;
       setSession((prev) => ({
         ...prev,
@@ -334,6 +337,25 @@ export function RemediationSessionRunner({
     }
   }
 
+  function handleNextField() {
+    if (!currentQuestion || currentQuestion.type !== 'short_answer') return;
+    const total = currentQuestion.fields.length;
+    if (total <= 1) return;
+    const startIdx = activeFieldIdx ?? 0;
+    let nextIdx = (startIdx + 1) % total;
+    for (let offset = 1; offset < total; offset++) {
+      const candidate = (startIdx + offset) % total;
+      if ((shortValues[candidate] ?? '').trim().length === 0) {
+        nextIdx = candidate;
+        break;
+      }
+    }
+    handleFocusShortField(nextIdx);
+    requestAnimationFrame(() => {
+      shortInputRefs.current[nextIdx]?.focus();
+    });
+  }
+
   function toggleComplexOption(optionId: string) {
     if (isLocked) return;
     setSelectedComplex((prev) =>
@@ -501,18 +523,32 @@ export function RemediationSessionRunner({
                         </div>
 
                         <div className="grid grid-cols-1 gap-2 rounded-[10px] border border-[var(--line)] bg-[var(--surface)] p-3 text-sm sm:grid-cols-2">
-                          <p className="text-[var(--ink)]">
+                          <div className="text-[var(--ink)]">
                             <span className="font-semibold text-[var(--bad)]">
                               {APP_COPY.session.yourAnswerLabel}{' '}
                             </span>
-                            <span>{item.yourAnswerText}</span>
-                          </p>
-                          <p className="text-[var(--ink)]">
+                            {item.yourAnswerNodes.length > 0 ? (
+                              <InlineNodesRenderer
+                                nodes={item.yourAnswerNodes}
+                                keyPrefix={`rem-your-${item.questionId}`}
+                              />
+                            ) : (
+                              <span>{item.yourAnswerText}</span>
+                            )}
+                          </div>
+                          <div className="text-[var(--ink)]">
                             <span className="font-semibold text-[var(--ok)]">
                               {APP_COPY.session.correctAnswerLabel}{' '}
                             </span>
-                            <span>{item.correctAnswerText}</span>
-                          </p>
+                            {item.correctAnswerNodes.length > 0 ? (
+                              <InlineNodesRenderer
+                                nodes={item.correctAnswerNodes}
+                                keyPrefix={`rem-ok-${item.questionId}`}
+                              />
+                            ) : (
+                              <span>{item.correctAnswerText}</span>
+                            )}
+                          </div>
                         </div>
 
                         {expanded && item.explanation && (
@@ -534,22 +570,23 @@ export function RemediationSessionRunner({
 
   if (!currentQuestion) {
     return (
-      <div className="mx-auto max-w-[720px] p-6">
+      <main id="konten-utama" className="mx-auto max-w-[720px] p-6">
         <StatusBanner tone="bad">Soal latihan remedial tidak dapat dimuat.</StatusBanner>
-      </div>
+      </main>
     );
   }
 
   const progressCount = session.questions.filter((q) => q.answered !== null).length;
   const progressPct = Math.round((progressCount / Math.max(1, session.totalQuestions)) * 100);
   const isLastQuestion = currentIndex >= session.totalQuestions - 1;
+  const isInitialQuestion = currentQuestion.id === initialQuestionId;
   const levelMeta = MASTERY_LEVEL_META[currentQuestion.level];
 
   return (
     <div
       className={[
         'min-h-dvh bg-[var(--paper)]',
-        isMathKeypadOpen ? 'pb-[400px]' : answeredRecord ? 'pb-[260px]' : 'pb-28',
+        isMathKeypadOpen ? 'pb-[440px]' : answeredRecord ? 'pb-[260px]' : 'pb-28',
       ].join(' ')}
     >
       <header className="sticky top-0 z-20 border-b border-[var(--line)] bg-[var(--surface)]">
@@ -583,7 +620,7 @@ export function RemediationSessionRunner({
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-[720px] space-y-5 px-4 pt-5 sm:px-6">
+      <main id="konten-utama" className="mx-auto w-full max-w-[720px] space-y-5 px-4 pt-5 sm:px-6">
         {session.resumed && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-[var(--line)] bg-[var(--surface)] px-4 py-2.5 text-sm">
             <span className="text-[var(--ink-muted)]">{APP_COPY.session.resumedNotice}</span>
@@ -613,10 +650,10 @@ export function RemediationSessionRunner({
           </span>
         </div>
 
-        <motion.section
+        <m.section
           key={currentQuestion.id}
           aria-label={`Soal ${currentIndex + 1}`}
-          initial={shouldReduceMotion ? false : { opacity: 0, x: 14 }}
+          initial={shouldReduceMotion || isInitialQuestion ? false : { opacity: 0, x: 14 }}
           animate={{ opacity: 1, x: 0 }}
           transition={{ type: 'tween', duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
           className="space-y-5 rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-5 shadow-[var(--shadow-sm)] sm:p-7"
@@ -676,7 +713,7 @@ export function RemediationSessionRunner({
                     </span>
 
                     {answeredRecord && (isRightKey || isSelected) && (
-                      <motion.span
+                      <m.span
                         initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.82 }}
                         animate={
                           shouldReduceMotion
@@ -713,7 +750,7 @@ export function RemediationSessionRunner({
                             </span>
                           </>
                         )}
-                      </motion.span>
+                      </m.span>
                     )}
                   </button>
                 );
@@ -784,7 +821,7 @@ export function RemediationSessionRunner({
                       </span>
 
                       {answeredRecord && (isRightKey || isSelected) && (
-                        <motion.span
+                        <m.span
                           initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.82 }}
                           animate={
                             shouldReduceMotion
@@ -821,7 +858,7 @@ export function RemediationSessionRunner({
                               </span>
                             </>
                           )}
-                        </motion.span>
+                        </m.span>
                       )}
                     </button>
                   );
@@ -834,7 +871,8 @@ export function RemediationSessionRunner({
             <div className="space-y-4">
               {currentQuestion.fields.length > 0 &&
                 currentQuestion.fields.some((f) => f.answerType !== 'text') &&
-                !isLocked && (
+                !isLocked &&
+                !isMathKeypadOpen && (
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-medium text-[var(--ink-muted)]">
                       Isi setiap kotak secara berurutan.
@@ -965,7 +1003,7 @@ export function RemediationSessionRunner({
               </div>
             </div>
           )}
-        </motion.section>
+        </m.section>
       </main>
 
       {isMathKeypadOpen && activeFieldSpec && activeFieldSpec.answerType !== 'text' && (
@@ -974,6 +1012,8 @@ export function RemediationSessionRunner({
           fieldLabel={activeFieldSpec.label}
           canSubmit={canSubmit}
           submitting={isChecking}
+          hasNextField={currentQuestion.fields.length > 1 && activeFieldIdx !== null}
+          onNextField={handleNextField}
           onAction={handleKeypadAction}
           onSubmit={handleCheck}
           onSwitchToSystemKeyboard={() => {
@@ -1006,6 +1046,7 @@ export function RemediationSessionRunner({
 
       {answeredRecord && (
         <FeedbackSheet
+          key={currentQuestion.id}
           questionIndex={currentIndex}
           outcome={answeredRecord.outcome}
           optionFeedback={answeredRecord.optionFeedback}

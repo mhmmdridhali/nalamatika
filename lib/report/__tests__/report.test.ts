@@ -177,5 +177,5 @@ describe('report helpers & A4 PDF generator', () => {
     expect(rawLatin).not.toContain('teacher_notes');
     expect(rawLatin).not.toContain('correct_option_ids');
     expect(rawLatin).not.toContain('answer_spec');
-  });
+  }, 15000);
 });

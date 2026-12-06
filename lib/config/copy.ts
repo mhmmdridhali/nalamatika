@@ -114,6 +114,7 @@ export const APP_COPY = {
     actions: {
       verify: 'Tandai sudah diperiksa',
       publish: 'Terbitkan',
+      verifyAndPublish: 'Periksa & Terbitkan',
       revertDraft: 'Kembalikan ke konsep',
       duplicate: 'Duplikasi',
       delete: 'Hapus',
@@ -122,12 +123,31 @@ export const APP_COPY = {
     },
     publishDialogTitle: 'Terbitkan bab ini sekarang?',
     publishDialogDescription:
-      'Bab berstatus Terbit dapat langsung dilihat oleh siswa terdaftar (dan tamu publik bila Bab terbuka aktif).',
+      'Bab berstatus Terbit dapat langsung dipelajari siswa sesuai pengaturannya (Privat untuk siswa Anda, atau Publik untuk semua siswa).',
     deleteUnitTitle: 'Hapus bab beserta seluruh aktivitasnya?',
     deleteUnitDescription:
       'Tindakan ini menghapus bab, aktivitas, dan soal di dalamnya secara permanen.',
     deleteActivityTitle: 'Hapus aktivitas ini?',
     deleteActivityDescription: 'Aktivitas dan seluruh blok materinya akan dihapus dari bab.',
+    visibility: {
+      privateLabel: 'Privat',
+      publicLabel: 'Publik',
+      publicCatalogLabel: 'Publik · Katalog',
+      privateDescription: 'Hanya dapat dilihat Anda, siswa bimbingan Anda, dan pengelola sistem.',
+      publicDescription: 'Dapat dilihat & diduplikasi guru lain, serta dipelajari semua siswa.',
+      showInPublicCatalogLabel: 'Tampilkan di katalog terbuka (dapat dibaca tamu tanpa akun)',
+      createdByPrefix: 'Dibuat oleh',
+      systemCreatorFallback: 'Tim Nalamatika',
+      ownershipFilters: {
+        all: 'Semua bab',
+        mine: 'Milik saya',
+        publicOthers: 'Publik lainnya',
+      },
+      otherTeacherReadOnlyTitle: 'Bab Publik milik guru lain (mode baca saja)',
+      otherTeacherReadOnlyDescription:
+        'Anda dapat membaca materi dan soalnya atau menggandakannya menjadi bab Privat milik Anda untuk disunting bebas.',
+      duplicateToMineAction: 'Duplikasi ke Bab Saya',
+    },
   },
   auth: {
     titleSignIn: 'Masuk ke Nalamatika',
@@ -477,9 +497,9 @@ export const APP_COPY = {
     studentsPageTitle: 'Manajemen siswa',
     studentsPageSubtitle:
       'Pantau akun siswa lintas guru, pindahkan pembimbing, atau proses penghapusan data.',
-    contentPageTitle: 'Pantauan konten kurikulum',
+    contentPageTitle: 'Pantauan & kelola konten kurikulum',
     contentPageSubtitle:
-      'Periksa daftar bab, pembuat dan pemeriksa materi, komposisi soal, serta moderasi darurat bila diperlukan.',
+      'Kelola seluruh bab, buat atau sunting materi di editor, serta lakukan moderasi dan penghapusan bila diperlukan.',
     addTeacherTitle: 'Tambah guru',
     tabPromote: 'Promosikan akun terdaftar',
     tabCreate: 'Buat akun guru baru',

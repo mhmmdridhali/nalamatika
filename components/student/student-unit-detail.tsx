@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import {
   ArrowLeft,
   ArrowRight,
@@ -61,12 +61,16 @@ function getKindLabel(kind: ActivityKind, level: MasteryLevelCode | null): strin
 export interface StudentUnitDetailContentProps {
   unit: StudentUnitDetail;
   inDrawer?: boolean;
+  activeActivityId?: string;
+  onSelectActivity?: () => void;
   onSelectUnitCode?: (code: string) => void;
 }
 
 export function StudentUnitDetailContent({
   unit,
   inDrawer = false,
+  activeActivityId,
+  onSelectActivity,
   onSelectUnitCode,
 }: StudentUnitDetailContentProps) {
   const [activeTab, setActiveTab] = useState<'steps' | 'info'>('steps');
@@ -232,6 +236,12 @@ export function StudentUnitDetailContent({
                           </span>
                         )}
 
+                        {activeActivityId === step.id && (
+                          <span className="inline-flex items-center rounded-full border border-[var(--forest)]/40 bg-[var(--forest-soft)] px-2 py-0.5 font-bold text-[var(--forest)]">
+                            Sedang dibuka
+                          </span>
+                        )}
+
                         {!step.locked && step.unlockedByTeacher && (
                           <span className="inline-flex items-center gap-1 rounded-full border border-[var(--forest)] bg-[var(--forest-soft)] px-2 py-0.5 font-semibold text-[var(--forest)]">
                             <Unlock size={10} strokeWidth={2} aria-hidden="true" />
@@ -269,6 +279,7 @@ export function StudentUnitDetailContent({
                           <Link
                             href={href}
                             prefetch={false}
+                            onClick={() => onSelectActivity?.()}
                             aria-label={`${actionLabel}: ${step.title}`}
                             title={actionLabel}
                             className={[
@@ -294,6 +305,7 @@ export function StudentUnitDetailContent({
                           <Link
                             href={href}
                             prefetch={false}
+                            onClick={() => onSelectActivity?.()}
                             className={[
                               'hidden min-h-[44px] items-center justify-center gap-1.5 rounded-[12px] px-4 py-2 text-sm font-semibold transition-[transform,filter,background-color] duration-120 active:translate-y-[1px] sm:inline-flex',
                               isPrimaryAction
@@ -493,7 +505,7 @@ export function StudentUnitDetailContent({
                   ].join(' ')}
                 >
                   {active && (
-                    <motion.span
+                    <m.span
                       layoutId="drawer-unit-tab-pill"
                       transition={{ type: 'spring', stiffness: 420, damping: 32 }}
                       className="absolute inset-0 rounded-[9px] bg-[var(--forest)]"

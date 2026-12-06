@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { AnimatePresence, m, useReducedMotion } from 'framer-motion';
 import {
   AlertTriangle,
   ArrowRight,
@@ -15,10 +15,11 @@ import {
   Sparkles,
   Upload,
   Wand2,
+  X,
   XCircle,
 } from 'lucide-react';
 import { NalaMascot } from '@/components/brand/nala-mascot';
-import { Button } from '@/components/ui/button';
+import { Button, IconButton } from '@/components/ui/button';
 import { StatusBanner } from '@/components/ui/status-banner';
 import { useToast } from '@/components/ui/toast-provider';
 import type {
@@ -81,7 +82,9 @@ export function ContentImportPanel({
   const [activeTab, setActiveTab] = useState<ImportModeTab>('excel');
 
   // State tab Unggah Excel (.xlsx)
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [isValidating, setIsValidating] = useState(false);
   const [isCommitting, setIsCommitting] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
@@ -362,7 +365,7 @@ export function ContentImportPanel({
               ].join(' ')}
             >
               {selected && (
-                <motion.span
+                <m.span
                   layoutId="teacher-import-tabs"
                   transition={{ type: 'spring', stiffness: 420, damping: 32 }}
                   aria-hidden="true"
@@ -409,29 +412,96 @@ export function ContentImportPanel({
               </a>
             </div>
 
-            <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-[14px] border-2 border-dashed border-[var(--line-strong)] bg-[var(--surface)] px-5 py-6 text-center transition-colors hover:border-[var(--forest)] hover:bg-[var(--forest-soft)]/30">
-              <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[var(--forest-soft)] text-[var(--forest)]">
-                <Upload size={18} strokeWidth={1.85} aria-hidden="true" />
-              </span>
-              <span className="text-sm font-bold text-[var(--ink)]">
-                {selectedFile ? selectedFile.name : 'Pilih atau jatuhkan berkas .xlsx di sini'}
-              </span>
-              <span className="text-xs text-[var(--ink-muted)]">
-                Format Excel (.xlsx) maksimal 4 MB. Belum ada data yang ditulis sebelum divalidasi.
-              </span>
-              <input
-                type="file"
-                accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                disabled={!canEdit}
-                onChange={(e) => {
-                  setSelectedFile(e.target.files?.[0] ?? null);
+            <div className="space-y-2">
+              <label
+                onDragEnter={(e) => {
+                  if (!canEdit) return;
+                  e.preventDefault();
+                  setIsDraggingFile(true);
+                }}
+                onDragOver={(e) => {
+                  if (!canEdit) return;
+                  e.preventDefault();
+                  if (!isDraggingFile) setIsDraggingFile(true);
+                }}
+                onDragLeave={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                    setIsDraggingFile(false);
+                  }
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setIsDraggingFile(false);
+                  if (!canEdit) return;
+                  const dropped = e.dataTransfer.files?.[0] ?? null;
+                  if (!dropped) return;
+                  const lowerName = dropped.name.toLowerCase();
+                  if (!lowerName.endsWith('.xlsx')) {
+                    setErrorText('Mohon jatuhkan berkas berformat Excel (.xlsx).');
+                    return;
+                  }
+                  setSelectedFile(dropped);
                   setValidation(null);
                   setErrorText(null);
                   setCommitSuccess(null);
                 }}
-                className="sr-only"
-              />
-            </label>
+                className={[
+                  'flex flex-col items-center justify-center gap-2 rounded-[14px] border-2 border-dashed px-5 py-6 text-center transition-colors focus-within:border-[var(--forest)] focus-within:ring-2 focus-within:ring-[var(--forest)]/30',
+                  canEdit ? 'cursor-pointer' : 'cursor-not-allowed opacity-70',
+                  isDraggingFile
+                    ? 'border-[var(--forest)] bg-[var(--forest-soft)]/50'
+                    : 'border-[var(--line-strong)] bg-[var(--surface)] hover:border-[var(--forest)] hover:bg-[var(--forest-soft)]/30',
+                ].join(' ')}
+              >
+                <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[var(--forest-soft)] text-[var(--forest)]">
+                  <Upload size={18} strokeWidth={1.85} aria-hidden="true" />
+                </span>
+                <span className="text-sm font-bold text-[var(--ink)]">
+                  {selectedFile ? selectedFile.name : 'Pilih atau jatuhkan berkas .xlsx di sini'}
+                </span>
+                <span className="text-xs text-[var(--ink-muted)]">
+                  Format Excel (.xlsx) maksimal 4 MB. Belum ada data yang ditulis sebelum
+                  divalidasi.
+                </span>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                  disabled={!canEdit}
+                  onChange={(e) => {
+                    setSelectedFile(e.target.files?.[0] ?? null);
+                    setValidation(null);
+                    setErrorText(null);
+                    setCommitSuccess(null);
+                  }}
+                  className="sr-only"
+                />
+              </label>
+
+              {selectedFile && (
+                <div className="flex items-center justify-between gap-2 rounded-[11px] border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs">
+                  <span className="truncate font-semibold text-[var(--ink)]">
+                    Berkas dipilih: {selectedFile.name}
+                  </span>
+                  <IconButton
+                    size="xs"
+                    variant="secondary"
+                    label="Hapus berkas terpilih"
+                    onClick={() => {
+                      setSelectedFile(null);
+                      setValidation(null);
+                      setErrorText(null);
+                      setCommitSuccess(null);
+                      if (fileInputRef.current) {
+                        fileInputRef.current.value = '';
+                      }
+                    }}
+                  >
+                    <X size={14} strokeWidth={1.9} aria-hidden="true" />
+                  </IconButton>
+                </div>
+              )}
+            </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2">
               <button
@@ -446,8 +516,7 @@ export function ContentImportPanel({
               <Button
                 type="button"
                 variant="primary"
-                size="sm"
-                className="!min-h-[38px] !px-4 !text-xs sm:!text-sm"
+                size="xs"
                 disabled={!canEdit || !selectedFile}
                 loading={isValidating}
                 loadingText="Memeriksa..."
@@ -477,8 +546,7 @@ export function ContentImportPanel({
                 <Button
                   type="button"
                   variant="primary"
-                  size="sm"
-                  className="!min-h-[38px] !px-4 !text-xs sm:!text-sm"
+                  size="xs"
                   disabled={!canEdit || !validation.ok}
                   loading={isCommitting}
                   loadingText="Menyimpan..."
@@ -568,7 +636,7 @@ export function ContentImportPanel({
               <button
                 type="button"
                 onClick={handleRestartInterview}
-                className="inline-flex h-8 items-center gap-1.5 rounded-[9px] border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 text-xs font-semibold text-[var(--ink-muted)] transition-colors hover:bg-[var(--surface-soft)] hover:text-[var(--ink)]"
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[9px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--ink-muted)] transition-colors hover:bg-[var(--surface-soft)] hover:text-[var(--ink)]"
               >
                 <RotateCcw size={13} strokeWidth={1.85} aria-hidden="true" />
                 <span>Ulangi</span>
@@ -580,7 +648,7 @@ export function ContentImportPanel({
           <div className="space-y-4 bg-[var(--surface-soft)]/50 p-4">
             <AnimatePresence initial={false}>
               {/* GILIRAN 1: Tujuan */}
-              <motion.div key="turn-1" {...bubbleMotion} className="space-y-2.5">
+              <m.div key="turn-1" {...bubbleMotion} className="space-y-2.5">
                 <div className="flex items-start gap-2.5">
                   <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--forest-soft)] text-[var(--forest)]">
                     <Sparkles size={14} strokeWidth={1.9} aria-hidden="true" />
@@ -592,7 +660,7 @@ export function ContentImportPanel({
                 </div>
 
                 {aiGoal === null ? (
-                  <div className="grid grid-cols-1 gap-2 pl-9 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:pl-9">
                     <button
                       type="button"
                       onClick={() => {
@@ -630,9 +698,9 @@ export function ContentImportPanel({
                     <button
                       type="button"
                       onClick={() => rewindTo('goal')}
-                      className="inline-flex h-7 items-center gap-1 rounded-[8px] px-2 text-[11px] font-semibold text-[var(--ink-muted)] hover:bg-[var(--surface)] hover:text-[var(--ink)]"
+                      className="inline-flex min-h-[36px] items-center gap-1 rounded-[9px] px-2.5 text-xs font-semibold text-[var(--ink-muted)] hover:bg-[var(--surface)] hover:text-[var(--ink)]"
                     >
-                      <Pencil size={11} strokeWidth={1.85} aria-hidden="true" />
+                      <Pencil size={12} strokeWidth={1.85} aria-hidden="true" />
                       <span>Ubah</span>
                     </button>
                     <div className="max-w-[82%] rounded-[15px] rounded-tr-[4px] bg-[var(--forest)] px-3.5 py-2 text-xs font-semibold text-[var(--on-forest)] sm:text-sm">
@@ -640,11 +708,11 @@ export function ContentImportPanel({
                     </div>
                   </div>
                 )}
-              </motion.div>
+              </m.div>
 
               {/* GILIRAN 2 (Khusus Jalur Konversi): Sumber Berkas */}
               {showTurn2Source && (
-                <motion.div key="turn-2" {...bubbleMotion} className="space-y-2.5">
+                <m.div key="turn-2" {...bubbleMotion} className="space-y-2.5">
                   <div className="flex items-start gap-2.5">
                     <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--forest-soft)] text-[var(--forest)]">
                       <Sparkles size={14} strokeWidth={1.9} aria-hidden="true" />
@@ -655,7 +723,7 @@ export function ContentImportPanel({
                   </div>
 
                   {rawSourceKind === null ? (
-                    <div className="flex flex-wrap gap-2 pl-9">
+                    <div className="flex flex-wrap gap-2 sm:pl-9">
                       {(
                         [
                           { value: 'word_pdf', label: SOURCE_LABELS.word_pdf },
@@ -681,9 +749,9 @@ export function ContentImportPanel({
                       <button
                         type="button"
                         onClick={() => rewindTo('source')}
-                        className="inline-flex h-7 items-center gap-1 rounded-[8px] px-2 text-[11px] font-semibold text-[var(--ink-muted)] hover:bg-[var(--surface)] hover:text-[var(--ink)]"
+                        className="inline-flex min-h-[36px] items-center gap-1 rounded-[9px] px-2.5 text-xs font-semibold text-[var(--ink-muted)] hover:bg-[var(--surface)] hover:text-[var(--ink)]"
                       >
-                        <Pencil size={11} strokeWidth={1.85} aria-hidden="true" />
+                        <Pencil size={12} strokeWidth={1.85} aria-hidden="true" />
                         <span>Ubah</span>
                       </button>
                       <div className="max-w-[82%] rounded-[15px] rounded-tr-[4px] bg-[var(--forest)] px-3.5 py-2 text-xs font-semibold text-[var(--on-forest)] sm:text-sm">
@@ -691,12 +759,12 @@ export function ContentImportPanel({
                       </div>
                     </div>
                   )}
-                </motion.div>
+                </m.div>
               )}
 
               {/* GILIRAN 3: Bab & Materi */}
               {showTurn3Unit && (
-                <motion.div key="turn-3" {...bubbleMotion} className="space-y-2.5">
+                <m.div key="turn-3" {...bubbleMotion} className="space-y-2.5">
                   <div className="flex items-start gap-2.5">
                     <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--forest-soft)] text-[var(--forest)]">
                       <Sparkles size={14} strokeWidth={1.9} aria-hidden="true" />
@@ -708,7 +776,7 @@ export function ContentImportPanel({
                   </div>
 
                   {!unitConfirmed ? (
-                    <div className="ml-9 space-y-3 rounded-[14px] border border-[var(--line-strong)] bg-[var(--surface)] p-3.5">
+                    <div className="space-y-3 rounded-[14px] border border-[var(--line-strong)] bg-[var(--surface)] p-3.5 sm:ml-9">
                       {units.length > 0 && (
                         <div className="inline-flex rounded-[9px] border border-[var(--line)] bg-[var(--surface-soft)] p-0.5 text-xs">
                           <button
@@ -750,7 +818,7 @@ export function ContentImportPanel({
                             id="ai-unit-select"
                             value={selectedUnitId}
                             onChange={(e) => setSelectedUnitId(e.target.value)}
-                            className="min-h-[38px] w-full rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs font-medium text-[var(--ink)] sm:text-sm"
+                            className="min-h-[40px] w-full rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-base font-medium text-[var(--ink)] sm:text-sm"
                           >
                             {units.map((u) => (
                               <option key={u.id} value={u.id}>
@@ -773,7 +841,7 @@ export function ContentImportPanel({
                               type="text"
                               value={customUnitCode}
                               onChange={(e) => setCustomUnitCode(e.target.value)}
-                              className="min-h-[38px] w-full rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 text-sm text-[var(--ink)]"
+                              className="min-h-[40px] w-full rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 text-base text-[var(--ink)] sm:text-sm"
                             />
                           </div>
                           <div className="space-y-1">
@@ -789,7 +857,7 @@ export function ContentImportPanel({
                               onChange={(e) =>
                                 setCustomUnitGrade(Number(e.target.value) as 10 | 11 | 12)
                               }
-                              className="min-h-[38px] w-full rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 text-sm text-[var(--ink)]"
+                              className="min-h-[40px] w-full rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 text-base text-[var(--ink)] sm:text-sm"
                             >
                               <option value={10}>Kelas X</option>
                               <option value={11}>Kelas XI</option>
@@ -808,7 +876,7 @@ export function ContentImportPanel({
                               type="text"
                               value={customUnitTitle}
                               onChange={(e) => setCustomUnitTitle(e.target.value)}
-                              className="min-h-[38px] w-full rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-sm text-[var(--ink)]"
+                              className="min-h-[40px] w-full rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-base text-[var(--ink)] sm:text-sm"
                             />
                           </div>
                         </div>
@@ -843,9 +911,9 @@ export function ContentImportPanel({
                       <button
                         type="button"
                         onClick={() => rewindTo('unit')}
-                        className="inline-flex h-7 items-center gap-1 rounded-[8px] px-2 text-[11px] font-semibold text-[var(--ink-muted)] hover:bg-[var(--surface)] hover:text-[var(--ink)]"
+                        className="inline-flex min-h-[36px] items-center gap-1 rounded-[9px] px-2.5 text-xs font-semibold text-[var(--ink-muted)] hover:bg-[var(--surface)] hover:text-[var(--ink)]"
                       >
-                        <Pencil size={11} strokeWidth={1.85} aria-hidden="true" />
+                        <Pencil size={12} strokeWidth={1.85} aria-hidden="true" />
                         <span>Ubah</span>
                       </button>
                       <div className="max-w-[82%] rounded-[15px] rounded-tr-[4px] bg-[var(--forest)] px-3.5 py-2 text-xs font-semibold text-[var(--on-forest)] sm:text-sm">
@@ -854,12 +922,12 @@ export function ContentImportPanel({
                       </div>
                     </div>
                   )}
-                </motion.div>
+                </m.div>
               )}
 
               {/* GILIRAN 4: Level & Jumlah Soal */}
               {showTurn4Config && (
-                <motion.div key="turn-4" {...bubbleMotion} className="space-y-2.5">
+                <m.div key="turn-4" {...bubbleMotion} className="space-y-2.5">
                   <div className="flex items-start gap-2.5">
                     <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--forest-soft)] text-[var(--forest)]">
                       <Sparkles size={14} strokeWidth={1.9} aria-hidden="true" />
@@ -871,7 +939,7 @@ export function ContentImportPanel({
                   </div>
 
                   {!configConfirmed ? (
-                    <div className="ml-9 space-y-3.5 rounded-[14px] border border-[var(--line-strong)] bg-[var(--surface)] p-3.5">
+                    <div className="space-y-3.5 rounded-[14px] border border-[var(--line-strong)] bg-[var(--surface)] p-3.5 sm:ml-9">
                       <div className="space-y-1.5">
                         <span className="block text-xs font-semibold text-[var(--ink)]">
                           Level yang disiapkan (bisa pilih lebih dari satu)
@@ -933,7 +1001,7 @@ export function ContentImportPanel({
                                   Math.max(1, Math.min(20, Number(e.target.value) || 3)),
                                 )
                               }
-                              className="h-[34px] w-16 rounded-[9px] border border-[var(--line-strong)] bg-[var(--surface)] px-2 text-center text-xs font-semibold text-[var(--ink)]"
+                              className="h-[36px] w-16 rounded-[9px] border border-[var(--line-strong)] bg-[var(--surface)] px-2 text-center text-base font-semibold text-[var(--ink)] sm:text-sm"
                             />
                           </label>
                         </div>
@@ -976,7 +1044,7 @@ export function ContentImportPanel({
                           value={extraNote}
                           onChange={(e) => setExtraNote(e.target.value)}
                           placeholder="Contoh: Gunakan konteks kehidupan sehari-hari."
-                          className="min-h-[38px] w-full rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs text-[var(--ink)] sm:text-sm"
+                          className="min-h-[40px] w-full rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-base text-[var(--ink)] sm:text-sm"
                         />
                       </div>
 
@@ -999,9 +1067,9 @@ export function ContentImportPanel({
                       <button
                         type="button"
                         onClick={() => rewindTo('config')}
-                        className="inline-flex h-7 items-center gap-1 rounded-[8px] px-2 text-[11px] font-semibold text-[var(--ink-muted)] hover:bg-[var(--surface)] hover:text-[var(--ink)]"
+                        className="inline-flex min-h-[36px] items-center gap-1 rounded-[9px] px-2.5 text-xs font-semibold text-[var(--ink-muted)] hover:bg-[var(--surface)] hover:text-[var(--ink)]"
                       >
-                        <Pencil size={11} strokeWidth={1.85} aria-hidden="true" />
+                        <Pencil size={12} strokeWidth={1.85} aria-hidden="true" />
                         <span>Ubah</span>
                       </button>
                       <div className="max-w-[82%] rounded-[15px] rounded-tr-[4px] bg-[var(--forest)] px-3.5 py-2 text-xs font-semibold text-[var(--on-forest)] sm:text-sm">
@@ -1010,12 +1078,12 @@ export function ContentImportPanel({
                       </div>
                     </div>
                   )}
-                </motion.div>
+                </m.div>
               )}
 
               {/* GILIRAN 5: Hasil Prompt & Templat Excel */}
               {showTurn5Result && (
-                <motion.div key="turn-5" {...bubbleMotion} className="space-y-3">
+                <m.div key="turn-5" {...bubbleMotion} className="space-y-3">
                   <div className="flex items-start gap-2.5">
                     <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--ok-soft)] text-[var(--ok)]">
                       <CheckCircle2 size={15} strokeWidth={2} aria-hidden="true" />
@@ -1074,7 +1142,7 @@ export function ContentImportPanel({
                       </div>
                     </div>
                   </div>
-                </motion.div>
+                </m.div>
               )}
             </AnimatePresence>
             <div ref={chatEndRef} />

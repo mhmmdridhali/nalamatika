@@ -10,17 +10,19 @@ import {
   ExternalLink,
   FileSpreadsheet,
   HeartPulse,
-  Loader2,
   RefreshCw,
   Save,
   Sliders,
   User,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button, IconButton } from '@/components/ui/button';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
+import { SegmentedFilter } from '@/components/ui/segmented-filter';
+import { TextField } from '@/components/ui/text-field';
 import { useToast } from '@/components/ui/toast-provider';
 import { pingHeartbeatAction, updateSystemSettingsAction } from '@/lib/actions/admin-system';
 import { updateProfileNameAction } from '@/lib/actions/auth';
+import { formatAuditActionLabel, formatAuditEntityLabel } from '@/lib/admin/audit-labels';
 import { APP_COPY } from '@/lib/config/copy';
 import type {
   AdminSystemAuditEntry,
@@ -72,22 +74,30 @@ function CompactNumberField({
   onChange,
 }: CompactNumberFieldProps) {
   return (
-    <div className="space-y-1">
-      <label htmlFor={id} className="block text-xs font-semibold text-[var(--ink)]">
-        {label}
-      </label>
-      <input
-        id={id}
-        type="number"
-        min={min}
-        max={max}
-        value={String(value)}
-        onChange={(e) => onChange(e.target.value)}
-        className="tabular-nums min-h-[40px] w-full rounded-[11px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-sm font-semibold text-[var(--ink)] focus:border-[var(--forest)]"
-      />
-      {helperText && <p className="text-[11px] text-[var(--ink-muted)]">{helperText}</p>}
-    </div>
+    <TextField
+      id={id}
+      name={id}
+      type="number"
+      fieldSize="compact"
+      label={label}
+      helperText={helperText}
+      min={min}
+      max={max}
+      value={String(value)}
+      onChange={(e) => onChange(e.target.value)}
+      className="tabular-nums font-semibold"
+    />
   );
+}
+
+interface FormattedAuditRow extends AdminSystemAuditEntry {
+  actionLabel: string;
+  entityLabel: string;
+  formattedCreatedAt: string;
+}
+
+interface FormattedImportRow extends AdminSystemImportJob {
+  formattedCreatedAt: string;
 }
 
 export function AdminSystemConsole({
@@ -179,26 +189,46 @@ export function AdminSystemConsole({
     });
   }
 
+  const preparedAudit = useMemo<FormattedAuditRow[]>(
+    () =>
+      data.recentAudit.map((entry) => ({
+        ...entry,
+        actionLabel: formatAuditActionLabel(entry.action),
+        entityLabel: formatAuditEntityLabel(entry.entity),
+        formattedCreatedAt: formatDateTimeId(entry.createdAt, form.timezone),
+      })),
+    [data.recentAudit, form.timezone],
+  );
+
+  const preparedImports = useMemo<FormattedImportRow[]>(
+    () =>
+      data.recentImports.map((job) => ({
+        ...job,
+        formattedCreatedAt: formatDateTimeId(job.createdAt, form.timezone),
+      })),
+    [data.recentImports, form.timezone],
+  );
+
   const filteredAudit = useMemo(() => {
-    if (auditFilter === 'all') return data.recentAudit;
-    return data.recentAudit.filter((entry) => classifyAuditEntity(entry.entity) === auditFilter);
-  }, [data.recentAudit, auditFilter]);
+    if (auditFilter === 'all') return preparedAudit;
+    return preparedAudit.filter((entry) => classifyAuditEntity(entry.entity) === auditFilter);
+  }, [preparedAudit, auditFilter]);
 
   const filteredImports = useMemo(() => {
-    if (importFilter === 'all') return data.recentImports;
+    if (importFilter === 'all') return preparedImports;
     if (importFilter === 'failed') {
-      return data.recentImports.filter((job) => job.status === 'failed');
+      return preparedImports.filter((job) => job.status === 'failed');
     }
-    return data.recentImports.filter((job) => job.status !== 'failed');
-  }, [data.recentImports, importFilter]);
+    return preparedImports.filter((job) => job.status !== 'failed');
+  }, [preparedImports, importFilter]);
 
-  const auditColumns: DataTableColumn<AdminSystemAuditEntry>[] = useMemo(
+  const auditColumns: DataTableColumn<FormattedAuditRow>[] = useMemo(
     () => [
       {
         key: 'action',
         header: 'Aksi',
         sortable: true,
-        sortValue: (row) => row.action,
+        sortValue: (row) => row.actionLabel,
         cell: (row) => (
           <div className="flex items-center gap-2">
             <Activity
@@ -207,7 +237,7 @@ export function AdminSystemConsole({
               aria-hidden="true"
               className="shrink-0 text-[var(--forest)]"
             />
-            <span className="font-semibold text-[var(--ink)]">{row.action}</span>
+            <span className="font-semibold text-[var(--ink)]">{row.actionLabel}</span>
           </div>
         ),
       },
@@ -215,11 +245,11 @@ export function AdminSystemConsole({
         key: 'entity',
         header: 'Entitas',
         sortable: true,
-        sortValue: (row) => row.entity,
+        sortValue: (row) => row.entityLabel,
         cellClassName: 'whitespace-nowrap',
         cell: (row) => (
           <span className="inline-flex min-h-[28px] items-center rounded-full border border-[var(--line)] bg-[var(--surface-soft)] px-2.5 text-xs font-medium text-[var(--ink-muted)]">
-            {row.entity}
+            {row.entityLabel}
           </span>
         ),
       },
@@ -228,19 +258,20 @@ export function AdminSystemConsole({
         header: 'Waktu',
         align: 'right',
         sortable: true,
+        defaultSortDir: 'desc',
         sortValue: (row) => row.createdAt,
         cellClassName: 'whitespace-nowrap',
         cell: (row) => (
           <span className="tabular-nums text-xs text-[var(--ink-muted)]">
-            {formatDateTimeId(row.createdAt, form.timezone)}
+            {row.formattedCreatedAt}
           </span>
         ),
       },
     ],
-    [form.timezone],
+    [],
   );
 
-  const importColumns: DataTableColumn<AdminSystemImportJob>[] = useMemo(
+  const importColumns: DataTableColumn<FormattedImportRow>[] = useMemo(
     () => [
       {
         key: 'source',
@@ -309,16 +340,17 @@ export function AdminSystemConsole({
         header: 'Waktu',
         align: 'right',
         sortable: true,
+        defaultSortDir: 'desc',
         sortValue: (row) => row.createdAt,
         cellClassName: 'whitespace-nowrap',
         cell: (row) => (
           <span className="tabular-nums text-xs text-[var(--ink-muted)]">
-            {formatDateTimeId(row.createdAt, form.timezone)}
+            {row.formattedCreatedAt}
           </span>
         ),
       },
     ],
-    [form.timezone],
+    [],
   );
 
   return (
@@ -366,21 +398,18 @@ export function AdminSystemConsole({
             </span>
 
             <div className="flex items-center gap-1.5">
-              <button
+              <Button
                 type="button"
-                disabled={isPending}
+                variant="secondary"
+                size="xs"
+                loading={isPending}
                 onClick={handlePingHeartbeat}
                 title={APP_COPY.adminSystem.pingHeartbeatButton}
                 aria-label={APP_COPY.adminSystem.pingHeartbeatButton}
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[9px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--forest-soft)] disabled:opacity-50"
               >
-                {isPending ? (
-                  <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-                ) : (
-                  <RefreshCw size={14} strokeWidth={1.85} aria-hidden="true" />
-                )}
+                <RefreshCw size={14} strokeWidth={1.85} aria-hidden="true" />
                 <span>Perbarui</span>
-              </button>
+              </Button>
 
               <a
                 href="/api/health"
@@ -422,35 +451,30 @@ export function AdminSystemConsole({
             </span>
           </div>
 
-          <form
-            onSubmit={handleSaveAdminName}
-            className="flex min-h-[48px] items-center gap-2 rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface-soft)] py-1.5 pr-1.5 pl-3.5 transition-colors focus-within:border-[var(--forest)] focus-within:bg-[var(--surface)]"
-          >
-            <input
-              id="admin-display-name"
-              name="fullName"
-              type="text"
-              required
-              aria-label={APP_COPY.profile.nameLabel}
-              value={nameInput}
-              onChange={(e) => setNameInput(e.target.value)}
-              placeholder="Nama tampilan admin"
-              className="h-9 min-w-0 flex-1 bg-transparent text-sm font-medium text-[var(--ink)] outline-none placeholder:text-[var(--ink-muted)]"
-            />
+          <form onSubmit={handleSaveAdminName} className="flex items-end gap-2">
+            <div className="min-w-0 flex-1">
+              <TextField
+                id="admin-display-name"
+                name="fullName"
+                type="text"
+                required
+                fieldSize="compact"
+                label={APP_COPY.profile.nameLabel}
+                value={nameInput}
+                onChange={(e) => setNameInput(e.target.value)}
+                placeholder="Nama tampilan admin"
+              />
+            </div>
 
-            <button
+            <IconButton
               type="submit"
-              disabled={isSavingName}
-              title={APP_COPY.profile.saveName}
-              aria-label={APP_COPY.profile.saveName}
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] bg-[var(--forest)] text-[var(--on-forest)] transition-all hover:brightness-95 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-55"
+              size="sm"
+              variant="primary"
+              loading={isSavingName}
+              label={APP_COPY.profile.saveName}
             >
-              {isSavingName ? (
-                <Loader2 size={15} className="animate-spin" aria-hidden="true" />
-              ) : (
-                <Save size={15} strokeWidth={1.9} aria-hidden="true" />
-              )}
-            </button>
+              <Save size={15} strokeWidth={1.9} aria-hidden="true" />
+            </IconButton>
           </form>
         </section>
       </div>
@@ -482,8 +506,9 @@ export function AdminSystemConsole({
             <Button
               type="submit"
               variant="primary"
+              size="sm"
               loading={isPending}
-              className="hidden min-h-[38px] px-4 text-sm sm:inline-flex"
+              className="hidden sm:inline-flex"
             >
               <Save size={15} strokeWidth={1.85} aria-hidden="true" />
               <span>{APP_COPY.adminSystem.settingsSubmit}</span>
@@ -510,24 +535,17 @@ export function AdminSystemConsole({
               value={form.sessionSize}
               onChange={(raw) => updateNumber('sessionSize', raw)}
             />
-            <div className="space-y-1">
-              <label
-                htmlFor="setting-timezone"
-                className="block text-xs font-semibold text-[var(--ink)]"
-              >
-                Zona waktu hari belajar
-              </label>
-              <input
-                id="setting-timezone"
-                type="text"
-                value={form.timezone}
-                onChange={(e) => setForm((prev) => ({ ...prev, timezone: e.target.value }))}
-                className="min-h-[40px] w-full rounded-[11px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-sm font-semibold text-[var(--ink)] focus:border-[var(--forest)]"
-              />
-              <p className="text-[11px] text-[var(--ink-muted)]">
-                Format IANA, default Asia/Makassar.
-              </p>
-            </div>
+            <TextField
+              id="setting-timezone"
+              name="timezone"
+              type="text"
+              fieldSize="compact"
+              label="Zona waktu hari belajar"
+              helperText="Format IANA, default Asia/Makassar."
+              value={form.timezone}
+              onChange={(e) => setForm((prev) => ({ ...prev, timezone: e.target.value }))}
+              className="font-semibold"
+            />
           </div>
 
           {/* Grid 50/50 Simetris: Batas Kode Guru + Poin Belajar XP */}
@@ -614,12 +632,7 @@ export function AdminSystemConsole({
           </div>
 
           <div className="flex justify-end sm:hidden">
-            <Button
-              type="submit"
-              variant="primary"
-              loading={isPending}
-              className="min-h-[38px] w-full"
-            >
+            <Button type="submit" variant="primary" size="sm" fullWidth loading={isPending}>
               <Save size={15} strokeWidth={1.85} aria-hidden="true" />
               <span>{APP_COPY.adminSystem.settingsSubmit}</span>
             </Button>
@@ -650,15 +663,17 @@ export function AdminSystemConsole({
           <div
             role="tablist"
             aria-label="Pilih riwayat sistem"
-            className="inline-flex h-[38px] items-center gap-1 rounded-[12px] border border-[var(--line)] bg-[var(--surface-soft)] p-1"
+            className="inline-flex items-center gap-1 rounded-[12px] border border-[var(--line)] bg-[var(--surface-soft)] p-1"
           >
             <button
+              id="admin-system-tab-audit"
               type="button"
               role="tab"
               aria-selected={activeLogTab === 'audit'}
+              aria-controls="admin-system-panel-audit"
               onClick={() => setActiveLogTab('audit')}
               className={[
-                'h-[30px] rounded-[9px] px-3 text-xs font-semibold whitespace-nowrap transition-colors',
+                'min-h-[40px] rounded-[9px] px-3 text-xs font-semibold whitespace-nowrap transition-colors',
                 activeLogTab === 'audit'
                   ? 'bg-[var(--forest)] text-[var(--on-forest)] shadow-[var(--shadow-sm)]'
                   : 'text-[var(--ink-muted)] hover:text-[var(--ink)]',
@@ -667,12 +682,14 @@ export function AdminSystemConsole({
               Catatan audit ({data.recentAudit.length})
             </button>
             <button
+              id="admin-system-tab-imports"
               type="button"
               role="tab"
               aria-selected={activeLogTab === 'imports'}
+              aria-controls="admin-system-panel-imports"
               onClick={() => setActiveLogTab('imports')}
               className={[
-                'h-[30px] rounded-[9px] px-3 text-xs font-semibold whitespace-nowrap transition-colors',
+                'min-h-[40px] rounded-[9px] px-3 text-xs font-semibold whitespace-nowrap transition-colors',
                 activeLogTab === 'imports'
                   ? 'bg-[var(--forest)] text-[var(--on-forest)] shadow-[var(--shadow-sm)]'
                   : 'text-[var(--ink-muted)] hover:text-[var(--ink)]',
@@ -684,108 +701,82 @@ export function AdminSystemConsole({
         </div>
 
         {activeLogTab === 'audit' ? (
-          <DataTable
-            data={filteredAudit}
-            columns={auditColumns}
-            rowKey={(row) => row.id}
-            searchPlaceholder="Cari aksi atau entitas audit..."
-            getSearchText={(row) => `${row.action} ${row.entity}`}
-            pageSize={8}
-            caption="Catatan audit sistem terbaru"
-            filterSlot={
-              <div
-                role="group"
-                aria-label="Filter entitas audit"
-                className="inline-flex min-h-[40px] flex-wrap items-center gap-0.5 rounded-[12px] border border-[var(--line)] bg-[var(--surface-soft)] p-1"
-              >
-                {(
-                  [
-                    { key: 'all', label: 'Semua' },
-                    { key: 'profiles', label: 'Profil' },
-                    { key: 'teacher_students', label: 'Guru & Siswa' },
-                    { key: 'system', label: 'Sistem' },
-                  ] as const
-                ).map((opt) => {
-                  const active = auditFilter === opt.key;
-                  return (
-                    <button
-                      key={opt.key}
-                      type="button"
-                      onClick={() => setAuditFilter(opt.key)}
-                      aria-pressed={active}
-                      className={[
-                        'h-8 rounded-[9px] px-2.5 text-xs font-semibold whitespace-nowrap transition-colors',
-                        active
-                          ? 'bg-[var(--forest)] text-[var(--on-forest)] shadow-[var(--shadow-sm)]'
-                          : 'text-[var(--ink-muted)] hover:text-[var(--ink)]',
-                      ].join(' ')}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-            }
-            emptyState={
-              <div className="rounded-[16px] border border-dashed border-[var(--line-strong)] bg-[var(--surface-soft)] px-6 py-8 text-center">
-                <p className="text-sm font-semibold text-[var(--ink)]">
-                  {APP_COPY.adminSystem.auditEmpty}
-                </p>
-              </div>
-            }
-          />
+          <div
+            id="admin-system-panel-audit"
+            role="tabpanel"
+            aria-labelledby="admin-system-tab-audit"
+          >
+            <DataTable
+              data={filteredAudit}
+              columns={auditColumns}
+              rowKey={(row) => row.id}
+              defaultSort={{ key: 'createdAt', dir: 'desc' }}
+              searchPlaceholder="Cari aksi atau entitas audit..."
+              getSearchText={(row) =>
+                `${row.actionLabel} ${row.entityLabel} ${row.action} ${row.entity}`
+              }
+              pageSize={8}
+              caption="Catatan audit sistem terbaru"
+              filterSlot={
+                <SegmentedFilter
+                  ariaLabel="Filter entitas audit"
+                  value={auditFilter}
+                  onChange={setAuditFilter}
+                  options={[
+                    { value: 'all', label: 'Semua' },
+                    { value: 'profiles', label: 'Profil' },
+                    { value: 'teacher_students', label: 'Guru & Siswa' },
+                    { value: 'system', label: 'Sistem' },
+                  ]}
+                />
+              }
+              emptyState={
+                <div className="rounded-[16px] border border-dashed border-[var(--line-strong)] bg-[var(--surface-soft)] px-6 py-8 text-center">
+                  <p className="text-sm font-semibold text-[var(--ink)]">
+                    {APP_COPY.adminSystem.auditEmpty}
+                  </p>
+                </div>
+              }
+            />
+          </div>
         ) : (
-          <DataTable
-            data={filteredImports}
-            columns={importColumns}
-            rowKey={(row) => row.id}
-            searchPlaceholder="Cari sumber, ringkasan, atau galat impor..."
-            getSearchText={(row) =>
-              `${row.source} ${row.status} ${row.summaryText} ${row.errorText ?? ''}`
-            }
-            pageSize={8}
-            caption="Riwayat pekerjaan impor konten"
-            filterSlot={
-              <div
-                role="group"
-                aria-label="Filter status impor"
-                className="inline-flex min-h-[40px] flex-wrap items-center gap-0.5 rounded-[12px] border border-[var(--line)] bg-[var(--surface-soft)] p-1"
-              >
-                {(
-                  [
-                    { key: 'all', label: 'Semua' },
-                    { key: 'done', label: 'Berhasil' },
-                    { key: 'failed', label: 'Gagal' },
-                  ] as const
-                ).map((opt) => {
-                  const active = importFilter === opt.key;
-                  return (
-                    <button
-                      key={opt.key}
-                      type="button"
-                      onClick={() => setImportFilter(opt.key)}
-                      aria-pressed={active}
-                      className={[
-                        'h-8 rounded-[9px] px-2.5 text-xs font-semibold whitespace-nowrap transition-colors',
-                        active
-                          ? 'bg-[var(--forest)] text-[var(--on-forest)] shadow-[var(--shadow-sm)]'
-                          : 'text-[var(--ink-muted)] hover:text-[var(--ink)]',
-                      ].join(' ')}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-            }
-            emptyState={
-              <div className="rounded-[16px] border border-dashed border-[var(--line-strong)] bg-[var(--surface-soft)] px-6 py-8 text-center">
-                <p className="text-sm font-semibold text-[var(--ink)]">
-                  {APP_COPY.adminSystem.importsEmpty}
-                </p>
-              </div>
-            }
-          />
+          <div
+            id="admin-system-panel-imports"
+            role="tabpanel"
+            aria-labelledby="admin-system-tab-imports"
+          >
+            <DataTable
+              data={filteredImports}
+              columns={importColumns}
+              rowKey={(row) => row.id}
+              defaultSort={{ key: 'createdAt', dir: 'desc' }}
+              searchPlaceholder="Cari sumber, ringkasan, atau galat impor..."
+              getSearchText={(row) =>
+                `${row.source} ${row.status} ${row.summaryText} ${row.errorText ?? ''}`
+              }
+              pageSize={8}
+              caption="Riwayat pekerjaan impor konten"
+              filterSlot={
+                <SegmentedFilter
+                  ariaLabel="Filter status impor"
+                  value={importFilter}
+                  onChange={setImportFilter}
+                  options={[
+                    { value: 'all', label: 'Semua' },
+                    { value: 'done', label: 'Berhasil' },
+                    { value: 'failed', label: 'Gagal' },
+                  ]}
+                />
+              }
+              emptyState={
+                <div className="rounded-[16px] border border-dashed border-[var(--line-strong)] bg-[var(--surface-soft)] px-6 py-8 text-center">
+                  <p className="text-sm font-semibold text-[var(--ink)]">
+                    {APP_COPY.adminSystem.importsEmpty}
+                  </p>
+                </div>
+              }
+            />
+          </div>
         )}
       </section>
     </div>

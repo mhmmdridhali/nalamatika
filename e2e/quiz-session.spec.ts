@@ -70,7 +70,7 @@ test.describe.serial('full student quiz session & mastery progression E2E (M4 + 
 
     // S1 -> Drawer Detail Bab (Alur Belajar & Info & Level)
     await page
-      .getByRole('button', { name: /Buka bab X-01/i })
+      .getByRole('button', { name: /Bab X-01/i })
       .first()
       .click();
     await expect(page).toHaveURL(/\/belajar\?bab=X-01/);
@@ -162,7 +162,7 @@ test.describe.serial('full student quiz session & mastery progression E2E (M4 + 
           page.getByText('Pratinjau rumus:').last().locator('..').locator('.katex').first(),
         ).toBeVisible();
 
-        await keypad2.getByRole('button', { name: 'Papan ketik', exact: true }).click();
+        await keypad2.getByRole('button', { name: /^(Papan ketik|Ketik)$/ }).click();
         await expect(page.getByRole('button', { name: 'Keypad rumus', exact: true })).toBeVisible();
         await page.getByRole('button', { name: 'Keypad rumus', exact: true }).click();
         await expect(keypad2).toBeVisible();
@@ -208,7 +208,7 @@ test.describe.serial('full student quiz session & mastery progression E2E (M4 + 
       await page.getByLabel('Nilai pecahan', { exact: true }).click();
       await page
         .getByRole('region', { name: 'Keypad rumus untuk Nilai pecahan' })
-        .getByRole('button', { name: 'Papan ketik', exact: true })
+        .getByRole('button', { name: /^(Papan ketik|Ketik)$/ })
         .click();
       await page.getByLabel('Nilai pecahan', { exact: true }).fill('0.5');
       await page.getByLabel('Bentuk logaritma', { exact: true }).fill('log_2(8)');
@@ -353,7 +353,7 @@ test.describe.serial('full student quiz session & mastery progression E2E (M4 + 
         await page.getByLabel('Nilai pecahan', { exact: true }).click();
         await page
           .getByRole('region', { name: 'Keypad rumus untuk Nilai pecahan' })
-          .getByRole('button', { name: 'Papan ketik', exact: true })
+          .getByRole('button', { name: /^(Papan ketik|Ketik)$/ })
           .click();
         await page.getByLabel('Nilai pecahan', { exact: true }).fill('0.5');
         await page.getByLabel('Bentuk logaritma', { exact: true }).fill('log_2(8)');

@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useId, useRef, type ReactNode } from 'react';
-import { X } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { Button } from './button';
+import { Modal } from './modal';
 
 export interface ConfirmDialogProps {
   open: boolean;
@@ -20,7 +20,7 @@ export interface ConfirmDialogProps {
 
 /**
  * Dialog konfirmasi merusak (Design.md bagian 5, 10, 12).
- * Menggunakan elemen <dialog> asli agar selalu di top-layer, mendukung Esc, dan mengelola fokus.
+ * Dibangun di atas `<Modal size="sm">` agar animasi, backdrop blur, dan scroll-lock seragam.
  */
 export function ConfirmDialog({
   open,
@@ -35,81 +35,39 @@ export function ConfirmDialog({
   onCancel,
   children,
 }: ConfirmDialogProps) {
-  const dialogRef = useRef<HTMLDialogElement | null>(null);
-  const titleId = useId();
-  const descriptionId = useId();
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-
-    if (open && !dialog.open) {
-      dialog.showModal();
-    } else if (!open && dialog.open) {
-      dialog.close();
-    }
-  }, [open]);
-
   return (
-    <dialog
-      ref={dialogRef}
-      aria-labelledby={titleId}
-      aria-describedby={descriptionId}
-      onCancel={(event) => {
-        event.preventDefault();
-        if (!loading) {
-          onCancel();
-        }
-      }}
-      onClick={(event) => {
-        if (event.target === dialogRef.current && !loading) {
-          onCancel();
-        }
-      }}
-      className="m-auto w-[calc(100%-2rem)] max-w-[460px] rounded-[24px] border border-[var(--line)] bg-[var(--surface)] p-6 text-[var(--ink)] shadow-[0_8px_24px_rgba(0,0,0,0.22)] backdrop:bg-black/55"
+    <Modal
+      open={open}
+      onClose={onCancel}
+      title={title}
+      description={description}
+      size="sm"
+      busy={loading}
+      footer={
+        <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={onCancel}
+            disabled={loading}
+            className="w-full sm:w-auto"
+          >
+            {cancelLabel}
+          </Button>
+          <Button
+            type="button"
+            variant={destructive ? 'danger' : 'primary'}
+            onClick={onConfirm}
+            loading={loading}
+            disabled={confirmDisabled}
+            className="w-full sm:w-auto"
+          >
+            {confirmLabel}
+          </Button>
+        </div>
+      }
     >
-      <div className="flex items-start justify-between gap-3">
-        <h2 id={titleId} className="font-display text-xl font-bold text-[var(--ink)]">
-          {title}
-        </h2>
-        <button
-          type="button"
-          onClick={onCancel}
-          disabled={loading}
-          aria-label="Tutup dialog"
-          className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-[12px] text-[var(--ink-muted)] hover:bg-[var(--paper)] hover:text-[var(--ink)]"
-        >
-          <X size={20} strokeWidth={1.75} aria-hidden="true" />
-        </button>
-      </div>
-
-      <p id={descriptionId} className="mt-2 text-base leading-[1.5] text-[var(--ink-muted)]">
-        {description}
-      </p>
-
-      {children && <div className="mt-4">{children}</div>}
-
-      <div className="mt-6 flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
-        <Button
-          type="button"
-          variant="secondary"
-          onClick={onCancel}
-          disabled={loading}
-          className="w-full sm:w-auto"
-        >
-          {cancelLabel}
-        </Button>
-        <Button
-          type="button"
-          variant={destructive ? 'danger' : 'primary'}
-          onClick={onConfirm}
-          loading={loading}
-          disabled={confirmDisabled}
-          className="w-full sm:w-auto"
-        >
-          {confirmLabel}
-        </Button>
-      </div>
-    </dialog>
+      {children}
+    </Modal>
   );
 }

@@ -1,9 +1,9 @@
 import 'server-only';
 import { randomInt } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { buildReviewAnswerDisplay } from '@/lib/content/review-answer';
 import {
   createEmptyContentDocument,
-  inlineNodesToPlainText,
   parseContentDocument,
   parseQuestionOptionContent,
   type ContentDocument,
@@ -32,6 +32,10 @@ import {
   recordStudyDayActivity,
   type XpAwardInput,
 } from '@/lib/server/progress-service';
+import {
+  getStudentActiveTeacherId,
+  isStudentAllowedToAccessUnit,
+} from '@/lib/server/student-learning-service';
 import type { Database, Json } from '@/lib/supabase/database.types';
 
 export type SessionAdminClient = SupabaseClient<Database>;
@@ -95,6 +99,8 @@ export interface ReviewQuestionItem {
   outcome: GradeOutcome;
   yourAnswerText: string;
   correctAnswerText: string;
+  yourAnswerNodes: InlineNode[];
+  correctAnswerNodes: InlineNode[];
   explanation: ContentDocument | null;
 }
 
@@ -335,35 +341,90 @@ function buildAnsweredRecord(params: {
  * Memulai sesi baru atau melanjutkan sesi `in_progress` untuk aktivitas QUIZ (`FR-GRD-1`).
  * Menjamin nol kebocoran kunci/pembahasan untuk soal yang belum dijawab.
  */
+export interface PrefetchedQuizMeta {
+  unit: {
+    id: string;
+    code: string;
+    title: string;
+  };
+  activity: {
+    id: string;
+    unit_id: string;
+    kind: 'QUIZ';
+    level: MasteryLevel;
+    title: string;
+  };
+}
+
 export async function startOrResumeQuizSession(
   adminClient: SessionAdminClient,
   studentId: string,
-  input: { activityId: string; forceNew?: boolean },
+  input: { activityId: string; forceNew?: boolean; prefetched?: PrefetchedQuizMeta },
 ): Promise<SessionServiceResult<SafeSessionState>> {
-  const { activityId, forceNew = false } = input;
+  const { activityId, forceNew = false, prefetched } = input;
 
-  const { data: activity } = await adminClient
-    .from('activities')
-    .select('id, unit_id, kind, level, title, status')
-    .eq('id', activityId)
-    .maybeSingle();
+  let unit: { id: string; code: string; title: string };
+  let activity: {
+    id: string;
+    unit_id: string;
+    kind: 'QUIZ';
+    level: MasteryLevel;
+    title: string;
+  };
 
-  if (!activity || activity.status !== 'published' || activity.kind !== 'QUIZ' || !activity.level) {
-    return { ok: false, error: 'Sesi latihan tidak ditemukan atau belum diterbitkan.' };
+  if (prefetched && prefetched.activity.id === activityId) {
+    unit = prefetched.unit;
+    activity = prefetched.activity;
+  } else {
+    const { data: actRow } = await adminClient
+      .from('activities')
+      .select('id, unit_id, kind, level, title, status')
+      .eq('id', activityId)
+      .maybeSingle();
+
+    if (!actRow || actRow.status !== 'published' || actRow.kind !== 'QUIZ' || !actRow.level) {
+      return { ok: false, error: 'Sesi latihan tidak ditemukan atau belum diterbitkan.' };
+    }
+
+    const [unitRes, activeTeacherId] = await Promise.all([
+      adminClient
+        .from('units')
+        .select('id, code, title, status, visibility, created_by')
+        .eq('id', actRow.unit_id)
+        .maybeSingle(),
+      getStudentActiveTeacherId(adminClient, studentId),
+    ]);
+
+    const unitRow = unitRes.data;
+    if (!unitRow || unitRow.status !== 'published') {
+      return { ok: false, error: 'Unit belum diterbitkan.' };
+    }
+    if (!isStudentAllowedToAccessUnit(unitRow, activeTeacherId)) {
+      return { ok: false, error: 'Bab tidak tersedia untuk akun Anda.' };
+    }
+
+    unit = { id: unitRow.id, code: unitRow.code, title: unitRow.title };
+    activity = {
+      id: actRow.id,
+      unit_id: actRow.unit_id,
+      kind: 'QUIZ',
+      level: actRow.level,
+      title: actRow.title,
+    };
   }
 
-  const { data: unit } = await adminClient
-    .from('units')
-    .select('id, code, title, status')
-    .eq('id', activity.unit_id)
-    .maybeSingle();
+  // Paralelkan pemeriksaan kunci level (`FR-MST-3`) dengan lookup sesi berjalan
+  const [access, existingRes] = await Promise.all([
+    checkLevelAccessForStudent(adminClient, studentId, unit.id, activity.level),
+    adminClient
+      .from('attempts')
+      .select('id, activity_id, unit_id, level, status')
+      .eq('student_id', studentId)
+      .eq('activity_id', activityId)
+      .eq('status', 'in_progress')
+      .maybeSingle(),
+  ]);
 
-  if (!unit || unit.status !== 'published') {
-    return { ok: false, error: 'Unit belum diterbitkan.' };
-  }
-
-  // Penegakan pembukaan level di server (`FR-MST-3`, `D-03`)
-  const access = await checkLevelAccessForStudent(adminClient, studentId, unit.id, activity.level);
   if (!access.unlocked) {
     return {
       ok: false,
@@ -371,13 +432,7 @@ export async function startOrResumeQuizSession(
     };
   }
 
-  const { data: existingInProgress } = await adminClient
-    .from('attempts')
-    .select('id, activity_id, unit_id, level, status')
-    .eq('student_id', studentId)
-    .eq('activity_id', activityId)
-    .eq('status', 'in_progress')
-    .maybeSingle();
+  const existingInProgress = existingRes.data;
 
   if (existingInProgress && forceNew) {
     const { error: abandonErr } = await adminClient
@@ -756,12 +811,41 @@ export async function submitQuestionAnswer(
 ): Promise<SessionServiceResult<AnswerFeedbackPayload>> {
   const { attemptId, questionId, response } = input;
 
-  const { data: attempt } = await adminClient
-    .from('attempts')
-    .select('id, student_id, status')
-    .eq('id', attemptId)
-    .maybeSingle();
+  // Gabungkan 7 pembacaan independen menjadi 1 round-trip paralel sebelum validasi ketat
+  const [attemptRes, studentAttemptsRes, aqRes, existingAnsRes, questionRes, optionsRes, keyRes] =
+    await Promise.all([
+      adminClient
+        .from('attempts')
+        .select('id, student_id, status')
+        .eq('id', attemptId)
+        .maybeSingle(),
+      adminClient.from('attempts').select('id').eq('student_id', studentId),
+      adminClient
+        .from('attempt_questions')
+        .select('question_id')
+        .eq('attempt_id', attemptId)
+        .eq('question_id', questionId)
+        .maybeSingle(),
+      adminClient
+        .from('attempt_answers')
+        .select('id')
+        .eq('attempt_id', attemptId)
+        .eq('question_id', questionId)
+        .maybeSingle(),
+      adminClient
+        .from('questions')
+        .select('id, type, max_points, partial_credit')
+        .eq('id', questionId)
+        .maybeSingle(),
+      adminClient.from('question_options').select('id').eq('question_id', questionId),
+      adminClient
+        .from('question_keys')
+        .select('correct_option_ids, answer_spec, option_meta, explanation_json')
+        .eq('question_id', questionId)
+        .maybeSingle(),
+    ]);
 
+  const attempt = attemptRes.data;
   if (!attempt || attempt.student_id !== studentId) {
     return { ok: false, error: 'Sesi latihan tidak ditemukan.' };
   }
@@ -770,64 +854,17 @@ export async function submitQuestionAnswer(
     return { ok: false, error: 'Sesi latihan ini sudah selesai atau dihentikan.' };
   }
 
-  // Batas laju ringan per siswa (PRD bagian 8)
-  const { data: studentAttempts } = await adminClient
-    .from('attempts')
-    .select('id')
-    .eq('student_id', studentId);
-  const studentAttemptIds = (studentAttempts ?? []).map((a) => a.id);
-  if (studentAttemptIds.length > 0) {
-    const oneMinuteAgo = new Date(Date.now() - 60_000).toISOString();
-    const { data: recentAnswers } = await adminClient
-      .from('attempt_answers')
-      .select('id')
-      .in('attempt_id', studentAttemptIds)
-      .gte('answered_at', oneMinuteAgo);
-    if ((recentAnswers ?? []).length >= MAX_ANSWERS_PER_MINUTE) {
-      return {
-        ok: false,
-        error:
-          'Terlalu banyak kiriman jawaban dalam waktu singkat. Tunggu sebentar lalu coba lagi.',
-      };
-    }
-  }
-
-  const [{ data: aqRow }, { data: existingAnswer }] = await Promise.all([
-    adminClient
-      .from('attempt_questions')
-      .select('question_id')
-      .eq('attempt_id', attemptId)
-      .eq('question_id', questionId)
-      .maybeSingle(),
-    adminClient
-      .from('attempt_answers')
-      .select('id')
-      .eq('attempt_id', attemptId)
-      .eq('question_id', questionId)
-      .maybeSingle(),
-  ]);
-
-  if (!aqRow) {
+  if (!aqRes.data) {
     return { ok: false, error: 'Soal ini tidak termasuk dalam sesi aktif Anda.' };
   }
 
-  if (existingAnswer) {
+  if (existingAnsRes.data) {
     return { ok: false, error: 'Soal ini sudah dijawab pada sesi ini.' };
   }
 
-  const [{ data: question }, { data: options }, { data: keyRow }] = await Promise.all([
-    adminClient
-      .from('questions')
-      .select('id, type, max_points, partial_credit')
-      .eq('id', questionId)
-      .maybeSingle(),
-    adminClient.from('question_options').select('id').eq('question_id', questionId),
-    adminClient
-      .from('question_keys')
-      .select('correct_option_ids, answer_spec, option_meta, explanation_json')
-      .eq('question_id', questionId)
-      .maybeSingle(),
-  ]);
+  const question = questionRes.data;
+  const options = optionsRes.data;
+  const keyRow = keyRes.data;
 
   if (!question) {
     return { ok: false, error: 'Data soal tidak ditemukan.' };
@@ -846,6 +883,24 @@ export async function submitQuestionAnswer(
     response.selectedOptionIds.some((id) => !validOptionIds.has(id))
   ) {
     return { ok: false, error: 'Terdapat pilihan yang tidak valid untuk soal ini.' };
+  }
+
+  // Batas laju ringan per siswa (PRD bagian 8)
+  const studentAttemptIds = (studentAttemptsRes.data ?? []).map((a) => a.id);
+  if (studentAttemptIds.length > 0) {
+    const oneMinuteAgo = new Date(Date.now() - 60_000).toISOString();
+    const { data: recentAnswers } = await adminClient
+      .from('attempt_answers')
+      .select('id')
+      .in('attempt_id', studentAttemptIds)
+      .gte('answered_at', oneMinuteAgo);
+    if ((recentAnswers ?? []).length >= MAX_ANSWERS_PER_MINUTE) {
+      return {
+        ok: false,
+        error:
+          'Terlalu banyak kiriman jawaban dalam waktu singkat. Tunggu sebentar lalu coba lagi.',
+      };
+    }
   }
 
   const answerSpec = parseAnswerSpec(keyRow?.answer_spec ?? null);
@@ -1202,33 +1257,16 @@ export async function finishQuizSession(
     const key = keyMap.get(q.id);
     const resp = parseStoredResponse(ans.response, q.type);
     const opts = optionsByQuestion.get(q.id) ?? [];
-    const optTextMap = new Map(
-      opts.map((o) => [o.id, inlineNodesToPlainText(parseQuestionOptionContent(o.content_json))]),
+    const optionNodesById = new Map(
+      opts.map((o) => [o.id, parseQuestionOptionContent(o.content_json)]),
     );
-
-    let yourAnswerText = '—';
-    let correctAnswerText = '—';
-
-    if (q.type === 'mcq' && resp.type === 'mcq') {
-      yourAnswerText = optTextMap.get(resp.selectedOptionId) ?? '—';
-      correctAnswerText =
-        (key?.correct_option_ids ?? []).map((id) => optTextMap.get(id) ?? id).join(', ') || '—';
-    } else if (q.type === 'mcq_complex' && resp.type === 'mcq_complex') {
-      yourAnswerText =
-        resp.selectedOptionIds.map((id) => optTextMap.get(id) ?? id).join('; ') || 'Tidak ada';
-      correctAnswerText =
-        (key?.correct_option_ids ?? []).map((id) => optTextMap.get(id) ?? id).join('; ') || '—';
-    } else if (q.type === 'short_answer' && resp.type === 'short_answer') {
-      const spec = parseAnswerSpec(key?.answer_spec ?? null);
-      if (spec) {
-        yourAnswerText = spec.fields
-          .map((f, idx) => `${f.label}: ${resp.values[idx]?.trim() || 'kosong'}`)
-          .join(' · ');
-        correctAnswerText = spec.fields
-          .map((f) => `${f.label}: ${f.accepted[0] ?? '—'}`)
-          .join(' · ');
-      }
-    }
+    const reviewDisplay = buildReviewAnswerDisplay({
+      questionType: q.type,
+      optionNodesById,
+      correctOptionIds: key?.correct_option_ids ?? [],
+      answerSpec: q.type === 'short_answer' ? parseAnswerSpec(key?.answer_spec ?? null) : null,
+      response: resp,
+    });
 
     questionsToReview.push({
       questionId: q.id,
@@ -1236,8 +1274,10 @@ export async function finishQuizSession(
       type: q.type,
       stem: parseContentDocument(q.stem_json) ?? createEmptyContentDocument(),
       outcome,
-      yourAnswerText,
-      correctAnswerText,
+      yourAnswerText: reviewDisplay.yourAnswerText,
+      correctAnswerText: reviewDisplay.correctAnswerText,
+      yourAnswerNodes: reviewDisplay.yourAnswerNodes,
+      correctAnswerNodes: reviewDisplay.correctAnswerNodes,
       explanation: parseContentDocument(key?.explanation_json ?? null),
     });
   }

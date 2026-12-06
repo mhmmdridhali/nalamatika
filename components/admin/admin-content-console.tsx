@@ -1,13 +1,37 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useMemo, useState, useTransition } from 'react';
-import { BookOpen, CheckCircle2, ExternalLink, Eye, Globe, ShieldAlert, User } from 'lucide-react';
+import {
+  BookOpen,
+  CheckCircle2,
+  ExternalLink,
+  Eye,
+  Globe,
+  Lock,
+  Pencil,
+  Plus,
+  ShieldAlert,
+  Trash2,
+  User,
+} from 'lucide-react';
+import { Button, IconButton } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { ContentStatusChip } from '@/components/ui/content-status-chip';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
+import { Modal } from '@/components/ui/modal';
+import { SelectField } from '@/components/ui/select-field';
 import { SideDrawer } from '@/components/ui/side-drawer';
+import { StatusBanner } from '@/components/ui/status-banner';
+import { TextField } from '@/components/ui/text-field';
+import { TextareaField } from '@/components/ui/textarea-field';
 import { useToast } from '@/components/ui/toast-provider';
-import { transitionUnitStatusAction } from '@/lib/actions/content';
+import {
+  createUnitAction,
+  deleteUnitAction,
+  transitionUnitStatusAction,
+} from '@/lib/actions/content';
 import { APP_COPY } from '@/lib/config/copy';
 import { type ActivityKind, type ContentStatus } from '@/lib/content/status';
 import {
@@ -25,10 +49,10 @@ type StatusFilter = 'all' | ContentStatus;
 type GradeFilter = 'all' | '10' | '11' | '12';
 
 const LEVEL_CARD_STYLE: Record<MasteryLevelCode, string> = {
-  FND: 'border-[var(--lvl-1)]/35 bg-[var(--lvl-1-soft)] text-[var(--ink)]',
-  APP: 'border-[var(--lvl-2)]/35 bg-[var(--lvl-2-soft)] text-[var(--ink)]',
-  ADV: 'border-[var(--lvl-3)]/35 bg-[var(--lvl-3-soft)] text-[var(--ink)]',
-  MST: 'border-[var(--lvl-4)]/35 bg-[var(--lvl-4-soft)] text-[var(--ink)]',
+  FND: 'border-[var(--lvl-1-border)] bg-[var(--lvl-1-bg)] text-[var(--lvl-1-fg)]',
+  APP: 'border-[var(--lvl-2-border)] bg-[var(--lvl-2-bg)] text-[var(--lvl-2-fg)]',
+  ADV: 'border-[var(--lvl-3-border)] bg-[var(--lvl-3-bg)] text-[var(--lvl-3-fg)]',
+  MST: 'border-[var(--lvl-4-border)] bg-[var(--lvl-4-bg)] text-[var(--lvl-4-fg)]',
 };
 
 const ACTIVITY_KIND_SHORT: Record<ActivityKind, string> = {
@@ -51,24 +75,6 @@ function formatDateId(iso: string | null): string {
   }
 }
 
-function StatusBadge({ status }: { status: ContentStatus }) {
-  const label = APP_COPY.contentCms.statusLabels[status];
-  const styleClass =
-    status === 'published'
-      ? 'border-[var(--ok)]/40 bg-[var(--ok-soft)] text-[var(--ink)]'
-      : status === 'verified'
-        ? 'border-[var(--forest)]/35 bg-[var(--forest-soft)] text-[var(--forest)]'
-        : 'border-[var(--line)] bg-[var(--surface-soft)] text-[var(--ink-muted)]';
-
-  return (
-    <span
-      className={`inline-flex min-h-[28px] items-center rounded-full border px-2.5 text-xs font-semibold ${styleClass}`}
-    >
-      {label}
-    </span>
-  );
-}
-
 export function AdminContentConsole({ units }: AdminContentConsoleProps) {
   const router = useRouter();
   const { toast } = useToast();
@@ -84,9 +90,23 @@ export function AdminContentConsole({ units }: AdminContentConsoleProps) {
     null,
   );
 
-  // Dialog konfirmasi moderasi darurat (tarik bab ke Konsep)
+  // Dialog konfirmasi moderasi darurat & penghapusan bab
   const [unitToUnpublish, setUnitToUnpublish] = useState<AdminContentUnitItem | null>(null);
+  const [unitToDelete, setUnitToDelete] = useState<AdminContentUnitItem | null>(null);
   const [isPending, startTransition] = useTransition();
+
+  // Modal Tambah Bab Baru oleh Superadmin
+  const [createOpen, setCreateOpen] = useState(false);
+  const [newCode, setNewCode] = useState('');
+  const [newGrade, setNewGrade] = useState<10 | 11 | 12>(10);
+  const [newTrack, setNewTrack] = useState<'REG' | 'LANJUT' | 'TKA' | 'UTBK'>('REG');
+  const [newTitle, setNewTitle] = useState('');
+  const [newSummary, setNewSummary] = useState('');
+  const [newEstMinutes, setNewEstMinutes] = useState('30');
+  const [newVisibility, setNewVisibility] = useState<'private' | 'public'>('public');
+  const [newIsPublic, setNewIsPublic] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [creatingUnit, setCreatingUnit] = useState(false);
 
   const selectedUnit = useMemo(() => {
     if (!selectedUnitId) return selectedUnitSnapshot;
@@ -167,6 +187,77 @@ export function AdminContentConsole({ units }: AdminContentConsoleProps) {
     });
   }
 
+  function handleConfirmDelete() {
+    if (!unitToDelete) return;
+    const target = unitToDelete;
+
+    startTransition(async () => {
+      const res = await deleteUnitAction(target.id);
+      setUnitToDelete(null);
+      if (res.ok) {
+        if (selectedUnitId === target.id) {
+          setDrawerOpen(false);
+          setSelectedUnitId(null);
+          setSelectedUnitSnapshot(null);
+        }
+        toast({
+          title: `Bab ${target.code} dihapus permanen`,
+          description: 'Bab beserta seluruh aktivitas dan soalnya telah dihapus.',
+          tone: 'success',
+        });
+        router.refresh();
+      } else {
+        toast({
+          title: 'Gagal menghapus bab',
+          description: res.error ?? APP_COPY.errors.unexpected,
+          tone: 'error',
+        });
+      }
+    });
+  }
+
+  async function handleCreateUnit(event: React.FormEvent) {
+    event.preventDefault();
+    setCreateError(null);
+    setCreatingUnit(true);
+    try {
+      const res = await createUnitAction({
+        code: newCode,
+        grade: newGrade,
+        track: newTrack,
+        title: newTitle,
+        summary: newSummary,
+        learningObjectives: [],
+        estMinutes: Math.max(5, Number(newEstMinutes) || 30),
+        visibility: newVisibility,
+        isPublic: newVisibility === 'public' ? newIsPublic : false,
+        yearLabel: null,
+        prerequisiteIds: [],
+      });
+
+      if (!res.ok) {
+        setCreateError(res.error);
+        return;
+      }
+
+      setCreateOpen(false);
+      setNewCode('');
+      setNewTitle('');
+      setNewSummary('');
+      setNewTrack('REG');
+      setNewVisibility('public');
+      setNewIsPublic(false);
+      toast({
+        title: `Bab ${res.code} dibuat`,
+        description: 'Membuka editor bab untuk menyusun materi dan bank soal.',
+        tone: 'success',
+      });
+      router.push(`/guru/konten/unit/${res.id}`);
+    } finally {
+      setCreatingUnit(false);
+    }
+  }
+
   const columns: DataTableColumn<AdminContentUnitItem>[] = useMemo(
     () => [
       {
@@ -229,9 +320,13 @@ export function AdminContentConsole({ units }: AdminContentConsoleProps) {
         cellClassName: 'whitespace-nowrap',
         cell: (row) => (
           <div className="space-y-1">
-            <StatusBadge status={row.status} />
+            <ContentStatusChip status={row.status} />
             <p className="text-[11px] text-[var(--ink-muted)]">
-              {row.isPublic ? 'Terbuka publik' : 'Siswa saja'}
+              {row.visibility === 'private'
+                ? APP_COPY.contentCms.visibility.privateLabel
+                : row.isPublic
+                  ? APP_COPY.contentCms.visibility.publicCatalogLabel
+                  : APP_COPY.contentCms.visibility.publicLabel}
             </p>
           </div>
         ),
@@ -254,22 +349,42 @@ export function AdminContentConsole({ units }: AdminContentConsoleProps) {
         align: 'right',
         cellClassName: 'whitespace-nowrap',
         cell: (row) => (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              openUnitDrawer(row);
-            }}
-            title="Lihat detail bab"
-            aria-label={`Lihat detail ${row.code} ${row.title}`}
-            className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] text-[var(--ink)] transition-colors hover:bg-[var(--surface-soft)]"
+          <div
+            className="inline-grid grid-cols-3 items-center gap-1.5"
+            onClick={(e) => e.stopPropagation()}
           >
-            <Eye size={15} strokeWidth={1.85} aria-hidden="true" />
-          </button>
+            <IconButton
+              size="xs"
+              variant="secondary"
+              onClick={() => openUnitDrawer(row)}
+              label={`Lihat detail ${row.code} ${row.title}`}
+            >
+              <Eye size={15} strokeWidth={1.85} aria-hidden="true" />
+            </IconButton>
+
+            <Link
+              href={`/guru/konten/unit/${row.id}`}
+              title={`Kelola ${row.code} di editor`}
+              aria-label={`Kelola ${row.code} di editor`}
+              className="inline-flex h-9 w-9 min-h-[36px] min-w-[36px] shrink-0 items-center justify-center rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] text-[var(--ink)] transition-colors hover:bg-[var(--forest-soft)] hover:text-[var(--forest)]"
+            >
+              <Pencil size={15} strokeWidth={1.85} aria-hidden="true" />
+            </Link>
+
+            <IconButton
+              size="xs"
+              variant="danger"
+              disabled={isPending}
+              onClick={() => setUnitToDelete(row)}
+              label={`Hapus bab ${row.code}`}
+            >
+              <Trash2 size={15} strokeWidth={1.85} aria-hidden="true" />
+            </IconButton>
+          </div>
         ),
       },
     ],
-    [openUnitDrawer],
+    [openUnitDrawer, isPending],
   );
 
   return (
@@ -286,45 +401,24 @@ export function AdminContentConsole({ units }: AdminContentConsoleProps) {
         onRowClick={(row) => openUnitDrawer(row)}
         caption="Pantauan kurikulum dan pembuat bab"
         filterSlot={
-          <div className="flex flex-wrap items-center gap-2">
-            <div
-              role="group"
+          <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
+            <select
               aria-label="Filter status bab"
-              className="inline-flex min-h-[40px] flex-wrap items-center gap-0.5 rounded-[12px] border border-[var(--line)] bg-[var(--surface-soft)] p-1"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
+              className="min-h-[40px] rounded-[11px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-base font-semibold text-[var(--ink)] sm:text-sm"
             >
-              {(
-                [
-                  { key: 'all', label: `Semua (${units.length})` },
-                  { key: 'published', label: `Terbit (${statusCounts.published})` },
-                  { key: 'verified', label: `Diperiksa (${statusCounts.verified})` },
-                  { key: 'draft', label: `Konsep (${statusCounts.draft})` },
-                ] as const
-              ).map((opt) => {
-                const active = statusFilter === opt.key;
-                return (
-                  <button
-                    key={opt.key}
-                    type="button"
-                    onClick={() => setStatusFilter(opt.key)}
-                    aria-pressed={active}
-                    className={[
-                      'h-8 rounded-[9px] px-2.5 text-xs font-semibold whitespace-nowrap transition-colors',
-                      active
-                        ? 'bg-[var(--forest)] text-[var(--on-forest)] shadow-[var(--shadow-sm)]'
-                        : 'text-[var(--ink-muted)] hover:text-[var(--ink)]',
-                    ].join(' ')}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
+              <option value="all">Semua status ({units.length})</option>
+              <option value="published">Terbit ({statusCounts.published})</option>
+              <option value="verified">Diperiksa ({statusCounts.verified})</option>
+              <option value="draft">Konsep ({statusCounts.draft})</option>
+            </select>
 
             <select
               aria-label="Filter kelas"
               value={gradeFilter}
               onChange={(e) => setGradeFilter(e.target.value as GradeFilter)}
-              className="min-h-[40px] rounded-[11px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--ink)] sm:text-sm"
+              className="min-h-[40px] rounded-[11px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-base font-semibold text-[var(--ink)] sm:text-sm"
             >
               <option value="all">Semua kelas</option>
               <option value="10">Kelas X</option>
@@ -336,7 +430,7 @@ export function AdminContentConsole({ units }: AdminContentConsoleProps) {
               aria-label="Filter pembuat bab"
               value={creatorFilter}
               onChange={(e) => setCreatorFilter(e.target.value)}
-              className="min-h-[40px] rounded-[11px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--ink)] sm:text-sm"
+              className="min-h-[40px] rounded-[11px] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-base font-semibold text-[var(--ink)] sm:text-sm"
             >
               <option value="all">Semua pembuat</option>
               {creatorOptions.hasSystemUnit && <option value="__system__">Sistem / Migrasi</option>}
@@ -347,6 +441,19 @@ export function AdminContentConsole({ units }: AdminContentConsoleProps) {
               ))}
             </select>
           </div>
+        }
+        toolbarActions={
+          <IconButton
+            size="sm"
+            variant="primary"
+            label="Tambah bab baru"
+            onClick={() => {
+              setCreateError(null);
+              setCreateOpen(true);
+            }}
+          >
+            <Plus size={17} strokeWidth={2} aria-hidden="true" />
+          </IconButton>
         }
         emptyState={
           <div className="rounded-[20px] border border-dashed border-[var(--line-strong)] bg-[var(--surface)] px-6 py-10 text-center">
@@ -377,10 +484,16 @@ export function AdminContentConsole({ units }: AdminContentConsoleProps) {
             {/* Bar Status & Aksi */}
             <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-[16px] border border-[var(--line)] bg-[var(--surface-soft)] p-3.5">
               <div className="flex flex-wrap items-center gap-2">
-                <StatusBadge status={selectedUnit.status} />
+                <ContentStatusChip status={selectedUnit.status} />
                 <span className="inline-flex min-h-[28px] items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--surface)] px-2.5 text-xs font-medium text-[var(--ink-muted)]">
                   <Globe size={13} strokeWidth={1.85} aria-hidden="true" />
-                  <span>{selectedUnit.isPublic ? 'Terbuka publik' : 'Siswa saja'}</span>
+                  <span>
+                    {selectedUnit.visibility === 'private'
+                      ? APP_COPY.contentCms.visibility.privateLabel
+                      : selectedUnit.isPublic
+                        ? APP_COPY.contentCms.visibility.publicCatalogLabel
+                        : APP_COPY.contentCms.visibility.publicLabel}
+                  </span>
                 </span>
               </div>
 
@@ -397,17 +510,38 @@ export function AdminContentConsole({ units }: AdminContentConsoleProps) {
                   </a>
                 )}
 
+                <Link
+                  href={`/guru/konten/unit/${selectedUnit.id}`}
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[10px] border border-[var(--forest)]/45 bg-[var(--forest-soft)] px-3 text-xs font-semibold text-[var(--forest)] transition-colors hover:opacity-90"
+                >
+                  <Pencil size={14} strokeWidth={1.85} aria-hidden="true" />
+                  <span>Kelola di Editor</span>
+                </Link>
+
                 {selectedUnit.status !== 'draft' && (
-                  <button
+                  <Button
                     type="button"
+                    variant="secondary"
+                    size="xs"
                     disabled={isPending}
                     onClick={() => setUnitToUnpublish(selectedUnit)}
-                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[10px] border border-[var(--bad)]/45 bg-[var(--bad-soft)] px-3 text-xs font-semibold text-[var(--bad)] transition-colors hover:opacity-90 disabled:opacity-50"
+                    className="border-[var(--warn)]/45 bg-[var(--warn-soft)] text-[var(--ink)] hover:opacity-90"
                   >
                     <ShieldAlert size={14} strokeWidth={1.85} aria-hidden="true" />
                     <span>Tarik ke Konsep (Moderasi)</span>
-                  </button>
+                  </Button>
                 )}
+
+                <Button
+                  type="button"
+                  variant="danger"
+                  size="xs"
+                  disabled={isPending}
+                  onClick={() => setUnitToDelete(selectedUnit)}
+                >
+                  <Trash2 size={14} strokeWidth={1.85} aria-hidden="true" />
+                  <span>Hapus bab</span>
+                </Button>
               </div>
             </div>
 
@@ -534,7 +668,7 @@ export function AdminContentConsole({ units }: AdminContentConsoleProps) {
                         </p>
                       </div>
 
-                      <StatusBadge status={act.status} />
+                      <ContentStatusChip status={act.status} />
                     </li>
                   ))}
                 </ul>
@@ -559,6 +693,189 @@ export function AdminContentConsole({ units }: AdminContentConsoleProps) {
         onConfirm={handleConfirmUnpublish}
         onCancel={() => setUnitToUnpublish(null)}
       />
+
+      {/* Dialog konfirmasi penghapusan bab oleh Superadmin */}
+      <ConfirmDialog
+        open={Boolean(unitToDelete)}
+        title="Hapus bab ini secara permanen?"
+        description={
+          unitToDelete
+            ? `Bab ${unitToDelete.code} (${unitToDelete.title}) beserta ${unitToDelete.activityCount} aktivitas dan ${unitToDelete.questionCount} soal di dalamnya akan dihapus permanen.${
+                unitToDelete.attemptCount > 0
+                  ? ` Perhatian: Bab ini memiliki ${unitToDelete.attemptCount} riwayat pengerjaan siswa yang akan ikut terhapus permanen.`
+                  : ''
+              }`
+            : ''
+        }
+        confirmLabel="Hapus permanen"
+        destructive={true}
+        loading={isPending}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setUnitToDelete(null)}
+      />
+
+      {/* Modal Tambah Bab Baru oleh Superadmin */}
+      <Modal
+        open={createOpen}
+        onClose={() => !creatingUnit && setCreateOpen(false)}
+        title="Tambah Bab Baru"
+        description="Buat bab kurikulum baru lalu langsung buka editor untuk menyusun materi dan bank soalnya."
+        size="md"
+        busy={creatingUnit}
+      >
+        <form onSubmit={handleCreateUnit} className="space-y-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <TextField
+              id="admin-new-unit-code"
+              label="Kode bab"
+              value={newCode}
+              onChange={(e) => setNewCode(e.target.value)}
+              placeholder="Contoh: X-11"
+              required
+            />
+
+            <SelectField
+              id="admin-new-unit-grade"
+              name="grade"
+              label="Kelas"
+              value={newGrade}
+              onChange={(e) => setNewGrade(Number(e.target.value) as 10 | 11 | 12)}
+            >
+              <option value={10}>Kelas X</option>
+              <option value={11}>Kelas XI</option>
+              <option value={12}>Kelas XII</option>
+            </SelectField>
+
+            <SelectField
+              id="admin-new-unit-track"
+              name="track"
+              label="Jalur"
+              value={newTrack}
+              onChange={(e) => setNewTrack(e.target.value as 'REG' | 'LANJUT' | 'TKA' | 'UTBK')}
+            >
+              <option value="REG">Reguler</option>
+              <option value="LANJUT">Lanjut</option>
+              <option value="TKA">TKA</option>
+              <option value="UTBK">UTBK</option>
+            </SelectField>
+
+            <TextField
+              id="admin-new-unit-minutes"
+              label="Estimasi (menit)"
+              type="number"
+              min={5}
+              max={600}
+              value={newEstMinutes}
+              onChange={(e) => setNewEstMinutes(e.target.value)}
+              required
+            />
+          </div>
+
+          <TextField
+            id="admin-new-unit-title"
+            label="Judul bab"
+            value={newTitle}
+            onChange={(e) => setNewTitle(e.target.value)}
+            placeholder="Contoh: Persamaan Eksponen"
+            required
+          />
+
+          <TextareaField
+            id="admin-new-unit-summary"
+            name="summary"
+            label="Ringkasan subtopik"
+            rows={2}
+            value={newSummary}
+            onChange={(e) => setNewSummary(e.target.value)}
+            placeholder="Ringkasan singkat materi yang dipelajari pada bab ini."
+          />
+
+          <div className="space-y-2.5 rounded-[14px] border border-[var(--line)] bg-[var(--surface-soft)]/50 p-3.5">
+            <p className="text-sm font-semibold text-[var(--ink)]">Visibilitas bab</p>
+            <div
+              role="radiogroup"
+              aria-label="Visibilitas bab"
+              className="grid grid-cols-1 gap-2 sm:grid-cols-2"
+            >
+              {(
+                [
+                  {
+                    key: 'private',
+                    label: APP_COPY.contentCms.visibility.privateLabel,
+                    desc: APP_COPY.contentCms.visibility.privateDescription,
+                    Icon: Lock,
+                  },
+                  {
+                    key: 'public',
+                    label: APP_COPY.contentCms.visibility.publicLabel,
+                    desc: APP_COPY.contentCms.visibility.publicDescription,
+                    Icon: Globe,
+                  },
+                ] as const
+              ).map(({ key, label, desc, Icon }) => {
+                const selected = newVisibility === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => {
+                      setNewVisibility(key);
+                      if (key === 'private') setNewIsPublic(false);
+                    }}
+                    className={[
+                      'flex flex-col items-start gap-1 rounded-[12px] border p-3 text-left transition-colors',
+                      selected
+                        ? 'border-[var(--forest)] bg-[var(--forest-soft)]/60 text-[var(--ink)]'
+                        : 'border-[var(--line)] bg-[var(--surface)] text-[var(--ink-muted)] hover:text-[var(--ink)]',
+                    ].join(' ')}
+                  >
+                    <span className="inline-flex items-center gap-1.5 text-sm font-bold text-[var(--ink)]">
+                      <Icon size={14} strokeWidth={1.9} aria-hidden="true" />
+                      <span>{label}</span>
+                    </span>
+                    <span className="text-xs leading-snug text-[var(--ink-muted)]">{desc}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {newVisibility === 'public' && (
+              <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-2.5 pt-1 text-sm font-medium text-[var(--ink)]">
+                <input
+                  type="checkbox"
+                  checked={newIsPublic}
+                  onChange={(e) => setNewIsPublic(e.target.checked)}
+                  className="h-4 w-4 rounded accent-[var(--forest)]"
+                />
+                <span>{APP_COPY.contentCms.visibility.showInPublicCatalogLabel}</span>
+              </label>
+            )}
+          </div>
+
+          {createError && <StatusBanner tone="bad">{createError}</StatusBanner>}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setCreateOpen(false)}
+              disabled={creatingUnit}
+            >
+              Batal
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              loading={creatingUnit}
+              loadingText="Menyimpan..."
+            >
+              Simpan bab baru
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

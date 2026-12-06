@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Bricolage_Grotesque, Plus_Jakarta_Sans } from 'next/font/google';
 import { cookies } from 'next/headers';
+import { MotionProvider } from '@/components/ui/motion-provider';
 import { ToastProvider } from '@/components/ui/toast-provider';
 import { parseThemePreference, THEME_COOKIE_NAME } from '@/lib/theme/preference';
 import './globals.css';
@@ -46,7 +47,9 @@ export default async function RootLayout({
         >
           Lewati ke konten utama
         </a>
-        <ToastProvider>{children}</ToastProvider>
+        <MotionProvider>
+          <ToastProvider>{children}</ToastProvider>
+        </MotionProvider>
       </body>
     </html>
   );

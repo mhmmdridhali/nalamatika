@@ -165,7 +165,7 @@ export function InteractiveLevels() {
       {/* Kolom Kiri: 4 Stacked Interactive Level Bars */}
       <div
         className="flex flex-col justify-between gap-3 lg:col-span-6"
-        role="tablist"
+        role="group"
         aria-label="Pilih level penguasaan"
       >
         {LEVEL_STAGES.map((stage, idx) => {
@@ -174,8 +174,7 @@ export function InteractiveLevels() {
             <button
               key={stage.code}
               type="button"
-              role="tab"
-              aria-selected={isActive}
+              aria-pressed={isActive}
               onMouseEnter={() => setActiveIndex(idx)}
               onFocus={() => setActiveIndex(idx)}
               onClick={() => setActiveIndex(idx)}

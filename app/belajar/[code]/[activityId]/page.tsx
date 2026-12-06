@@ -32,6 +32,18 @@ export default async function StudentActivitySessionPage({
 
   const sessionResult = await startOrResumeQuizSession(adminClient, profile.id, {
     activityId,
+    prefetched: entry.level
+      ? {
+          unit: { id: entry.unitId, code: entry.unitCode, title: entry.unitTitle },
+          activity: {
+            id: activityId,
+            unit_id: entry.unitId,
+            kind: 'QUIZ',
+            level: entry.level,
+            title: entry.activityTitle,
+          },
+        }
+      : undefined,
   });
 
   if (!sessionResult.ok) {

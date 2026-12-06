@@ -15,8 +15,8 @@ for (const vp of VIEWPORTS) {
     await expect(page.getByRole('heading', { level: 1, name: /NalaMatika/i })).toBeVisible();
     await expect(page.getByText(/Bernalar dengan Matematika/i).first()).toBeVisible();
 
-    await expect(page.getByRole('tab', { name: /Level 1 · Dasar/i })).toBeVisible();
-    await expect(page.getByRole('tab', { name: /Level 4 · Mahir/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Level 1 · Dasar/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Level 4 · Mahir/i })).toBeVisible();
 
     const overflow = await page.evaluate(() => {
       return document.documentElement.scrollWidth > document.documentElement.clientWidth;

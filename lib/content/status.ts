@@ -20,6 +20,11 @@ export interface ValidateStatusTransitionInput {
   nextStatus: ContentStatus;
   activityKind?: ActivityKind;
   automaticQuestionCount?: number;
+  /**
+   * Mengizinkan transisi langsung `draft -> published` dalam 1 langkah
+   * setelah guru mencentang konfirmasi pemeriksaan (tetap merekam `verified_by`/`verified_at`).
+   */
+  confirmVerification?: boolean;
 }
 
 export type StatusTransitionCheck = { ok: true } | { ok: false; error: string };
@@ -32,7 +37,14 @@ export type StatusTransitionCheck = { ok: true } | { ok: false; error: string };
 export function validateStatusTransition(
   input: ValidateStatusTransitionInput,
 ): StatusTransitionCheck {
-  const { entity, currentStatus, nextStatus, activityKind, automaticQuestionCount = 0 } = input;
+  const {
+    entity,
+    currentStatus,
+    nextStatus,
+    activityKind,
+    automaticQuestionCount = 0,
+    confirmVerification = false,
+  } = input;
 
   if (currentStatus === nextStatus) {
     return { ok: true };
@@ -42,7 +54,7 @@ export function validateStatusTransition(
     return { ok: true };
   }
 
-  if (nextStatus === 'published' && currentStatus !== 'verified') {
+  if (nextStatus === 'published' && currentStatus !== 'verified' && !confirmVerification) {
     return {
       ok: false,
       error: 'Konten harus ditandai Sudah diperiksa terlebih dahulu sebelum dapat diterbitkan.',
@@ -63,6 +75,28 @@ export function validateStatusTransition(
   }
 
   return { ok: true };
+}
+
+/**
+ * Memformat deskripsi toast aksi status massal agar menjelaskan alasan pasti saat ada item dilewati.
+ */
+export function formatBulkTransitionDescription(
+  skippedCount: number,
+  errors: string[],
+  entityLabel: string,
+): string | undefined {
+  if (skippedCount <= 0) {
+    return undefined;
+  }
+
+  const cleaned = [...new Set(errors.map((err) => err.trim()).filter(Boolean))];
+  if (cleaned.length === 0) {
+    return `${skippedCount} ${entityLabel} dilewati karena statusnya sudah sama.`;
+  }
+
+  const preview = cleaned.slice(0, 2).join('; ');
+  const suffix = cleaned.length > 2 ? ` (+${cleaned.length - 2} alasan lainnya)` : '';
+  return `${skippedCount} ${entityLabel} dilewati: ${preview}${suffix}`;
 }
 
 export interface UnitSubstantiveSnapshot {
@@ -86,6 +120,7 @@ export interface UnitPatchCandidate {
   learningObjectives?: string[];
   estMinutes?: number;
   sortOrder?: number;
+  visibility?: 'private' | 'public';
   isPublic?: boolean;
   yearLabel?: number | null;
   prerequisiteIds?: string[];
@@ -104,7 +139,7 @@ function sameUuidSet(a: string[], b: string[]): boolean {
 
 /**
  * FR-CMS-2: Perubahan pada isi unit berstatus `verified`/`published` mengembalikannya ke `draft`,
- * kecuali jika perubahan hanya pada judul (`title`), urutan (`sortOrder`), atau keterbukaan publik (`isPublic`).
+ * kecuali jika perubahan hanya pada judul (`title`), urutan (`sortOrder`), visibilitas (`visibility`), atau keterbukaan katalog (`isPublic`).
  */
 export function shouldResetUnitStatus(
   current: UnitSubstantiveSnapshot,

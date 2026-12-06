@@ -16,7 +16,7 @@ export default async function GuruKontenPage({
   const adminClient = createSupabaseAdminClient();
 
   const [units, canEdit, recentJobs] = await Promise.all([
-    listUnitsForTeacher(adminClient),
+    listUnitsForTeacher(adminClient, profile),
     canActorEditContent(adminClient, profile),
     listRecentImportJobs(adminClient, profile.id),
   ]);
@@ -41,6 +41,7 @@ export default async function GuruKontenPage({
         <ContentUnitsView
           units={units}
           canEdit={canEdit}
+          actorId={profile.id}
           recentJobs={recentJobs}
           initialImportOpen={resolved.impor === '1'}
         />

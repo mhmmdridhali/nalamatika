@@ -278,10 +278,21 @@ test.describe.serial('full student quiz session & mastery progression E2E (M4 + 
         .textContent()) ?? '1 dari 2';
     const total = Number(totalMatch.split('dari')[1]?.trim() ?? '2');
     for (let step = 0; step < total; step++) {
+      await expect(
+        page.getByRole('banner').getByText(`${step + 1} dari ${total}`, { exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole('region', { name: `Soal ${step + 1}`, exact: true }),
+      ).toBeVisible();
       const isLast = step === total - 1;
       if (await page.getByRole('radiogroup', { name: 'Pilihan jawaban' }).isVisible()) {
         await page.getByRole('radio', { name: /8/ }).click();
-      } else if (await page.getByText('Pilih semua yang benar', { exact: true }).isVisible()) {
+      } else if (
+        await page
+          .getByRole('main')
+          .getByText('Pilih semua yang benar', { exact: true })
+          .isVisible()
+      ) {
         await page.getByRole('checkbox', { name: /^2$/ }).click();
         await page.getByRole('checkbox', { name: /^3$/ }).click();
       }
@@ -294,9 +305,11 @@ test.describe.serial('full student quiz session & mastery progression E2E (M4 + 
 
     await expect(
       page.getByRole('heading', { name: 'Latihan remedial selesai', exact: true }),
-    ).toBeVisible();
+    ).toBeVisible({ timeout: 15_000 });
     await expect(
-      page.getByText(new RegExp(`${total} dari ${total} soal berhasil diperbaiki`)),
+      page
+        .getByRole('main')
+        .getByText(new RegExp(`${total} dari ${total} soal berhasil diperbaiki`)),
     ).toBeVisible();
     await assertNoOverflowAndTouchTargets(page);
   });

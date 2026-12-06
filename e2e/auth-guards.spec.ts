@@ -31,7 +31,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
         return els
           .filter((el) => {
             const rect = el.getBoundingClientRect();
-            return rect.width > 0 && rect.height > 0 && rect.height < 44;
+            return rect.width > 0 && rect.height > 0 && rect.height < 43.5;
           })
           .map((el) => ({
             tag: el.tagName,

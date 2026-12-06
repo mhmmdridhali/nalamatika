@@ -51,7 +51,6 @@ export async function startOrResumeRemediationAction(
   if (!result.ok) return result;
 
   revalidatePath('/belajar');
-  revalidatePath('/belajar/remedial');
   return result;
 }
 

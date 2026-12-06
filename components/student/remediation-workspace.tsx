@@ -79,7 +79,6 @@ export function RemediationWorkspace({
         ? `/belajar/remedial?bab=${encodeURIComponent(chosenCode)}&mulai=1`
         : '/belajar/remedial?mulai=1';
       router.push(nextUrl);
-      router.refresh();
     });
   }
 

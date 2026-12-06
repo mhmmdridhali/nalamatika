@@ -223,7 +223,7 @@ test.describe
     await signInTeacher(page, TEACHER2_EMAIL!, TEACHER2_PASSWORD!);
 
     await page.goto('/guru/konten');
-    await expect(page.getByText('Mode baca saja', { exact: true })).toBeVisible();
+    await expect(page.getByRole('main').getByText('Mode baca saja', { exact: true })).toBeVisible();
 
     const imporRes = await page.request.post('/api/impor', {
       data: { action: 'validate', source: 'text', text: '# unit: X-01' },

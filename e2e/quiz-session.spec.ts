@@ -97,14 +97,19 @@ test.describe.serial('full student quiz session & mastery progression E2E (M4 + 
     await expect(page.getByRole('progressbar', { name: 'Kemajuan sesi soal' })).toBeVisible({
       timeout: 15_000,
     });
-    if (await page.getByText('Melanjutkan sesi sebelumnya.', { exact: true }).isVisible()) {
+    if (
+      await page
+        .getByRole('main')
+        .getByText('Melanjutkan sesi sebelumnya.', { exact: true })
+        .isVisible()
+    ) {
       await page.getByRole('button', { name: 'Mulai sesi baru', exact: true }).click();
       const dialog = page.getByRole('dialog');
       await expect(dialog).toBeVisible();
       await dialog.getByRole('button', { name: 'Mulai sesi baru', exact: true }).click();
       await expect(dialog).toBeHidden();
     }
-    await expect(page.getByText('1 dari 4', { exact: true })).toBeVisible();
+    await expect(page.getByRole('banner').getByText('1 dari 4', { exact: true })).toBeVisible();
 
     // Verify ZERO key leakage before answering any question
     const initialHtml = await page.content();
@@ -116,7 +121,9 @@ test.describe.serial('full student quiz session & mastery progression E2E (M4 + 
 
     // Answer all 4 questions (50% automatic score -> FND stays in_progress, APP stays locked)
     for (let step = 0; step < 4; step++) {
-      await expect(page.getByText(`${step + 1} dari 4`, { exact: true })).toBeVisible();
+      await expect(
+        page.getByRole('banner').getByText(`${step + 1} dari 4`, { exact: true }),
+      ).toBeVisible();
       await expect(
         page.getByRole('region', { name: `Soal ${step + 1}`, exact: true }),
       ).toBeVisible();
@@ -196,7 +203,7 @@ test.describe.serial('full student quiz session & mastery progression E2E (M4 + 
 
     // Restart session -> answer 1 question -> reload -> verifies automatic resume at 2 dari 4
     await page.getByRole('button', { name: 'Ulangi sesi', exact: true }).click();
-    await expect(page.getByText('1 dari 4', { exact: true })).toBeVisible();
+    await expect(page.getByRole('banner').getByText('1 dari 4', { exact: true })).toBeVisible();
 
     if (await page.getByRole('radiogroup', { name: 'Pilihan jawaban' }).isVisible()) {
       await page.getByRole('radio').first().click();
@@ -231,7 +238,7 @@ test.describe.serial('full student quiz session & mastery progression E2E (M4 + 
     await expect(restartDialog).toBeVisible();
     await restartDialog.getByRole('button', { name: 'Mulai sesi baru', exact: true }).click();
     await expect(restartDialog).toBeHidden();
-    await expect(page.getByText('1 dari 4', { exact: true })).toBeVisible();
+    await expect(page.getByRole('banner').getByText('1 dari 4', { exact: true })).toBeVisible();
   });
 
   test('resolves previously missed questions via /belajar/remedial with zero key leak (Stage 2B)', async ({
@@ -264,7 +271,11 @@ test.describe.serial('full student quiz session & mastery progression E2E (M4 + 
     expect(remHtml).not.toContain('correctOptionIds');
     expect(remHtml).not.toContain('answer_spec');
 
-    const totalMatch = (await page.getByText(/1 dari \d+/).textContent()) ?? '1 dari 2';
+    const totalMatch =
+      (await page
+        .getByRole('banner')
+        .getByText(/1 dari \d+/)
+        .textContent()) ?? '1 dari 2';
     const total = Number(totalMatch.split('dari')[1]?.trim() ?? '2');
     for (let step = 0; step < total; step++) {
       const isLast = step === total - 1;
@@ -314,8 +325,10 @@ test.describe.serial('full student quiz session & mastery progression E2E (M4 + 
     expect(lockedAppId).toBeTruthy();
 
     await page.goto(`/belajar/X-01/${lockedAppId}`);
-    await expect(page.getByText('Sesi belum dapat dimulai', { exact: true })).toBeVisible();
-    await expect(page.getByText(/masih terkunci/i)).toBeVisible();
+    await expect(
+      page.getByRole('main').getByText('Sesi belum dapat dimulai', { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByRole('main').getByText(/masih terkunci/i)).toBeVisible();
 
     // Go back to X-01 drawer and open FND quiz
     await page.goto('/belajar?bab=X-01');
@@ -325,7 +338,12 @@ test.describe.serial('full student quiz session & mastery progression E2E (M4 + 
       timeout: 15_000,
     });
 
-    if (await page.getByText('Melanjutkan sesi sebelumnya.', { exact: true }).isVisible()) {
+    if (
+      await page
+        .getByRole('main')
+        .getByText('Melanjutkan sesi sebelumnya.', { exact: true })
+        .isVisible()
+    ) {
       await page.getByRole('button', { name: 'Mulai sesi baru', exact: true }).click();
       const dialog = page.getByRole('dialog');
       await expect(dialog).toBeVisible();
@@ -335,7 +353,9 @@ test.describe.serial('full student quiz session & mastery progression E2E (M4 + 
 
     // Answer all 4 questions correctly (100% >= 70%)
     for (let step = 0; step < 4; step++) {
-      await expect(page.getByText(`${step + 1} dari 4`, { exact: true })).toBeVisible();
+      await expect(
+        page.getByRole('banner').getByText(`${step + 1} dari 4`, { exact: true }),
+      ).toBeVisible();
       await expect(
         page.getByRole('region', { name: `Soal ${step + 1}`, exact: true }),
       ).toBeVisible();
@@ -400,13 +420,17 @@ test.describe.serial('full student quiz session & mastery progression E2E (M4 + 
     await expect(
       page.getByRole('heading', { name: 'Kemajuan belajar', exact: true }),
     ).toBeVisible();
-    await expect(page.getByText('Rangkaian 1 hari', { exact: true })).toBeVisible();
-    await expect(page.getByText('Selesai', { exact: true }).first()).toBeVisible();
+    await expect(
+      page.getByRole('main').getByText('Rangkaian 1 hari', { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('main').getByText('Selesai', { exact: true }).first(),
+    ).toBeVisible();
     await assertNoOverflowAndTouchTargets(page);
 
     // Verify /profil (S6) shows teacher & explicit Keluar action
     await page.goto('/profil');
-    await expect(page.getByText('Guru Uji E2E', { exact: true })).toBeVisible();
+    await expect(page.getByRole('main').getByText('Guru Uji E2E', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Keluar', exact: true }).first()).toBeVisible();
   });
 

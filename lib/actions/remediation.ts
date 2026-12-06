@@ -87,7 +87,6 @@ export async function finishRemediationSessionAction(
 
   revalidatePath('/belajar');
   revalidatePath('/kemajuan');
-  revalidatePath('/belajar/remedial');
   return result;
 }
 

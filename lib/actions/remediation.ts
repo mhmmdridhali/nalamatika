@@ -50,7 +50,6 @@ export async function startOrResumeRemediationAction(
 
   if (!result.ok) return result;
 
-  revalidatePath('/belajar');
   return result;
 }
 
@@ -84,8 +83,9 @@ export async function finishRemediationSessionAction(
   const result = await finishRemediationSession(adminClient, actor.profile.id, parsed.data);
   if (!result.ok) return result;
 
-  revalidatePath('/belajar');
-  revalidatePath('/kemajuan');
+  // Jangan memanggil revalidatePath di sini: di Next.js 16 revalidasi pada Server Action
+  // memicu render ulang RSC rute aktif (/belajar/remedial?mulai=1) dan meng-unmount ringkasan.
+  // Rute /belajar, /kemajuan, dan /belajar/remedial sudah dinamis (tanpa cache statis).
   return result;
 }
 

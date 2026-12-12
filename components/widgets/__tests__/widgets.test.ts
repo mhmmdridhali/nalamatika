@@ -19,6 +19,11 @@ import {
 } from '../kelas-x-part2-math-utils';
 import { getWidgetUnitOptions, isRegisteredWidgetKey, REGISTERED_WIDGETS } from '../registry';
 import {
+  FEATURED_PUBLIC_WIDGET_KEYS,
+  filterRegisteredWidgets,
+  getFeaturedPublicWidgets,
+} from '../public-widget-catalog';
+import {
   computeInequalityNumberlineModel,
   computeLinearSystemRegionModel,
   computeSequenceSeriesModel,
@@ -540,5 +545,27 @@ describe('Kelas X Part 2 widgets math & probability simulation helpers', () => {
     expect(summaryDie2.expectedFrequency).toBe(6);
     expect(validateLatex(summaryDie2.theoreticalLatex).ok).toBe(true);
     expect(validateLatex(summaryDie2.expectedFreqLatex).ok).toBe(true);
+  });
+
+  it('provides public widget catalog helpers for featured teaser and filtering', () => {
+    const featured = getFeaturedPublicWidgets();
+    expect(featured).toHaveLength(3);
+    expect(featured.map((w) => w.key)).toEqual([...FEATURED_PUBLIC_WIDGET_KEYS]);
+    for (const item of featured) {
+      expect(isRegisteredWidgetKey(item.key)).toBe(true);
+    }
+
+    const allWidgets = Object.values(REGISTERED_WIDGETS);
+    expect(
+      filterRegisteredWidgets(allWidgets, { unitFilter: 'all', searchQuery: '' }),
+    ).toHaveLength(12);
+    expect(
+      filterRegisteredWidgets(allWidgets, { unitFilter: 'X-10', searchQuery: '' }).map(
+        (w) => w.key,
+      ),
+    ).toEqual(['probability-simulator-explorer']);
+    expect(
+      filterRegisteredWidgets(allWidgets, { unitFilter: 'all', searchQuery: 'logaritma' }).length,
+    ).toBeGreaterThanOrEqual(2);
   });
 });

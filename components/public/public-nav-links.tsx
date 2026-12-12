@@ -4,10 +4,29 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 export const PUBLIC_NAV_ITEMS = [
-  { id: 'beranda', label: 'Beranda', href: '/#beranda' },
-  { id: 'cara-belajar', label: 'Cara Belajar', href: '/#cara-belajar' },
-  { id: 'level-penguasaan', label: '4 Level', href: '/#level-penguasaan' },
-  { id: 'katalog', label: 'Katalog Bab', href: '/#katalog' },
+  { id: 'beranda', label: 'Beranda', mobileLabel: 'Beranda', href: '/#beranda', isRoute: false },
+  {
+    id: 'cara-belajar',
+    label: 'Cara Belajar',
+    mobileLabel: 'Belajar',
+    href: '/#cara-belajar',
+    isRoute: false,
+  },
+  {
+    id: 'level-penguasaan',
+    label: '4 Level',
+    mobileLabel: '4 Level',
+    href: '/#level-penguasaan',
+    isRoute: false,
+  },
+  {
+    id: 'katalog',
+    label: 'Katalog Bab',
+    mobileLabel: 'Katalog',
+    href: '/#katalog',
+    isRoute: false,
+  },
+  { id: 'widget', label: 'Widget', mobileLabel: 'Widget', href: '/widget', isRoute: true },
 ] as const;
 
 export type PublicNavSectionId = (typeof PUBLIC_NAV_ITEMS)[number]['id'];
@@ -86,7 +105,7 @@ export function PublicNavLinks({ activeSection, onItemClick }: PublicNavLinksPro
     <div
       ref={navRef}
       onMouseLeave={() => setHoveredId(null)}
-      className="relative hidden items-center gap-1 md:flex"
+      className="relative hidden items-center gap-1 min-[900px]:flex"
     >
       {PUBLIC_NAV_ITEMS.map((item) => {
         const isCurrent = activeSection === item.id;
@@ -99,7 +118,7 @@ export function PublicNavLinks({ activeSection, onItemClick }: PublicNavLinksPro
               itemRefs.current[item.id] = node;
             }}
             href={item.href}
-            aria-current={isCurrent ? 'location' : undefined}
+            aria-current={isCurrent ? (item.isRoute ? 'page' : 'location') : undefined}
             onMouseEnter={() => setHoveredId(item.id)}
             onFocus={() => setHoveredId(item.id)}
             onBlur={() => setHoveredId(null)}

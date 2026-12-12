@@ -5,6 +5,7 @@ import { InteractiveCatalog } from '@/components/public/interactive-catalog';
 import { InteractiveLevels } from '@/components/public/interactive-levels';
 import { PublicFooter } from '@/components/public/public-footer';
 import { PublicHeader } from '@/components/public/public-header';
+import { PublicWidgetTeaser } from '@/components/public/public-widget-teaser';
 import { TeacherParentShowcase } from '@/components/public/teacher-parent-showcase';
 import { BabDivider } from '@/components/ui/bab-divider';
 import { getDefaultRouteForRole } from '@/lib/auth/redirect';
@@ -285,10 +286,28 @@ export default async function HomePage({
           </div>
         </section>
 
-        {/* 5. Untuk Guru & Orang Tua (Product Preview 2-Tab Anti-Slop) */}
+        {/* 5. Teaser Pustaka Widget Interaktif */}
+        <section
+          id="widget-unggulan"
+          aria-labelledby="widget-teaser-heading"
+          className="scroll-mt-24 border-b border-[var(--line)] bg-[var(--paper)]"
+        >
+          <div className="mx-auto w-full max-w-[1152px] space-y-6 px-4 py-12 sm:px-6 lg:py-14">
+            <BabDivider
+              headingId="widget-teaser-heading"
+              label={APP_COPY.publicWidgets.teaserLabel}
+              title={APP_COPY.publicWidgets.teaserTitle}
+              subtitle={APP_COPY.publicWidgets.teaserSubtitle}
+            />
+
+            <PublicWidgetTeaser />
+          </div>
+        </section>
+
+        {/* 6. Untuk Guru & Orang Tua (Product Preview 2-Tab Anti-Slop) */}
         <section
           aria-labelledby="guru-ortu-heading"
-          className="border-b border-[var(--line)] bg-[var(--paper)]"
+          className="border-b border-[var(--line)] bg-[var(--surface)]"
         >
           <div className="mx-auto w-full max-w-[1152px] space-y-7 px-4 py-12 sm:px-6 lg:py-14">
             <BabDivider
@@ -302,7 +321,7 @@ export default async function HomePage({
           </div>
         </section>
 
-        {/* 6. CTA Penutup */}
+        {/* 7. CTA Penutup */}
         <section className="bg-[var(--forest)] text-[var(--on-forest)]">
           <div className="mx-auto flex w-full max-w-[1152px] flex-col items-start justify-between gap-6 px-4 py-12 sm:px-6 lg:flex-row lg:items-center">
             <div className="space-y-1.5">

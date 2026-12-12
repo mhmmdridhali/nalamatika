@@ -74,6 +74,27 @@ export const APP_COPY = {
     subtitleShort:
       'Pahami matematika SMA dari konsep dasar hingga mahir dengan pembahasan langkah demi langkah.',
   },
+  publicWidgets: {
+    navLabel: 'Widget',
+    footerLabel: 'Pustaka Widget',
+    pageEyebrow: 'Pustaka Widget',
+    pageTitle: 'Pustaka widget interaktif',
+    pageSubtitle:
+      'Coba langsung simulasi dan grafik matematika SMA dari browser. Sentuh, seret, dan ubah nilai untuk memahami konsepnya.',
+    backToCatalog: 'Kembali ke katalog bab',
+    teaserLabel: 'Pustaka Widget',
+    teaserTitle: 'Pahami konsep lewat simulasi langsung',
+    teaserSubtitle:
+      'Geser kurva, putar sudut lingkaran satuan, atau lempar koin dan dadu langsung dari browser tanpa perlu masuk.',
+    teaserCta: 'Jelajahi semua widget',
+    modalDescriptionSuffix: 'coba interaksi grafik dan simulasi secara langsung.',
+    tipsHeading: 'Tips eksplorasi',
+    tipsItems: [
+      'Sentuh atau seret titik, garis, dan objek langsung pada grafik atau panggung simulasi SVG.',
+      'Buka panel "Atur nilai presisi" bila ingin mencoba angka atau parameter tertentu secara tepat.',
+      'Gunakan tombol contoh cepat untuk membandingkan beberapa kondisi konsep sekaligus.',
+    ] as const,
+  },
   publicCatalog: {
     title: 'Katalog bab belajar',
     subtitle: 'Pilih kelas untuk membaca materi dan contoh terbimbing yang sudah diterbitkan guru.',

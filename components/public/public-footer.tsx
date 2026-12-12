@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { NalamatikaLogo } from '@/components/brand/nalamatika-logo';
+import { APP_COPY } from '@/lib/config/copy';
 
 export interface PublicFooterProps {
   hasMobileDock?: boolean;
@@ -12,7 +13,7 @@ export function PublicFooter({ hasMobileDock = true }: PublicFooterProps) {
   return (
     <footer
       className={`border-t border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] ${
-        hasMobileDock ? 'pb-24 md:pb-0' : ''
+        hasMobileDock ? 'pb-24 min-[900px]:pb-0' : ''
       }`}
     >
       <div className="mx-auto w-full max-w-[1152px] px-4 py-10 sm:px-6 lg:py-12">
@@ -41,6 +42,14 @@ export function PublicFooter({ hasMobileDock = true }: PublicFooterProps) {
                   className="inline-flex min-h-[44px] items-center hover:text-[var(--forest)]"
                 >
                   Katalog Bab
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/widget"
+                  className="inline-flex min-h-[44px] items-center hover:text-[var(--forest)]"
+                >
+                  {APP_COPY.publicWidgets.footerLabel}
                 </Link>
               </li>
               <li>
